@@ -33,7 +33,7 @@ pluginManagement {
 }
 
 plugins {
-    id("so.alaz.taffy.settings") version "0.4.16"
+    id("so.alaz.taffy.settings") version "0.4.17"
 }
 
 rootProject.name = "myplugin"
@@ -65,13 +65,13 @@ The plugins need Gradle 9.2.0 or newer. Gradle 9.1.0 is the first release that r
 so.alaz.taffy.settings needs Gradle 9.2.0 or newer, and this build runs on Gradle 9.1.0. Set a newer version in distributionUrl in gradle/wrapper/gradle-wrapper.properties.
 ```
 
-Before `0.4.1`, a build on Gradle 9.1.0 failed with that `NoSuchMethodError` when it applied `so.alaz.taffy.paper-plugin`, and ran when it applied only the other plugins. The wrapper's own `wrapper` task cannot raise the version here, since it loads the settings plugin first: edit `distributionUrl`, and `distributionSha256Sum` when the file has one.
+Before `0.4.1`, a build on Gradle 9.1.0 failed with that `NoSuchMethodError` when it applied `so.alaz.taffy.paper-plugin`, and ran when it applied only the other plugins. From `0.4.17`, `so.alaz.taffy.repositories` and `so.alaz.taffy.paper-plugin` make the same check themselves, with the same message under their own name, so a build that applies them without `so.alaz.taffy.settings` stops there too. From `0.4.1` to `0.4.16`, such a build on Gradle 9.1.0 still failed with the `NoSuchMethodError` when it applied `so.alaz.taffy.paper-plugin`, and ran when it applied `so.alaz.taffy.repositories` alone. The wrapper's own `wrapper` task cannot raise the version here, since it loads the settings plugin first: edit `distributionUrl`, and `distributionSha256Sum` when the file has one.
 
 Every push to Taffy's `main` branch publishes the next version as a `-SNAPSHOT` to `https://repo.alaz.so/snapshots`; a build that uses a snapshot adds `maven("https://repo.alaz.so/snapshots")` to `forRepositories(...)` in `pluginManagement.repositories`, as [Building against a snapshot](/docs/versioning#building-against-a-snapshot) shows. [Getting started](/docs/getting-started) covers building against a local publish.
 
 ## so.alaz.taffy.settings
 
-Applies `so.alaz.taffy.repositories` and creates the version catalog `alaz` from `so.alaz.taffy:taffy-catalog` at the same version as the plugin. Applying `so.alaz.taffy.settings` version `0.4.16` gives catalog `0.4.16`, which in turn pins every Taffy module to `0.4.16`. The plugins, the catalog and the runtime modules share one version, as [Versioning](/docs/versioning) describes. The catalog's aliases are listed at the end of this page.
+Applies `so.alaz.taffy.repositories` and creates the version catalog `alaz` from `so.alaz.taffy:taffy-catalog` at the same version as the plugin. Applying `so.alaz.taffy.settings` version `0.4.17` gives catalog `0.4.17`, which in turn pins every Taffy module to `0.4.17`. The plugins, the catalog and the runtime modules share one version, as [Versioning](/docs/versioning) describes. The catalog's aliases are listed at the end of this page.
 
 From `0.4.1`, it first checks the Gradle version and fails on a Gradle older than 9.2.0 with the message shown under [Applying the plugins](#applying-the-plugins). A release candidate or milestone of 9.2.0 passes.
 
@@ -101,7 +101,7 @@ Applies `org.gradle.toolchains.foojay-resolver-convention`, so Gradle downloads 
 | `citizens` (from `0.4.12`) | `https://maven.citizensnpcs.co/repo` | `net.citizensnpcs` |
 | `jitpack` | `https://jitpack.io` | `com.github.MilkBowl`, `com.github.Arcaniax-Development`, `com.github.decentsoftware-eu`, `com.github.HologramLib`, `com.github.maximjsx.EntityLib`, and from `0.4.12` `com.github.Pyrbu` |
 
-Gradle asks a repository only for the groups in its Content column. A row that names subgroups covers every group below the ones it names, and every other group is matched exactly. The groups are the ones the `alaz` catalog's entries and their dependencies come from. The hologram rows, `fancyinnovations`, `thenextlvl` and `packetevents`, are available from `0.1.2`. The limit of `MavenRepo` to releases is Gradle's own and holds on Gradle 9.5.1 and newer: on Gradle 9.4.1 and older, Maven Central is also asked for a snapshot version of the groups it serves.
+Gradle asks a repository only for the groups in its Content column. A row that names subgroups covers every group below the ones it names, and every other group is matched exactly. The groups are the ones the `alaz` catalog's entries and their dependencies come from. The hologram rows, `fancyinnovations`, `thenextlvl` and `packetevents`, are available from `0.1.2`. From `0.4.17`, the plugin limits `MavenRepo` to releases itself with `mavenContent { releasesOnly() }`, so Maven Central is not asked for a snapshot version on any supported Gradle. Before `0.4.17`, the limit was Gradle's own and held on Gradle 9.5.1 and newer: on Gradle 9.4.1 and older, Maven Central was also asked for a snapshot version of the groups it serves.
 
 From `0.2.0`, every repository except Maven Central has a content filter and `jitpack` is last. Before `0.2.0`, only `alazso`, `alazsoSnapshots` and the three hologram rows had one, `jitpack` stood between `faststats` and `vaultunlocked`, and the other repositories were asked for any module an earlier repository lacked. A build that took a module of another group from one of these repositories now fails with `Could not find` for that module, and declares the repository itself, as shown below.
 
@@ -118,6 +118,14 @@ dependencyResolutionManagement {
 ```
 
 `so.alaz.taffy.repositories` creates no version catalog. A build that wants the repositories without the `alaz` catalog applies it instead of `so.alaz.taffy.settings`.
+
+From `0.4.17`, it first checks the Gradle version and fails on a Gradle older than 9.2.0, before it applies the toolchain resolver or declares a repository:
+
+```text
+so.alaz.taffy.repositories needs Gradle 9.2.0 or newer, and this build runs on Gradle 9.1.0. Set a newer version in distributionUrl in gradle/wrapper/gradle-wrapper.properties.
+```
+
+Before `0.4.17`, it ran on Gradle 9.1.0. A build that applies `so.alaz.taffy.settings` fails with that plugin's message, since its check runs first.
 
 ## so.alaz.taffy.java
 
@@ -165,8 +173,8 @@ From `0.4.1`, the shadow jar of `so.alaz.taffy.paper-plugin` keeps that copy whe
 
 ```text
 META-INF/LICENSE
-META-INF/licenses/taffy-platform-0.4.16/LICENSE
-META-INF/licenses/taffy-config-0.4.16/LICENSE
+META-INF/licenses/taffy-platform-0.4.17/LICENSE
+META-INF/licenses/taffy-config-0.4.17/LICENSE
 ```
 
 Two shaded jars with one file name, compared without case, get `META-INF/licenses/<name>/` and `META-INF/licenses/<name>-2/`, in runtime classpath order, and a third gets `-3`. A second license file of one jar whose name differs only in case, such as `license` beside `LICENSE`, gets the same suffix. A `META-INF/LICENSE*` file the build adds to `shadowJar` by hand, such as `from("LICENSE.md") { into("META-INF") }`, still ships: only the copies from the shaded jars move.
@@ -225,6 +233,14 @@ An exclusion pattern matches class file names. A nested or anonymous class compi
 
 Applies `so.alaz.taffy.coverage` and Shadow (`com.gradleup.shadow`), and builds the one jar a server owner installs. It adds no dependency on Paper: the plugin declares `compileOnly(alaz.paper.api)` itself, and anything on `compileOnly` stays out of the shadow jar.
 
+From `0.4.17`, it checks the Gradle version after it applies `so.alaz.taffy.coverage` and before it applies Shadow, and fails on a Gradle older than 9.2.0:
+
+```text
+so.alaz.taffy.paper-plugin needs Gradle 9.2.0 or newer, and this build runs on Gradle 9.1.0. Set a newer version in distributionUrl in gradle/wrapper/gradle-wrapper.properties.
+```
+
+Before `0.4.17`, a build on Gradle 9.1.0 that applied it without `so.alaz.taffy.settings` failed with Shadow's `NoSuchMethodError` for `AdhocComponentWithVariants.addVariantsFromConfiguration`.
+
 ### The shadow jar
 
 | Task | Setting |
@@ -261,7 +277,9 @@ From `0.4.2`, `shadowJar` also fails when the project group is `so.alaz.taffy` o
 so.alaz.taffy.paper-plugin relocates Taffy under <group>.libs, and the project group "so.alaz.taffy.shop" is so.alaz.taffy or inside it, so the relocated copy would still be inside so.alaz.taffy and Taffy refuses it when the plugin enables. Set group in gradle.properties to a package outside so.alaz.taffy, for example group=com.example.myplugin.
 ```
 
-Before `0.4.2`, such a project built a jar with Taffy under `so/alaz/taffy/shop/libs/taffy/`. [`Relocation.check()`](/docs/consuming-by-coordinates#relocation) counts a copy inside `so.alaz.taffy` as not relocated, so the plugin threw `IllegalStateException` when it enabled. A group that only starts with the name, such as `so.alaz.taffyshop`, builds. `generateRuntimeLibraries` does not make this check.
+Before `0.4.2`, such a project built a jar with Taffy under `so/alaz/taffy/shop/libs/taffy/`. [`Relocation.check()`](/docs/consuming-by-coordinates#relocation) counts a copy inside `so.alaz.taffy` as not relocated, so the plugin threw `IllegalStateException` when it enabled. A group that only starts with the name, such as `so.alaz.taffyshop`, builds.
+
+From `0.4.17`, `generateRuntimeLibraries` makes this check too and fails with the same message, writing nothing. `compileJava` depends on it, so `compileJava`, `test` and `build` of such a project fail there. From `0.4.2` to `0.4.16`, `generateRuntimeLibraries` ran on such a group, so the project compiled and ran its tests, and only `shadowJar`, and with it `assemble` and `build`, failed.
 
 With `group=com.example.myplugin`, Taffy's `so.alaz.taffy.platform.Scheduler` ships as `com.example.myplugin.libs.taffy.platform.Scheduler`. Each plugin carries its own copy of Taffy, so plugins built on different Taffy versions share no Taffy classes on one server. bStats refuses to start from classes that were not relocated, so a build that shades `taffy-metrics` without this plugin relocates the same three packages itself and keeps `META-INF/faststats.properties` in its shadow jar ([metrics](/docs/modules/metrics) has the details, and [Without the Gradle plugins](/docs/consuming-by-coordinates#the-shadow-jar) the whole shadow jar setup).
 
@@ -584,7 +602,7 @@ It adds no Paper dependency and no coverage gate. It configures:
 - `java.withSourcesJar()` and `java.withJavadocJar()`.
 - A `MavenPublication` named `library` from the `java` component, published as `<group>:<project name>:<version>`. The POM `name` is the project name, the POM `description` is the project `description`, and the license is the MIT License.
 - The POM `url` from the Gradle property `alaz.repositoryUrl`, or `https://github.com/alazso/<root project name>` when the property is unset.
-- A Maven repository named `alazso`: `https://repo.alaz.so/snapshots` when the version ends with `-SNAPSHOT`, `https://repo.alaz.so/releases` otherwise.
+- A Maven repository named `alazso`: `https://repo.alaz.so/snapshots` when the version ends with `-SNAPSHOT`, `https://repo.alaz.so/releases` otherwise. From `0.4.17`, the suffix is read in any letter case, so `1.2.3-snapshot` and `1.2.3-Snapshot` go to `https://repo.alaz.so/snapshots`. Before `0.4.17`, only the upper case `-SNAPSHOT` did, and a version with the suffix in another case went to `https://repo.alaz.so/releases`. Gradle reads only the upper case `-SNAPSHOT` as a snapshot when it resolves a module, and so does the `alazsoSnapshots` repository of `so.alaz.taffy.repositories`: a version with the suffix in another case is uploaded to `https://repo.alaz.so/snapshots` and is not resolved from it. Write the suffix in upper case.
 
 ```properties title="gradle.properties"
 alaz.repositoryUrl=https://github.com/example/myplugin

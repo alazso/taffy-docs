@@ -484,7 +484,7 @@ Prompts prompts = new Prompts(menus, PromptMode.ANVIL, BedrockPlayers.NONE, sche
 
 ### Menus.listener() and Prompts.listener() register nothing
 
-`Menus.listener()` and `Prompts.listener()` are deprecated and a later release removes them. Each returns a
+`Menus.listener()` and `Prompts.listener()` are deprecated and are removed no earlier than `0.5.0`. Each returns a
 listener with no event handler, so a `registerEvents` call left in a plugin registers nothing and cannot register
 the menus or the prompts twice. In `0.2` each returned the listener that guards the menus or takes the prompt
 answers, for the plugin to register.
@@ -667,7 +667,7 @@ String outcome = switch (answer) {
 
 `EconomyProvider.vault(Plugin, ErrorReports, boolean switchedOn, boolean folia, Integer scale)` takes the server
 kind as a flag, `true` on Folia, so a plugin with no Taffy `Scheduler` can look the economy up. The overload that
-takes a `Scheduler.Mode` still works, gives the same result and is deprecated; a later release removes it.
+takes a `Scheduler.Mode` still works, gives the same result and is deprecated; it is removed no earlier than `0.5.0`.
 
 **Migration:** pass `scheduler.mode() == Scheduler.Mode.FOLIA` in place of `scheduler.mode()`.
 
@@ -1952,3 +1952,30 @@ Paper 26.2 and Folia 26.3, and a plugin changes nothing to move to it, with thes
   `addTempGroup` or `removeGroup` for a group.
 - The display provider of `HologramProvider.displays` removes no entity while a Folia server stops, and logs and
   reports nothing then.
+
+## 0.4.17
+
+Change the version of the settings plugin:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.4.17"
+}
+```
+
+Every signature of `0.4.16` is still there, and `0.4.17` adds none. It marks three deprecated members for removal
+and fixes four conventions of the Gradle plugins, with these differences to know about:
+
+- `Menus.listener()`, `Prompts.listener()` and the `EconomyProvider.vault` overload that takes a `Scheduler.Mode`
+  are marked `@Deprecated(forRemoval = true)` and are removed no earlier than `0.5.0`. A call to one of them gets
+  javac's `[removal]` warning, which `@SuppressWarnings("deprecation")` does not silence, so a build that compiles
+  with `-Werror` fails on it. Delete the `registerEvents` call that takes the listener, and pass
+  `scheduler.mode() == Scheduler.Mode.FOLIA` to `EconomyProvider.vault` in place of the mode.
+- `so.alaz.taffy.paper-plugin`: `generateRuntimeLibraries` fails for a project group that is `so.alaz.taffy` or a
+  package inside it, so `compileJava` and `test` of such a project fail too. On `0.4.16` only `shadowJar` failed.
+- `so.alaz.taffy.repositories` and `so.alaz.taffy.paper-plugin` fail on a Gradle older than 9.2.0 with the message
+  `so.alaz.taffy.settings` gives, also in a build that does not apply the settings plugin.
+- `so.alaz.taffy.repositories` never asks Maven Central for a snapshot version, on every supported Gradle.
+- `so.alaz.taffy.paper-api` and `so.alaz.taffy.library` publish a version that ends in `-SNAPSHOT` in any letter
+  case to `https://repo.alaz.so/snapshots`. Write the suffix in upper case: Gradle resolves no other form as a
+  snapshot.

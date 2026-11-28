@@ -21,7 +21,7 @@ pluginManagement {
 }
 
 plugins {
-    id("so.alaz.taffy.settings") version "0.4.16"
+    id("so.alaz.taffy.settings") version "0.4.17"
 }
 ```
 
@@ -56,7 +56,7 @@ A breaking change removes or changes, incompatibly, any of:
 - a catalog alias,
 - documented behaviour.
 
-Before `1.0.0`, a patch upgrade (`0.1.0` to `0.1.1`) is safe to take without code changes, and a minor upgrade (`0.1.x` to `0.2.0`) can need them. Read the `Changed` and `Deprecated` groups of the [changelog](#reading-the-changelog) before a minor upgrade. [Upgrading from 0.1](/docs/upgrading-from-0-1) lists each change since `0.1.0` that needs an action from a plugin, with its migration.
+Before `1.0.0`, a patch upgrade (`0.1.0` to `0.1.1`) is safe to take without code changes, apart from the one case [What a patch changes](#what-a-patch-changes) names for a build that compiles with `-Werror`, and a minor upgrade (`0.1.x` to `0.2.0`) can need them. Read the `Changed` and `Deprecated` groups of the [changelog](#reading-the-changelog) before a minor upgrade. [Upgrading from 0.1](/docs/upgrading-from-0-1) lists each change since `0.1.0` that needs an action from a plugin, with its migration.
 
 ### What a patch changes
 
@@ -66,6 +66,7 @@ A patch release leaves a plugin's build as it was, apart from these changes:
 - It changes no existing version except FastStats, bStats and a library whose new version fixes a security issue.
 - It changes a convention of the Gradle plugins only to fix a defect in it, such as a jar Paper cannot load or a license that is not the plugin's, and the changelog lists the fix under `Fixed`.
 - It never changes the `paper-api` pin. The pin and the oldest supported server change only in a minor release.
+- From `0.4.17`, it can mark a member that is already deprecated `@Deprecated(forRemoval = true)`, and the changelog lists the member under `Deprecated`. javac then gives a call to the member its `[removal]` warning in place of the `[deprecation]` warning. `@SuppressWarnings("deprecation")` does not silence that warning and `@SuppressWarnings("removal")` does, so a build that compiles with `-Werror` fails on such a call until the call is replaced or carries `@SuppressWarnings("removal")`. A patch never removes the member.
 
 Each release names the FastStats and bStats versions it was tested with, and [Without the Gradle plugins](/docs/consuming-by-coordinates#faststats-and-bstats-versions) lists them. A plugin that declares other versions of either SDK runs a pairing that was not tested.
 
@@ -112,7 +113,7 @@ Lists it under `### Deprecated` in the changelog.
 
 | Kind | Version | Published to | When |
 |---|---|---|---|
-| Release | `0.4.16` | `https://repo.alaz.so/releases` | a `v<version>` tag, such as `v0.4.16` |
+| Release | `0.4.17` | `https://repo.alaz.so/releases` | a `v<version>` tag, such as `v0.4.17` |
 | Snapshot | `<next>-SNAPSHOT`, the version in Taffy's `gradle.properties` on `main` | `https://repo.alaz.so/snapshots` | every push to `main` that passes CI |
 
 - `main` carries the next version with the `-SNAPSHOT` suffix.

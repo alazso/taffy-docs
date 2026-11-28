@@ -65,7 +65,7 @@ pluginManagement {
 }
 
 plugins {
-    id("so.alaz.taffy.settings") version "0.4.16"
+    id("so.alaz.taffy.settings") version "0.4.17"
 }
 
 rootProject.name = "myplugin"
@@ -442,7 +442,7 @@ dependencies {
 
 - a sources jar and a javadoc jar, with javadoc run under `-Xdoclint:all,-missing`, so a broken comment fails the build,
 - the `library` Maven publication as `<group>:<module name>`, here `com.example.myplugin:myplugin-api:1.0.0`, with the module's `description` in the POM and the MIT License,
-- the `alazso` repository, `https://repo.alaz.so/releases`, or `https://repo.alaz.so/snapshots` for a `-SNAPSHOT` version, with credentials from the `ALAZSO_REPO_USER` and `ALAZSO_REPO_TOKEN` environment variables.
+- the `alazso` repository, `https://repo.alaz.so/releases`, or `https://repo.alaz.so/snapshots` for a `-SNAPSHOT` version (from `0.4.17`, in any letter case), with credentials from the `ALAZSO_REPO_USER` and `ALAZSO_REPO_TOKEN` environment variables.
 
 The POM url is `https://github.com/alazso/<root project name>` unless the Gradle property `alaz.repositoryUrl` is set. The root project's `LICENSE` file, when there is one, goes into `META-INF` of each of the API module's jars. `./gradlew :myplugin-api:publishToMavenLocal` publishes the API to the local Maven repository. The API module applies no coverage gate; `so.alaz.taffy.library` is the variant with one. [Gradle plugins](/docs/gradle-plugins) describes every plugin and its settings.
 
