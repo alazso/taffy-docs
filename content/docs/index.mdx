@@ -25,7 +25,8 @@ The library keeps no static plugin, logger, executor or thread and ships no reso
 | Java | 25, for the plugin and for the JVM Gradle runs on |
 | Paper API | `io.papermc.paper:paper-api` `26.3.build.256-stable` from `0.2.0`, `26.1.2.build.66-stable` in `0.1.x` (catalog alias `alaz.paper.api`) |
 | Server, `0.1.x` | Built against `paper-api` `26.1.2.build.66-stable` and links statically against the `paper-api` of 26.2 and 26.3. Untested on a server, Paper or Folia. |
-| Server, from `0.2.0` | Paper 26.2 build 135 (the final 26.2 build) or newer, and Folia 26.3 build 8 or newer, since Folia 26.2 has no stable build. Paper 26.1.2 is not supported. Taffy compiles against `paper-api` `26.3.build.256-stable`. |
+| Server, `0.2.0` to `0.4.17` | Paper 26.2 build 135 (the final 26.2 build) or newer, and Folia 26.3 build 8 or newer, since Folia 26.2 has no stable build. Paper 26.1.2 is not supported. Taffy compiles against `paper-api` `26.3.build.256-stable`. |
+| Server, from `0.4.18` | Paper 26.1.2 build 66 or newer, and Folia 26.3 build 8 or newer. Taffy compiles against `paper-api` `26.3.build.256-stable`. [Paper 26.1.2](/docs/versioning#paper-2612) states what was checked on that server. |
 | Plugin descriptor | `paper-plugin.yml` |
 | Folia | `Scheduler` schedules only through the schedulers Folia provides, as [Folia](#folia) describes. |
 
@@ -96,7 +97,7 @@ pluginManagement {
 }
 
 plugins {
-    id("so.alaz.taffy.settings") version "0.4.17"
+    id("so.alaz.taffy.settings") version "0.4.18"
 }
 
 rootProject.name = "myplugin"

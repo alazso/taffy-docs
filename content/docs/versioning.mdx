@@ -21,7 +21,7 @@ pluginManagement {
 }
 
 plugins {
-    id("so.alaz.taffy.settings") version "0.4.17"
+    id("so.alaz.taffy.settings") version "0.4.18"
 }
 ```
 
@@ -65,7 +65,7 @@ A patch release leaves a plugin's build as it was, apart from these changes:
 - It adds catalog entries and repositories only for a new integration, and each new repository is filtered to that integration's group.
 - It changes no existing version except FastStats, bStats and a library whose new version fixes a security issue.
 - It changes a convention of the Gradle plugins only to fix a defect in it, such as a jar Paper cannot load or a license that is not the plugin's, and the changelog lists the fix under `Fixed`.
-- It never changes the `paper-api` pin. The pin and the oldest supported server change only in a minor release.
+- It never changes the `paper-api` pin and never raises the oldest supported server: a server that runs one patch of a release line runs the later ones. The pin moves, and the oldest supported server rises, only in a minor release. A patch can lower the oldest supported server, as `0.4.18` does for Paper ([Servers](#servers)).
 - From `0.4.17`, it can mark a member that is already deprecated `@Deprecated(forRemoval = true)`, and the changelog lists the member under `Deprecated`. javac then gives a call to the member its `[removal]` warning in place of the `[deprecation]` warning. `@SuppressWarnings("deprecation")` does not silence that warning and `@SuppressWarnings("removal")` does, so a build that compiles with `-Werror` fails on such a call until the call is replaced or carries `@SuppressWarnings("removal")`. A patch never removes the member.
 
 Each release names the FastStats and bStats versions it was tested with, and [Without the Gradle plugins](/docs/consuming-by-coordinates#faststats-and-bstats-versions) lists them. A plugin that declares other versions of either SDK runs a pairing that was not tested.
@@ -113,7 +113,7 @@ Lists it under `### Deprecated` in the changelog.
 
 | Kind | Version | Published to | When |
 |---|---|---|---|
-| Release | `0.4.17` | `https://repo.alaz.so/releases` | a `v<version>` tag, such as `v0.4.17` |
+| Release | `0.4.18` | `https://repo.alaz.so/releases` | a `v<version>` tag, such as `v0.4.18` |
 | Snapshot | `<next>-SNAPSHOT`, the version in Taffy's `gradle.properties` on `main` | `https://repo.alaz.so/snapshots` | every push to `main` that passes CI |
 
 - `main` carries the next version with the `-SNAPSHOT` suffix.
@@ -176,9 +176,29 @@ The catalog pins the versions of the rest of the stack the same way (HikariCP, t
 | Release line | Compiled against | Servers |
 |---|---|---|
 | `0.1.x` | `paper-api` `26.1.2.build.66-stable` | Links statically against the `paper-api` of 26.2 and 26.3. Untested on a server, Paper or Folia. |
-| `0.2.x` | `paper-api` `26.3.build.256-stable` | Paper 26.2 build 135 (the final 26.2 build) or newer, and Folia 26.3 build 8 (the first stable Folia 26.3 build) or newer, since Folia 26.2 has no stable build. Paper 26.1.2 is not supported. |
+| `0.2.0` to `0.4.17` | `paper-api` `26.3.build.256-stable` | Paper 26.2 build 135 (the final 26.2 build) or newer, and Folia 26.3 build 8 (the first stable Folia 26.3 build) or newer, since Folia 26.2 has no stable build. Paper 26.1.2 is not supported. |
+| From `0.4.18` | `paper-api` `26.3.build.256-stable` | Paper 26.1.2 build 66 or newer, and Folia 26.3 build 8 or newer. [Paper 26.1.2](#paper-2612) states what was checked there. |
 
-The `paper-api` pin and the oldest supported server stay the same for every patch of a release line. From `0.2.0`, `alaz.paper.api` brings Adventure 5.2.0 in place of 4.26.1, so a plugin moving from `0.1.x` recompiles against it. Adventure 5 makes `ClickEvent` generic, so a raw `ClickEvent` compiles with a rawtypes warning until it is written `ClickEvent<?>`.
+A patch never moves the `paper-api` pin and never raises the oldest supported server. `0.4.18` lowers the oldest supported Paper server from Paper 26.2 build 135 to Paper 26.1.2 build 66, and leaves the pin and the oldest supported Folia server as they were. From `0.2.0`, `alaz.paper.api` brings Adventure 5.2.0 in place of 4.26.1, so a plugin moving from `0.1.x` recompiles against it. Adventure 5 makes `ClickEvent` generic, so a raw `ClickEvent` compiles with a rawtypes warning until it is written `ClickEvent<?>`.
+
+### Paper 26.1.2
+
+From `0.4.18`, Paper 26.1.2 build 66 (`paper-api` `26.1.2.build.66-stable`) is the oldest Paper server Taffy supports. PaperMC ended its support for Paper 26.1.2 on 2026-07-26, so that server gets no fixes from PaperMC. Folia 26.1.2 is not supported: the oldest supported Folia server stays Folia 26.3 build 8.
+
+Paper 26.1.2 ships Adventure 4.26.1, and Taffy is compiled against Adventure 5.2.0. In Adventure 4, `ClickEvent` takes no type parameter. A plugin that also runs on Paper 26.1.2 writes `ClickEvent` without one, which compiles against both versions and gets a rawtypes warning from javac against Adventure 5, and declares `api-version: "26.1"` in its `paper-plugin.yml`. No public Taffy signature names `ClickEvent`. [`compileAgainstPaperFloor`](/docs/gradle-plugins#compiling-against-the-oldest-supported-paper) compiles a plugin's sources against `paper-api` `26.1.2.build.66-stable`.
+
+What was checked for `0.4.18` on Paper 26.1.2:
+
+- **Compile.** The main sources of the eight modules compile against `paper-api` `26.1.2.build.66-stable`, `26.2.build.135-stable` and `26.3.build.256-stable`.
+- **Link check.** The published classes are compiled against `26.3.build.256-stable`. Each of their 5152 references (4015 types, 1051 methods, 86 fields) into the compile classpath of `paper-api` `26.1.2.build.66-stable` (Bukkit, Paper, Adventure 4.26.1, Brigadier, Guava, Gson and the rest) resolves there. The check reads bytecode references. It does not cover a class or member looked up by name at runtime, or a member that exists in both versions and behaves differently.
+- **Server run.** The unattended test plugins of Taffy's private test harness ran on Paper 26.1.2 build 66 with Java 25.0.2, shading a snapshot build of the `0.4.18` sources: 401 checks passed and none failed, 150 lines are informational and 49 checks were skipped. Every check that also ran on Paper 26.2 build 135 has the result it has there, and no server log holds a linkage error from Taffy. In the first of five runs of the platform checks, one timing check failed: a repeating global task of 100 ms ran once in 800 ms where the check asks for two runs. It passed in the four other runs, with four runs of the task each, and the cause was not established.
+- **Plugins in that run.** LuckPerms 5.5.71, Vault 1.7.3, EssentialsX 2.22.0, PlayerPoints 3.3.5, WorldEdit 7.4.6, WorldGuard 7.0.18, PlaceholderAPI 2.12.3, MiniPlaceholders 3.2.0, DecentHolograms 2.10.2, FancyHolograms 2.12.0, Holograms 1.5.4, packetevents 2.14.0, floodgate 2.2.5-SNAPSHOT (build 141) and Geyser-Spigot 2.12.1-SNAPSHOT (build 1308) enabled. WorldGuard 7.0.18 is the newest WorldGuard release that lists Minecraft 26.1.2. In a further run HologramLib 1.8.5 enabled, and the checks of its hook ran with no failure, 16 passed and 6 informational ([Holograms](/docs/modules/hooks#holograms)).
+
+Not run on Paper 26.1.2:
+
+- Every check that needs a player in the game. The `[Cancel]` link of a chat prompt is one of them, and its code is among the sources `0.4.18` changed for Adventure 4. A Bedrock player joining through Geyser is another.
+- The integrations whose plugins were not installed: ItemsAdder, Nexo, Oraxen, HeadDatabase, CraftEngine, MMOItems, Citizens, FancyNpcs, ZNPCsPlus, VaultUnlocked, ExcellentEconomy, FastAsyncWorldEdit, and the ComfiConf bridge with ComfiConf installed.
+- `BedrockProvider` with Geyser-Spigot installed and floodgate absent.
 
 ## Reading the changelog
 

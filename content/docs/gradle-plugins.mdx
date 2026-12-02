@@ -33,7 +33,7 @@ pluginManagement {
 }
 
 plugins {
-    id("so.alaz.taffy.settings") version "0.4.17"
+    id("so.alaz.taffy.settings") version "0.4.18"
 }
 
 rootProject.name = "myplugin"
@@ -71,7 +71,7 @@ Every push to Taffy's `main` branch publishes the next version as a `-SNAPSHOT` 
 
 ## so.alaz.taffy.settings
 
-Applies `so.alaz.taffy.repositories` and creates the version catalog `alaz` from `so.alaz.taffy:taffy-catalog` at the same version as the plugin. Applying `so.alaz.taffy.settings` version `0.4.17` gives catalog `0.4.17`, which in turn pins every Taffy module to `0.4.17`. The plugins, the catalog and the runtime modules share one version, as [Versioning](/docs/versioning) describes. The catalog's aliases are listed at the end of this page.
+Applies `so.alaz.taffy.repositories` and creates the version catalog `alaz` from `so.alaz.taffy:taffy-catalog` at the same version as the plugin. Applying `so.alaz.taffy.settings` version `0.4.18` gives catalog `0.4.18`, which in turn pins every Taffy module to `0.4.18`. The plugins, the catalog and the runtime modules share one version, as [Versioning](/docs/versioning) describes. The catalog's aliases are listed at the end of this page.
 
 From `0.4.1`, it first checks the Gradle version and fails on a Gradle older than 9.2.0 with the message shown under [Applying the plugins](#applying-the-plugins). A release candidate or milestone of 9.2.0 passes.
 
@@ -173,8 +173,8 @@ From `0.4.1`, the shadow jar of `so.alaz.taffy.paper-plugin` keeps that copy whe
 
 ```text
 META-INF/LICENSE
-META-INF/licenses/taffy-platform-0.4.17/LICENSE
-META-INF/licenses/taffy-config-0.4.17/LICENSE
+META-INF/licenses/taffy-platform-0.4.18/LICENSE
+META-INF/licenses/taffy-config-0.4.18/LICENSE
 ```
 
 Two shaded jars with one file name, compared without case, get `META-INF/licenses/<name>/` and `META-INF/licenses/<name>-2/`, in runtime classpath order, and a third gets `-3`. A second license file of one jar whose name differs only in case, such as `license` beside `LICENSE`, gets the same suffix. A `META-INF/LICENSE*` file the build adds to `shadowJar` by hand, such as `from("LICENSE.md") { into("META-INF") }`, still ships: only the copies from the shaded jars move.
@@ -313,7 +313,7 @@ The plugin adds `-Xlint:-classfile` to every `JavaCompile` task. Some integratio
 
 ### Compiling against the oldest supported Paper
 
-From `0.2.0`, the plugin registers `compileAgainstPaperFloor`, a `JavaCompile` task that compiles the `main` Java sources against `paper-api` `26.2.build.135-stable`, the build of the oldest Paper server Taffy supports ([Servers](/docs/versioning#servers)). `alaz.paper.api` is a newer build, so `compileJava` accepts a call that Paper 26.2 does not have. This task fails on it:
+From `0.2.0`, the plugin registers `compileAgainstPaperFloor`, a `JavaCompile` task that compiles the `main` Java sources against the `paper-api` build of the oldest Paper server Taffy supports ([Servers](/docs/versioning#servers)): `26.1.2.build.66-stable` from `0.4.18`, and `26.2.build.135-stable` in `0.2.0` to `0.4.17`. `alaz.paper.api` is a newer build, so `compileJava` accepts a call that the oldest supported Paper does not have. This task fails on it:
 
 ```text
 > Task :compileAgainstPaperFloor FAILED
@@ -322,6 +322,8 @@ Stored.java:8: error: cannot find symbol
                    ^
   symbol:   method getPrimitiveStorageType(Key)
 ```
+
+From `0.4.18`, the task's classpath holds Adventure 4.26.1, the version Paper 26.1.2 ships, where `ClickEvent` takes no type parameter. A source that writes `ClickEvent<?>` fails the task with `type ClickEvent does not take parameters`. `ClickEvent` written without a type parameter compiles in this task and in `compileJava`, where javac gives it a rawtypes warning that `@SuppressWarnings("rawtypes")` silences. A call that is in Paper 26.2 and not in Paper 26.1.2 passed the task before `0.4.18` and fails it from `0.4.18`.
 
 No task depends on it. Run it by name, in CI for one, or make it part of `check`:
 
@@ -334,7 +336,7 @@ tasks.check {
 - Its classpath is the `paperFloorCompileClasspath` configuration: what `compileOnly` and `implementation` declare, with every request for `io.papermc.paper:paper-api` answered by the floor build. Every other dependency, Taffy included, resolves as it does for `compileJava`.
 - It compiles with the compiler of the project's Java toolchain, as `compileJava` does.
 - It writes its class files to `build/classes/java/paperFloor`. They go into no jar.
-- It compiles Java sources only, and it only compiles: a method that exists on Paper 26.2 and behaves differently there is found by running the plugin on that server.
+- It compiles Java sources only, and it only compiles: a method that exists on the oldest supported Paper and behaves differently there is found by running the plugin on that server.
 - It checks the plugin's own calls. Taffy's calls are checked by Taffy's own build, which compiles every module against the same `paper-api` build.
 
 [Without the Gradle plugins](/docs/consuming-by-coordinates#compiling-against-the-oldest-supported-paper) has the same task for a build that does not apply this plugin.

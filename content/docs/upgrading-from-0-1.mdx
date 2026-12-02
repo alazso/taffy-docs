@@ -1979,3 +1979,27 @@ and fixes four conventions of the Gradle plugins, with these differences to know
 - `so.alaz.taffy.paper-api` and `so.alaz.taffy.library` publish a version that ends in `-SNAPSHOT` in any letter
   case to `https://repo.alaz.so/snapshots`. Write the suffix in upper case: Gradle resolves no other form as a
   snapshot.
+
+## 0.4.18
+
+Change the version of the settings plugin:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.4.18"
+}
+```
+
+Every signature of `0.4.17` is still there, and `0.4.18` adds none. It lowers the oldest supported Paper server,
+with these differences to know about:
+
+- The oldest supported Paper server is Paper 26.1.2 build 66, in place of Paper 26.2 build 135. The oldest
+  supported Folia server stays Folia 26.3 build 8, and Taffy is still compiled against `paper-api`
+  `26.3.build.256-stable`. [Paper 26.1.2](/docs/versioning#paper-2612) lists what was checked there and what was
+  not.
+- A plugin that supports Paper 26.1.2 declares `api-version: "26.1"` in its `paper-plugin.yml`.
+- `compileAgainstPaperFloor` of `so.alaz.taffy.paper-plugin` compiles against `paper-api`
+  `26.1.2.build.66-stable`, in place of `26.2.build.135-stable`. A plugin that runs the task and calls an API
+  newer than Paper 26.1.2 now fails it. Paper 26.1.2 ships Adventure 4.26.1, where `ClickEvent` takes no type
+  parameter, so `ClickEvent<?>` fails there with `type ClickEvent does not take parameters`: write `ClickEvent`
+  with `@SuppressWarnings("rawtypes")` in a source that has to compile on both.

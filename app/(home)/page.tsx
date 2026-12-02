@@ -46,7 +46,7 @@ const snippet = `pluginManagement {
 }
 
 plugins {
-    id("so.alaz.taffy.settings") version "0.4.17"
+    id("so.alaz.taffy.settings") version "0.4.18"
 }`;
 
 export default function HomePage() {
