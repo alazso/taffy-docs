@@ -192,7 +192,7 @@ public static CompletableFuture<Storage> start(Plugin plugin, ErrorReports error
 - `Plugin.getDataPath()` holds the SQLite file and the `backups` folder; missing folders are created.
 - `Plugin.getLogger()` receives a line for each applied migration and backup, and the warnings.
 - `Plugin.getResource(String)` opens each migration script.
-- `errors` receives the failures storage catches and handles itself, under the source `storage`: an `afterCommit` action that throws, and a task on the database threads that throws while storage closes.
+- `errors` receives the failures storage catches and handles itself, under the source `storage`: an `afterCommit` action that throws, from `0.4.19` a rollback that fails on a connection that is not yet closed, and a task on the database threads that throws while storage closes.
 - `clock` is the clock of `Tx.now()` and of the times recorded for migrations and backups.
 
 `start` throws `NullPointerException` for a `null` argument and `IllegalArgumentException` when the plugin name is blank or the migration versions are not strictly increasing. Every other failure completes the future exceptionally.
@@ -260,6 +260,8 @@ Each piece of work is a `TxWork<T>`, a function from an open `Tx` to a result th
 | `<T> CompletableFuture<T> read(TxWork<T> work)` | Work that only reads. On SQLite it runs on read-only connections that refuse a write. |
 | `<T> CompletableFuture<T> asyncRetrying(TxWork<T> work)` | As `async`, retried when the database rolled the transaction back. |
 | `<T> CompletableFuture<T> readRetrying(TxWork<T> work)` | As `read`, retried the same way. |
+
+Completing or cancelling a returned future, `orTimeout` and `completeOnTimeout` included, does not stop the work: work that has not started still runs, and its transaction still commits. [A money-safe transaction on Storage](/docs/money-safe-transactions#cancelling-a-future-does-not-stop-the-work) says what a caller does then.
 
 `Tx` runs statements and carries the transaction's context:
 
@@ -543,6 +545,13 @@ MySQL and MariaDB connections are opened with `useAffectedRows=true`. An `UPDATE
 | `CommitUnknownException` | The commit statement itself failed for any other reason, or with SQLState `40003` (statement completion unknown), so whether the transaction was written is unknown. It extends `SQLException` and keeps the SQLState and vendor code. Read the state back to find out. |
 | `RejectedExecutionException` | Storage is closed, or closed before this work ran. |
 | `IllegalStateException` from `update`, `batch`, `insert`, `query`, `queryOne`, `execute` or `afterCommit` | The `Tx` was used from another thread or after the work returned. |
+
+After work that threw, and after a failed commit, storage rolls the connection back. When that rollback fails too, the future still completes with the failure of the work or of the commit, and the failure of the rollback is one of its suppressed exceptions. From `0.4.19`, the connection of that transaction is then closed and never used again: it is closed beneath any connection pool it came from, and a HikariCP pool drops it and opens another for the next work. When the pool cannot open one, that work fails before it runs any statement. A warning that names the plugin is logged, and the failure of the rollback is reported once to `errors` under the source `storage`, unless the connection was already closed when the rollback failed. Before `0.4.19` the connection went back to its pool, where a transaction the failed rollback had left open could be written by the commit of later work.
+
+Two cases are not a database that refused a rollback:
+
+- A lost connection. When a statement or the commit fails with the SQLState of a broken connection, as during a restart of the database or a network failure, HikariCP drops the connection itself and then refuses the rollback with `Connection is closed`. The connection is already closed when that rollback fails, so storage discards it the same way but logs no warning and reports nothing. Each transaction that was running then still fails with `Connection is closed` as a suppressed exception.
+- A pool that `Storage.over` cannot reach. Storage from `Storage.over` has a HikariCP pool drop the connection when its source is the `HikariDataSource`, or when the source's `isWrapperFor` and `unwrap` lead to it, as those of a `FaultyDataSource` over the pool do. Behind any other wrapper the connection is still closed, so the failed transaction is gone, but the pool keeps the closed connection until it validates it, which it does for a connection that was idle for half a second. Work that gets the connection before then fails before it runs any statement, and the warning says that the pool was not reached. Storage from `Storage.start` owns its pools and always reaches them.
 
 ## Threads
 
@@ -838,6 +847,10 @@ The expected tables and columns are read from the statements of the scripts up t
 ## Porting a store from plain JDBC
 
 A store that opened its own connections, committed by hand and returned results on the calling thread does not move onto `Tx` line by line. [Porting a JDBC store](/docs/porting-a-jdbc-store) walks through each difference with the store of ProVouchers as the worked example: text UUIDs, update counts, optimistic retries, rollback, claims, upserts and where a result may be waited for.
+
+## A transaction that moves money
+
+Work that moves money leans on the rules above more than other work does: a rejection after a write must throw, a `CommitUnknownException` is read back and never run again, an `afterCommit` action only hands off, and a `close` that returns `false` leaves outcomes unknown. [A money-safe transaction on Storage](/docs/money-safe-transactions) states each rule with the mechanism behind it and ends with one worked withdrawal.
 
 ## Shutdown
 

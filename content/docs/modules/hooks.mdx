@@ -502,6 +502,10 @@ MMOItems has no event for the end of a load. It fires `MMOItemsReloadEvent` on t
 
 ## Economy
 
+<Callout title="A compatibility utility, not the economy standard">
+`EconomyProvider`, `EconomyResult`, `EconomyReceipt` and the backends behind them let a plugin call Vault, VaultUnlocked, PlayerPoints or ExcellentEconomy synchronously, on the thread the provider names. The public economy standard of the so.alaz plugins is Conduit and the native economy is Ledger: Taffy wraps neither, so a plugin that wants the standard calls `conduit-api` directly and returns to its thread through the [`Scheduler`](/docs/modules/platform#scheduler).
+</Callout>
+
 `EconomyProvider.vault(Plugin owner, ErrorReports errors, boolean switchedOn, boolean folia, @Nullable Integer scale)` looks up the economy registered with Vault. It reads the registration once and calls nothing in the economy.
 
 - `folia` tells whether the server is Folia: `scheduler.mode() == Scheduler.Mode.FOLIA` for a plugin with a Taffy `Scheduler`. It decides what each reason asks the owner to install: on Folia the reasons name VaultUnlocked and an economy plugin that supports Folia. From `0.3.0` the entry point takes this flag, so a plugin with no Taffy `Scheduler` can look the economy up. The overload that takes a `Scheduler.Mode` in its place is deprecated and gives the same result. From `0.4.17` it is marked `@Deprecated(forRemoval = true)` and is removed no earlier than `0.5.0`: a call to it gets javac's `[removal]` warning, which `@SuppressWarnings("deprecation")` does not silence, so a build that compiles with `-Werror` fails on it.

@@ -14,7 +14,7 @@ description: Helpers for testing Paper plugin code without a server, from fake i
 | `JvmDefaults` | Run a block under another default locale or time zone. |
 | `RaceRunner` | Release several virtual threads at once against the same code. |
 | `SimulatedClasspath` | Class loaders that add empty classes or hide whole packages. |
-| `ApiRules` | The design-rule checks of Taffy's own modules. |
+| `ApiRules` | The design-rule checks of Taffy's own modules and, from `0.4.19`, of a plugin's own API module. |
 | `FakeDispatcher` | From `0.4.5`, a `Dispatcher` that records thread tags and holds, refuses or drops tasks. It is in the test fixtures of `taffy-platform`, not in `taffy-test`. |
 
 From `0.4.5`, a plugin tests its `taffy-gui` menus with [`MenuTesting`](/docs/modules/gui#testing-menus), which is a class of `taffy-gui` and not of `taffy-test`: it gives fake menu inventories, a time source the test moves and delivery of click, drag, close, quit and chat events.
@@ -584,10 +584,10 @@ Behaviour of `hiding`:
 
 ## ApiRules
 
-`ApiRules` holds the checks every Taffy module runs over itself in its `PublicApiRulesTest`: what a public signature may name, which static fields are forbidden, and that the jar ships no resource files. It serves Taffy modules only.
+`ApiRules` holds the checks every Taffy module runs over itself in its `PublicApiRulesTest`: what a public signature may name, which static fields are forbidden, and that the jar ships no resource files. Its static methods serve Taffy modules only. From `0.4.19`, [an instance from `ApiRules.of`](#a-plugins-own-api-module) runs the same checks over a plugin's own API module.
 
-<Callout type="warn" title="Taffy modules only">
-An anchor whose package is not a subpackage of `so.alaz.taffy`, such as `so.alaz.taffy.platform`, fails every check with an `IllegalArgumentException`, so a scan of a plugin's own classes cannot pass by finding nothing. A class in `so.alaz.taffy` itself fails too, and an anchor with no code source, such as any JDK class, fails with a `NullPointerException`. A plugin's classes are not checked with `ApiRules`.
+<Callout type="warn" title="The static methods check Taffy modules only">
+An anchor whose package is not a subpackage of `so.alaz.taffy`, such as `so.alaz.taffy.platform`, fails every check with an `IllegalArgumentException`, so a scan of a plugin's own classes cannot pass by finding nothing. A class in `so.alaz.taffy` itself fails too, and an anchor with no code source, such as any JDK class, fails with a `NullPointerException`. A plugin's classes are not checked with the static methods.
 </Callout>
 
 | Method | Returns |
@@ -650,6 +650,65 @@ What the checks read:
 - An anchor with no code source, which is every JDK class, fails each check with a `NullPointerException`.
 - `ApiRules` names `org.bukkit.plugin.Plugin`, so its caller needs paper-api on the test runtime classpath.
 - The wording of a violation line is not part of the API; assert that the set is empty.
+
+### A plugin's own API module
+
+From `0.4.19`, `ApiRules.of(String rootPackage, List<String> allowedPackagePrefixes)` gives an `ApiRules` for the classes below a root package of the plugin's choice, with the plugin's own list of what an exported signature may name. It is for a module other plugins compile against, such as `myplugin-api`, where a type from outside the list in a signature is a dependency every consumer inherits.
+
+| Method | Returns |
+|---|---|
+| `classesOf(Class<?> anchor)` | `List<Class<?>>`: the classes of the anchor's output below the root package. |
+| `signatureViolationsOf(Class<?> anchor)` | `Set<String>`: one line per type from outside the allowed prefixes that a public or protected signature names. |
+| `staticHoldersOf(Class<?> anchor)` | `Set<String>`: one line per static field that holds a `Plugin`, `Logger`, `Executor` or `Thread`. |
+| `resourceFilesOf(Class<?> anchor)` | `List<String>`: the files of the output that are neither class files nor `META-INF/MANIFEST.MF` or `META-INF/LICENSE`. |
+
+Each method checks what its static counterpart checks (`classesOf` as `classes`, `signatureViolationsOf` as `signatureViolations`, `staticHoldersOf` as `staticHolderViolations`, `resourceFilesOf` as `resourceFiles`), as the list above describes, with the root package in place of `so.alaz.taffy` and the given prefixes in place of the allowed packages.
+
+```java title="ApiRulesTest.java"
+package com.example.myplugin.api;
+
+import org.junit.jupiter.api.Test;
+import so.alaz.taffy.test.ApiRules;
+
+import java.util.List;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class ApiRulesTest {
+
+    private static final ApiRules RULES = ApiRules.of("com.example.myplugin.api", List.of(
+        "java.", "org.bukkit.", "io.papermc.", "net.kyori.", "org.jetbrains.annotations.",
+        "com.example.myplugin.api."));
+
+    @Test
+    void scanFindsTheApiClasses() throws Exception {
+        assertTrue(RULES.classesOf(MyPluginApi.class).contains(MyPluginApi.class));
+    }
+
+    @Test
+    void publicSignaturesNameOnlyAllowedTypes() throws Exception {
+        assertEquals(Set.of(), RULES.signatureViolationsOf(MyPluginApi.class));
+    }
+
+    @Test
+    void noStaticFieldHoldsAPluginLoggerExecutorOrThread() throws Exception {
+        assertEquals(Set.of(), RULES.staticHoldersOf(MyPluginApi.class));
+    }
+
+    @Test
+    void mainOutputHoldsNoResourceFiles() throws Exception {
+        assertEquals(List.of(), RULES.resourceFilesOf(MyPluginApi.class));
+    }
+}
+```
+
+- Nothing is allowed by default. A prefix that is not in the list is refused, `so.alaz.taffy.` included, so a module whose signatures must name no Taffy type leaves it out, and the module's own package is listed like any other.
+- An anchor outside the root package throws `IllegalArgumentException`, as the static methods do for an anchor outside a Taffy module.
+- A scan that finds no class fails, so a wrong root package cannot pass by finding nothing.
+- The static methods and their allowed packages are unchanged, and still refuse an anchor outside a Taffy module.
+- As with the static methods, the caller needs paper-api on the test runtime classpath.
 
 ## FakeDispatcher
 
