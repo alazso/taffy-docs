@@ -2014,8 +2014,8 @@ plugins {
 }
 ```
 
-Every signature of `0.4.18` is still there. `0.4.19` adds two things and fixes one, and a plugin that uses neither
-addition changes nothing to move to it.
+Every signature of `0.4.18` is still there. `0.4.19` adds two things, fixes one and moves four versions of the
+`alaz` catalog, and a plugin that uses neither addition changes no code to move to it.
 
 `0.4.19` adds, in [`taffy-platform`](/docs/modules/platform#minorunits), `MinorUnits`, an exact conversion between
 a `BigDecimal` amount and a `long` of minor units at a scale from 0 to 18: `of(BigDecimal amount, int scale)` and
@@ -2045,3 +2045,17 @@ In [`taffy-storage`](/docs/modules/storage#failures), these are the differences 
 - [A money-safe transaction on Storage](/docs/money-safe-transactions) is a new guide for a plugin that keeps
   balances in storage: reject by throwing, read back after a `CommitUnknownException`, hand off from `afterCommit`,
   and what `close` returning `false` means.
+
+The [`alaz` catalog](/docs/gradle-plugins#the-alaz-version-catalog) of `0.4.19` raises four of the versions that
+`0.4.18` pins, the exception that [What a patch changes](/docs/versioning#what-a-patch-changes) names. A plugin that
+takes these libraries from the catalog gets the new versions with the settings plugin, and one that declares a
+version of its own keeps it. The exception is Mockito in a plugin that uses `taffy-test`, which brings
+`mockito-core` `5.25.0` to the test runtime classpath: Gradle resolves the two requests to the higher version.
+`taffy-hooks` is built against the new Oraxen and CraftEngine versions.
+
+| Aliases | `0.4.18` | `0.4.19` |
+|---|---|---|
+| `alaz.postgresql.jdbc` | `42.7.14` | `42.7.15` |
+| `alaz.oraxen` | `1.220.1` | `1.221.0` |
+| `alaz.craftengine.bukkit`, `alaz.craftengine.core` | `26.10` | `26.11` |
+| `alaz.mockito.core` | `5.24.0` | `5.25.0` |
