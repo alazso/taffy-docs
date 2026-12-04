@@ -2003,3 +2003,59 @@ with these differences to know about:
   newer than Paper 26.1.2 now fails it. Paper 26.1.2 ships Adventure 4.26.1, where `ClickEvent` takes no type
   parameter, so `ClickEvent<?>` fails there with `type ClickEvent does not take parameters`: write `ClickEvent`
   with `@SuppressWarnings("rawtypes")` in a source that has to compile on both.
+
+## 0.4.19
+
+Change the version of the settings plugin:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.4.19"
+}
+```
+
+Every signature of `0.4.18` is still there. `0.4.19` adds two things, fixes one and moves four versions of the
+`alaz` catalog, and a plugin that uses neither addition changes no code to move to it.
+
+`0.4.19` adds, in [`taffy-platform`](/docs/modules/platform#minorunits), `MinorUnits`, an exact conversion between
+a `BigDecimal` amount and a `long` of minor units at a scale from 0 to 18: `of(BigDecimal amount, int scale)` and
+`ofNonNegative(BigDecimal amount, int scale)` return a `MinorUnits.Result`, which is a `MinorUnits.Units` or a
+`MinorUnits.Refused` with the reason `TOO_PRECISE`, `OUT_OF_RANGE` or `NEGATIVE`; `exact(BigDecimal amount, int
+scale)` returns the `long` or throws `IllegalArgumentException`; `toAmount(long units, int scale)` converts back;
+and `max(int scale)` is the largest amount that fits. It never rounds. `MoneyColumn`, `Params.money` and `Row.money`
+store and read as on `0.4.18`.
+
+`0.4.19` adds, in [`taffy-test`](/docs/modules/test#a-plugins-own-api-module), `ApiRules.of(String rootPackage,
+List<String> allowedPackagePrefixes)`, whose `classesOf`, `signatureViolationsOf`, `staticHoldersOf` and
+`resourceFilesOf` run the checks of `ApiRules` over a plugin's own API module with the plugin's own list of allowed
+packages. The static methods check Taffy modules only, as on `0.4.18`.
+
+In [`taffy-storage`](/docs/modules/storage#failures), these are the differences to know about:
+
+- A connection whose rollback fails, after work that threw or after a failed commit, is closed and never used
+  again, and its pool opens another for the next work. A warning is logged and the failure of the rollback is
+  reported once to the plugin's `ErrorReports` under `storage`. The future completes as on `0.4.18`: with the
+  failure of the work or of the commit, and the failure of the rollback as a suppressed exception. On `0.4.18` the
+  connection went back to its pool, where the commit of later work could write a transaction the failed rollback
+  had left open. A connection lost to a database restart or a network failure is already closed when its rollback
+  fails with `Connection is closed`: it is discarded the same way, but no warning is logged and nothing is
+  reported; [Failures](/docs/modules/storage#failures) has the details.
+- The Javadoc of `Storage.async`, `read`, `asyncRetrying`, `readRetrying` and `backup` now states that completing
+  or cancelling the returned future does not stop the work. The behaviour is that of `0.4.18`.
+- [A money-safe transaction on Storage](/docs/money-safe-transactions) is a new guide for a plugin that keeps
+  balances in storage: reject by throwing, read back after a `CommitUnknownException`, hand off from `afterCommit`,
+  and what `close` returning `false` means.
+
+The [`alaz` catalog](/docs/gradle-plugins#the-alaz-version-catalog) of `0.4.19` raises four of the versions that
+`0.4.18` pins, the exception that [What a patch changes](/docs/versioning#what-a-patch-changes) names. A plugin that
+takes these libraries from the catalog gets the new versions with the settings plugin, and one that declares a
+version of its own keeps it. The exception is Mockito in a plugin that uses `taffy-test`, which brings
+`mockito-core` `5.25.0` to the test runtime classpath: Gradle resolves the two requests to the higher version.
+`taffy-hooks` is built against the new Oraxen and CraftEngine versions.
+
+| Aliases | `0.4.18` | `0.4.19` |
+|---|---|---|
+| `alaz.postgresql.jdbc` | `42.7.14` | `42.7.15` |
+| `alaz.oraxen` | `1.220.1` | `1.221.0` |
+| `alaz.craftengine.bukkit`, `alaz.craftengine.core` | `26.10` | `26.11` |
+| `alaz.mockito.core` | `5.24.0` | `5.25.0` |

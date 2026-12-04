@@ -21,7 +21,7 @@ pluginManagement {
 }
 
 plugins {
-    id("so.alaz.taffy.settings") version "0.4.18"
+    id("so.alaz.taffy.settings") version "0.4.19"
 }
 ```
 
@@ -63,7 +63,7 @@ Before `1.0.0`, a patch upgrade (`0.1.0` to `0.1.1`) is safe to take without cod
 A patch release leaves a plugin's build as it was, apart from these changes:
 
 - It adds catalog entries and repositories only for a new integration, and each new repository is filtered to that integration's group.
-- It changes no existing version except FastStats, bStats and a library whose new version fixes a security issue.
+- It changes no existing version except FastStats, bStats and a library whose new version fixes a security issue. `0.4.19` is the one exception: it moves the PostgreSQL driver, Oraxen, CraftEngine and Mockito, as [Upgrading](/docs/upgrading-from-0-1#0419) lists.
 - It changes a convention of the Gradle plugins only to fix a defect in it, such as a jar Paper cannot load or a license that is not the plugin's, and the changelog lists the fix under `Fixed`.
 - It never changes the `paper-api` pin and never raises the oldest supported server: a server that runs one patch of a release line runs the later ones. The pin moves, and the oldest supported server rises, only in a minor release. A patch can lower the oldest supported server, as `0.4.18` does for Paper ([Servers](#servers)).
 - From `0.4.17`, it can mark a member that is already deprecated `@Deprecated(forRemoval = true)`, and the changelog lists the member under `Deprecated`. javac then gives a call to the member its `[removal]` warning in place of the `[deprecation]` warning. `@SuppressWarnings("deprecation")` does not silence that warning and `@SuppressWarnings("removal")` does, so a build that compiles with `-Werror` fails on such a call until the call is replaced or carries `@SuppressWarnings("removal")`. A patch never removes the member.
@@ -113,7 +113,7 @@ Lists it under `### Deprecated` in the changelog.
 
 | Kind | Version | Published to | When |
 |---|---|---|---|
-| Release | `0.4.18` | `https://repo.alaz.so/releases` | a `v<version>` tag, such as `v0.4.18` |
+| Release | `0.4.19` | `https://repo.alaz.so/releases` | a `v<version>` tag, such as `v0.4.19` |
 | Snapshot | `<next>-SNAPSHOT`, the version in Taffy's `gradle.properties` on `main` | `https://repo.alaz.so/snapshots` | every push to `main` that passes CI |
 
 - `main` carries the next version with the `-SNAPSHOT` suffix.
@@ -169,7 +169,7 @@ dependencies {
 }
 ```
 
-The catalog pins the versions of the rest of the stack the same way (HikariCP, the JDBC drivers, bStats, FastStats, the integration APIs, JUnit, AssertJ, Mockito), so a minor upgrade can move any of those versions. A patch moves only FastStats, bStats and a library whose new version fixes a security issue, as [What a patch changes](#what-a-patch-changes) states.
+The catalog pins the versions of the rest of the stack the same way (HikariCP, the JDBC drivers, bStats, FastStats, the integration APIs, JUnit, AssertJ, Mockito), so a minor upgrade can move any of those versions. A patch moves only FastStats, bStats and a library whose new version fixes a security issue, as [What a patch changes](#what-a-patch-changes) states, with the one exception of `0.4.19` named there.
 
 ### Servers
 

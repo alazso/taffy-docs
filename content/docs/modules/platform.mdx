@@ -16,7 +16,7 @@ All classes live in one package, `so.alaz.taffy.platform`.
 | Text | `Text`, `Messages`, `LegacyText` |
 | Items | `ItemBuilder`, `SkullBuilder`, `Items`, `InventoryFit`, `PdcKey`, `Colors`, `Sounds` |
 | Time | `Durations`, `Expiry`, `CooldownManager` |
-| Amounts | `AmountFormat`, `Amounts`, from `0.4.6` |
+| Amounts | `AmountFormat`, `Amounts`, from `0.4.6`; `MinorUnits`, from `0.4.19` |
 | Players | `PlayerCache`, from `0.4.5` |
 | Logging | `ThrowLog`, `Classes` |
 | Diagnostics | `DiagnosticReport`, `Redaction`, from `0.4.10` |
@@ -46,7 +46,7 @@ dependencies {
 }
 ```
 
-The published coordinates are `so.alaz.taffy:taffy-platform:0.4.18`.
+The published coordinates are `so.alaz.taffy:taffy-platform:0.4.19`.
 
 `Text` uses PlaceholderAPI and MiniPlaceholders when they are installed. Neither is bundled, and the plugin needs
 no compile dependency on them. A plugin described by `paper-plugin.yml` sees another plugin's classes only when it
@@ -1491,6 +1491,9 @@ if (rounded.signum() == 0) {
 
 `new Amounts.Amount(BigDecimal)` throws `IllegalArgumentException` for a value below zero.
 
+To store an amount as a whole number of minor units without rounding it, pass `Amount.value()` to
+[`MinorUnits.ofNonNegative`](#minorunits), which refuses an amount with more decimal places than the currency has.
+
 `Refused.reason()` tells the plugin which of its own messages to show. The reasons are checked in this order:
 
 | `Amounts.Reason` | The input |
@@ -1504,6 +1507,76 @@ if (rounded.signum() == 0) {
 
 A grouping separator is refused and never guessed, since `1,000` is a thousand in one locale and one in another. A
 later release may add a reason, so give a `switch` over the reasons a `default` branch.
+
+### MinorUnits
+
+From `0.4.19`, `MinorUnits` converts between an amount as a `BigDecimal` and a whole number of minor units as a
+`long`, at a scale the caller names: the decimal places of the currency, from 0 to `MinorUnits.MAX_SCALE` (18, the
+same as `AmountFormat.MAX_SCALE`). At scale 2, `12.50` is 1250 units. The conversion is exact in both directions and
+never rounds: an amount that does not fit is refused.
+
+| Method | Returns |
+|---|---|
+| `MinorUnits.of(BigDecimal amount, int scale)` | `MinorUnits.Result`: the units of a signed amount, or why it was refused. |
+| `MinorUnits.ofNonNegative(BigDecimal amount, int scale)` | As `of`, and refuses an amount below zero with `NEGATIVE`, before checking its range and precision. Negative zero is zero. |
+| `MinorUnits.exact(BigDecimal amount, int scale)` | `long`: the units, or `IllegalArgumentException` with a message that names the amount, the scale and the reason. For a stored value that must fit. |
+| `MinorUnits.toAmount(long units, int scale)` | `BigDecimal.valueOf(units, scale)`: always exact, with exactly `scale` decimal places. |
+| `MinorUnits.max(int scale)` | `Long.MAX_VALUE` units at the scale: the largest amount that fits. |
+
+`MinorUnits.Result` is a sealed interface of two records, `MinorUnits.Units(long value)` and
+`MinorUnits.Refused(MinorUnits.Reason reason)`:
+
+```java
+switch (MinorUnits.ofNonNegative(amount.value(), 2)) {
+    case MinorUnits.Units units -> withdraw(player, units.value());
+    case MinorUnits.Refused refused -> {
+        String key = "pay.refused." + refused.reason().name().toLowerCase(Locale.ROOT);
+        player.sendMessage(messages.render(locale, key));
+    }
+}
+```
+
+| `MinorUnits.Reason` | The amount |
+|---|---|
+| `OUT_OF_RANGE` | is above `max(scale)` in magnitude |
+| `TOO_PRECISE` | has more decimal places than `scale`, trailing zeros not counted |
+| `NEGATIVE` | is below zero, from `ofNonNegative` only |
+
+The range is checked first, by comparing the magnitude of the amount with `max(scale)` before any rescaling, so an
+amount with a huge exponent, such as `1e999999999`, is refused without building its digits. The precision is
+checked after it. `ofNonNegative` checks the sign before both, so an amount below zero is `NEGATIVE` whatever its
+magnitude and precision.
+
+| Amount | Scale | `of` | `ofNonNegative` |
+|---|---|---|---|
+| `1.10` | 1 | 11 | 11 |
+| `100.00` | 0 | 100 | 100 |
+| `1E+3` | 0 | 1000 | 1000 |
+| `0.001` | 2 | `TOO_PRECISE` | `TOO_PRECISE` |
+| `0.5` | 0 | `TOO_PRECISE` | `TOO_PRECISE` |
+| `-0`, `-0.00` | 2 | 0 | 0 |
+| `-0.01` | 2 | -1 | `NEGATIVE` |
+| `-0.001` | 2 | `TOO_PRECISE` | `NEGATIVE` |
+| one unit above `max(2)` | 2 | `OUT_OF_RANGE` | `OUT_OF_RANGE` |
+| `-1e999999999` | 2 | `OUT_OF_RANGE` | `NEGATIVE` |
+
+- The units run from `-Long.MAX_VALUE` to `Long.MAX_VALUE`, so negating a result never overflows. `Long.MIN_VALUE`
+  is never returned.
+- A scale outside 0 to 18 throws `IllegalArgumentException` and a `null` amount throws `NullPointerException`,
+  from every method that takes one. Both are mistakes in the calling code and never a `Refused`.
+- `MinorUnits.Reason` has these three constants for good, so a `switch` over them needs no `default` branch.
+- For an amount `of` accepts, `toAmount(exact(amount, scale), scale)` equals the amount under `compareTo` and has
+  exactly `scale` decimal places.
+- `toAmount` takes every `long`. `toAmount(Long.MIN_VALUE, scale)` is an amount below `-max(scale)`, which `of`,
+  `ofNonNegative` and `exact` refuse, so a stored `Long.MIN_VALUE` does not convert back.
+- A plugin with a tighter limit of its own, such as a lower scale or a smaller largest balance, applies it to the
+  `long` it gets.
+
+`MinorUnits` has no rounding mode and no arithmetic: rounding an amount, adding balances and converting between
+currencies stay in the plugin. In [`taffy-storage`](/docs/modules/storage), the units are bound with
+`Params.integer(long)` and read with `Row.integer`; `Params.money` and `MoneyColumn` keep 4 decimal places and round
+half even, so an amount that must not round does not go through them.
+[A money-safe transaction on Storage](/docs/money-safe-transactions) shows a balance kept this way.
 
 ## PlayerCache
 
