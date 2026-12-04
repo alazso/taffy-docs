@@ -46,7 +46,7 @@ dependencies {
 }
 ```
 
-The published coordinates are `so.alaz.taffy:taffy-platform:0.4.18`.
+The published coordinates are `so.alaz.taffy:taffy-platform:0.4.19`.
 
 `Text` uses PlaceholderAPI and MiniPlaceholders when they are installed. Neither is bundled, and the plugin needs
 no compile dependency on them. A plugin described by `paper-plugin.yml` sees another plugin's classes only when it
@@ -1518,7 +1518,7 @@ never rounds: an amount that does not fit is refused.
 | Method | Returns |
 |---|---|
 | `MinorUnits.of(BigDecimal amount, int scale)` | `MinorUnits.Result`: the units of a signed amount, or why it was refused. |
-| `MinorUnits.ofNonNegative(BigDecimal amount, int scale)` | As `of`, and refuses an amount below zero with `NEGATIVE`. Negative zero is zero. |
+| `MinorUnits.ofNonNegative(BigDecimal amount, int scale)` | As `of`, and refuses an amount below zero with `NEGATIVE`, before checking its range and precision. Negative zero is zero. |
 | `MinorUnits.exact(BigDecimal amount, int scale)` | `long`: the units, or `IllegalArgumentException` with a message that names the amount, the scale and the reason. For a stored value that must fit. |
 | `MinorUnits.toAmount(long units, int scale)` | `BigDecimal.valueOf(units, scale)`: always exact, with exactly `scale` decimal places. |
 | `MinorUnits.max(int scale)` | `Long.MAX_VALUE` units at the scale: the largest amount that fits. |
@@ -1544,7 +1544,8 @@ switch (MinorUnits.ofNonNegative(amount.value(), 2)) {
 
 The range is checked first, by comparing the magnitude of the amount with `max(scale)` before any rescaling, so an
 amount with a huge exponent, such as `1e999999999`, is refused without building its digits. The precision is
-checked after it.
+checked after it. `ofNonNegative` checks the sign before both, so an amount below zero is `NEGATIVE` whatever its
+magnitude and precision.
 
 | Amount | Scale | `of` | `ofNonNegative` |
 |---|---|---|---|
@@ -1555,7 +1556,9 @@ checked after it.
 | `0.5` | 0 | `TOO_PRECISE` | `TOO_PRECISE` |
 | `-0`, `-0.00` | 2 | 0 | 0 |
 | `-0.01` | 2 | -1 | `NEGATIVE` |
+| `-0.001` | 2 | `TOO_PRECISE` | `NEGATIVE` |
 | one unit above `max(2)` | 2 | `OUT_OF_RANGE` | `OUT_OF_RANGE` |
+| `-1e999999999` | 2 | `OUT_OF_RANGE` | `NEGATIVE` |
 
 - The units run from `-Long.MAX_VALUE` to `Long.MAX_VALUE`, so negating a result never overflows. `Long.MIN_VALUE`
   is never returned.

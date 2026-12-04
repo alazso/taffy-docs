@@ -3,7 +3,7 @@ title: A money-safe transaction on Storage
 description: The rules a plugin follows when a transaction on Storage moves money, from rejecting by throwing to reading back after a commit with an unknown outcome, with one worked example.
 ---
 
-A plugin that keeps balances in [taffy-storage](/docs/modules/storage) relies on a few mechanisms more than other plugins do: when a transaction commits, what a failed commit says, where an effect outside the database runs, and what `close` does to work that is still running. This guide states each of them as a rule and ends with one piece of work that follows all of them. It names no schema of its own beyond the two tables of the example, and it adds no API: every type on this page is in `so.alaz.taffy.storage`.
+A plugin that keeps balances in [taffy-storage](/docs/modules/storage) relies on a few mechanisms more than other plugins do: when a transaction commits, what a failed commit says, where an effect outside the database runs, and what `close` does to work that is still running. This guide states each of them as a rule and ends with one piece of work that follows all of them. It names no schema of its own beyond the two tables of the example, and it adds no API: it uses only released Taffy types, from `so.alaz.taffy.storage`, with `MinorUnits`, `Scheduler` and `ErrorReports` from `so.alaz.taffy.platform` and `FaultyDataSource` from `so.alaz.taffy.test`.
 
 The page describes `0.4.19` and is written for SQLite storage from `Storage.start`, the one dialect where a single connection carries every write. [What 0.4.19 changes](#what-0419-changes) names the one behaviour that differs in earlier releases, and [One writer on SQLite, several on a server](#one-writer-on-sqlite-several-on-a-server) says what does not carry over to MySQL, MariaDB and PostgreSQL.
 
@@ -75,7 +75,7 @@ A failed statement, and anything else the work throws, is a known outcome: the t
 
 The first kind is what a server database reports for a deadlock or a serialization failure. Tests on SQLite exercise the second kind only: every commit failure that `FaultyDataSource` from [taffy-test](/docs/modules/test#faultydatasource) injects arrives as a `CommitUnknownException`, whether the commit was written or not, so a test never sees a commit failure that is known to have written nothing.
 
-A transaction that wrote nothing ends in a commit too, and so does the work of `read`. Both can fail with a `CommitUnknownException`. Work that found its operation already stored and changed nothing can remember that, and needs no lookup when its commit then fails: the operation is applied whatever that commit did, and the submission that stored it has fired its effects.
+A transaction that wrote nothing ends in a commit too, and so does the work of `read`. Both can fail with a `CommitUnknownException`. Work that found its operation already stored and changed nothing can remember that, and needs no lookup when its commit then fails: the operation is applied whatever that commit did. This submission has no effect to fire, since the effects belong to the submission that stored it.
 
 ### Read back, never run again
 
@@ -86,7 +86,7 @@ After a `CommitUnknownException` the plugin does not run the work again. It asks
 - `read` runs on a read thread through a read-only connection of another pool, beside the writer and in no order relative to it. Its answer is not used to decide that an operation was not written.
 - Storage has no call that opens a fresh connection for the lookup, and no call that hands out a `Connection`.
 
-The lookup has three answers. The row is there: the operation is applied, by this submission or by another one with the same id. The row is absent: the operation is not applied, and the caller may submit it again under the same id. The lookup failed, possibly with a `CommitUnknownException` of its own: the outcome is still unknown, and the plugin reports it as unknown, never as failed.
+The lookup has three answers. The row is there: an operation is applied under that id, by this submission or by another one, and it is this operation only when the row records the same request, such as the same player and amount. The row is absent: the operation is not applied, and the caller may submit it again under the same id. The lookup failed, possibly with a `CommitUnknownException` of its own: the outcome is still unknown, and the plugin reports it as unknown, never as failed.
 
 ## afterCommit hands off
 
@@ -98,7 +98,11 @@ The lookup has three answers. The row is there: the operation is applied, by thi
 - An action that throws is logged and reported to the plugin's `ErrorReports` under the source `storage`. The actions after it still run, and the future still completes with the result of the work.
 - No action runs for a transaction that rolled back or whose commit has an unknown outcome.
 
-The last point has a consequence for the read-back above. When the lookup finds the operation stored by the submission whose commit was unknown, the `afterCommit` actions of that submission have not run and never will. The code that handles the lookup fires those effects itself, once, as the worked example does. A row under the same id can also come from another submission, which committed and ran its own `afterCommit` actions. So that the lookup can tell the two apart, each submission writes a token of its own into the row, and the effects are fired only for a row that carries the token of the submission that is reading back.
+The last point has a consequence for the read-back after a `CommitUnknownException`, and only for it. When that lookup finds the operation stored by the submission whose commit was unknown, the `afterCommit` actions of that submission have not run and never will. The code that handles the lookup fires those effects itself, once, as the worked example does. A row under the same id can also come from another submission, whose effects are that submission's to fire. So that the lookup can tell the two apart, each submission writes a token of its own into the row, and the effects are fired only for a row that carries the token of the submission that is reading back.
+
+A write that timed out, was cancelled or was still running when `close` returned `false` is not such a case. When it commits, its own `afterCommit` actions run, so code that asks about it afterwards fires nothing, whatever it finds.
+
+An effect handed off this way fires at most once for each stored operation, never twice. It is not fired at all when the read-back after a `CommitUnknownException` fails, since the token lives only in the memory of that submission; when the future of the write was completed from outside, such as by `orTimeout`, before its commit failed with a `CommitUnknownException`, since that exception is then discarded and no read-back runs; when the process stops between the commit and the hand-off; and when the hand-off refuses the task because the plugin is disabling. A plugin whose effect must not be lost writes it as a row in the same `TxWork` and delivers it from that table.
 
 ## Where the future completes
 
@@ -108,6 +112,7 @@ On SQLite storage from `Storage.start`, the future of `async` completes on one o
 - Work on the writer thread never waits for another write: that write is queued behind it and never runs.
 - A stage that needs a result composes more work with `thenCompose`, or hands off to the [Scheduler](/docs/modules/platform#scheduler). It does not call `join()` or `get()`.
 - While `close` drains, the read threads no longer take completions, and the future of a write completes on the thread that ran it.
+- When the drain runs out, a completion still queued on the read threads runs on the thread that calls `close`, and the future of work that never ran fails there with `RejectedExecutionException`. A stage chained onto either without an executor runs on that thread too.
 
 [Where stages run](/docs/modules/storage#where-stages-run) has the full list for every dialect.
 
@@ -118,7 +123,7 @@ The future that `async`, `read`, `asyncRetrying` and `readRetrying` return is on
 - Work still queued runs when its turn comes, and work that is running keeps running. Either can commit, and its `afterCommit` actions then run.
 - The future keeps the value it was given from outside. The real outcome of the work is discarded when it arrives.
 
-A timeout on a write future therefore says that the caller stopped waiting, not that the money did not move. A caller that gives up on a write treats its outcome as unknown and reads the operation back, as after a `CommitUnknownException`.
+A timeout on a write future therefore says that the caller stopped waiting, not that the money did not move. A caller that gives up on a write treats its outcome as unknown and asks again later by submitting the operation again under the same id, which changes nothing when the operation is stored. It fires no effect of the write it gave up on: that write runs its own `afterCommit` actions when it commits.
 
 ## What close does
 
@@ -137,7 +142,7 @@ Work that is running past the drain keeps its connection on SQLite until it ends
 So `false` does not mean that the remaining work failed:
 
 - An operation whose future failed with `RejectedExecutionException` never ran. It is not applied.
-- An operation that was running has an unknown outcome until the next start, when the plugin can read it back by its id.
+- An operation that was running has an unknown outcome. The plugin asks again under the same id, such as at the next start, as after a [timeout](#cancelling-a-future-does-not-stop-the-work), and fires no effect from the answer.
 - An `afterCommit` action of such work can run while the plugin is already disabled, which is one more reason for it to do nothing but hand off, to something that refuses a task by then without throwing.
 
 The drain passed to `close` is long enough for the writes the plugin queued at disable, and `close` is never called from a database thread.
@@ -163,11 +168,11 @@ Balances in whole minor units are bound with `Params.integer(long)` and read wit
 When a rollback fails, Storage discards the connection. This applies to both rollbacks Storage makes: the one after work that threw, and the one after a failed commit.
 
 - Before `0.4.19`, a rollback that failed was kept only as a suppressed exception of the failure, and the connection went back to its pool. If the pool's own rollback failed as well, the next piece of work got that connection with the earlier transaction still open, and its commit wrote both.
-- From `0.4.19`, the physical connection is closed beneath any pool it came from and never used again. A HikariCP pool drops it and opens another for the next piece of work. A warning that names the plugin is logged, and the failure of the rollback is reported once to the plugin's `ErrorReports` under the source `storage`. Neither happens for a connection that was already closed when the rollback failed, as after a restart of the database: it is discarded without a warning or a report.
+- From `0.4.19`, the physical connection beneath its HikariCP pool is closed and never used again, and the pool drops it and opens another for the next piece of work. A warning that names the plugin is logged, and the failure of the rollback is reported once to the plugin's `ErrorReports` under the source `storage`. Neither happens for a connection that was already closed when the rollback failed, as after a restart of the database: it is discarded without a warning or a report.
 - What the caller sees is unchanged: the future fails with what the work threw, or with the `CommitUnknownException`, and the failure of the rollback is a suppressed exception of it.
 - A rollback that succeeds changes nothing. The connection is reused as before.
 
-No signature, default or message changed, so a plugin does nothing to get it. The same holds for storage from `Storage.over`, also when its source is a connection pool; [Failures](/docs/modules/storage#failures) names the one wrapper case where a HikariCP pool drops the connection later. On SQLite the writer pool holds one connection; if the pool cannot open a new one, the next write fails before it runs any statement.
+No signature, default or message changed, so a plugin does nothing to get it. The same holds for storage from `Storage.over` over a HikariCP pool, also through a `FaultyDataSource` over one; [Failures](/docs/modules/storage#failures) names the wrapper case where a HikariCP pool drops the connection later, and what happens over another kind of pool. On SQLite the writer pool holds one connection; if the pool cannot open a new one, the next write fails before it runs any statement.
 
 `0.4.19` also states in the Javadoc of `async`, `read`, `asyncRetrying`, `readRetrying` and `backup` what [cancelling a future](#cancelling-a-future-does-not-stop-the-work) does. That behaviour is the one earlier releases have.
 
@@ -193,13 +198,22 @@ CREATE TABLE ${prefix}operations (
 ```java title="Withdrawals.java"
 final class Withdrawals {
 
-    enum Outcome { APPLIED, REJECTED, NOT_APPLIED, UNKNOWN }
+    enum Outcome { APPLIED, REJECTED, NOT_APPLIED, ID_REUSED, UNKNOWN }
 
     /** Thrown inside the work to roll its transaction back when the balance does not cover the amount. */
     private static final class Rejected extends RuntimeException {
 
         Rejected() {
             super("the balance does not cover the amount", null, false, false);
+        }
+    }
+
+    /** The operation row stored under an id. */
+    private record Stored(UUID player, long units, UUID attempt) {
+
+        /** {@code APPLIED} when this row records the same withdrawal, {@code ID_REUSED} when it records another. */
+        Outcome answer(UUID player, long units) {
+            return this.player.equals(player) && this.units == units ? Outcome.APPLIED : Outcome.ID_REUSED;
         }
     }
 
@@ -222,7 +236,7 @@ final class Withdrawals {
             throw new IllegalArgumentException("units must be above zero");
         }
         UUID attempt = UUID.randomUUID();
-        AtomicBoolean alreadyStored = new AtomicBoolean();
+        AtomicReference<Outcome> known = new AtomicReference<>();
         CompletableFuture<Outcome> answer = new CompletableFuture<>();
         storage.async(tx -> {
             int fresh = tx.update(
@@ -230,8 +244,9 @@ final class Withdrawals {
                     List.of("id", "player", "units", "attempt", "created_at"), List.of("id")),
                 params -> params.uuid(operation).uuid(player).integer(units).uuid(attempt).time(tx.now()));
             if (fresh == 0) {
-                alreadyStored.set(true);
-                return Outcome.APPLIED;
+                Outcome stored = find(tx, operation).orElseThrow().answer(player, units);
+                known.set(stored);
+                return stored;
             }
             long balance = tx.queryOne(
                 "SELECT balance FROM " + tx.table("accounts") + " WHERE player = ?" + tx.dialect().forUpdate(),
@@ -250,8 +265,9 @@ final class Withdrawals {
             } else if (has(failure, Rejected.class)) {
                 answer.complete(Outcome.REJECTED);
             } else if (has(failure, CommitUnknownException.class)) {
-                if (alreadyStored.get()) {
-                    answer.complete(Outcome.APPLIED);
+                Outcome stored = known.get();
+                if (stored != null) {
+                    answer.complete(stored);
                 } else {
                     readBack(operation, attempt, player, units, answer);
                 }
@@ -264,22 +280,25 @@ final class Withdrawals {
 
     private void readBack(UUID operation, UUID attempt, UUID player, long units,
                           CompletableFuture<Outcome> answer) {
-        storage.async(tx -> tx.queryOne(
-            "SELECT attempt FROM " + tx.table("operations") + " WHERE id = ?",
-            params -> params.uuid(operation),
-            row -> row.uuid("attempt"))
-        ).whenComplete((stored, failure) -> {
+        storage.async(tx -> find(tx, operation)).whenComplete((stored, failure) -> {
             if (failure != null) {
                 answer.complete(Outcome.UNKNOWN);
             } else if (stored.isEmpty()) {
                 answer.complete(Outcome.NOT_APPLIED);
-            } else {
-                if (stored.get().equals(attempt)) {
-                    effects.execute(() -> withdrawn.accept(player, units));
-                }
+            } else if (stored.get().attempt().equals(attempt)) {
+                effects.execute(() -> withdrawn.accept(player, units));
                 answer.complete(Outcome.APPLIED);
+            } else {
+                answer.complete(stored.get().answer(player, units));
             }
         });
+    }
+
+    private static Optional<Stored> find(Tx tx, UUID operation) throws SQLException {
+        return tx.queryOne(
+            "SELECT player, units, attempt FROM " + tx.table("operations") + " WHERE id = ?",
+            params -> params.uuid(operation),
+            row -> new Stored(row.uuid("player"), row.integer("units"), row.uuid("attempt")));
     }
 
     private static boolean has(Throwable failure, Class<? extends Throwable> type) {
@@ -294,22 +313,22 @@ final class Withdrawals {
 ```
 
 - **One `TxWork`.** The operation row and the new balance are written in the same work, so both commit or neither does.
-- **The id makes a second submission harmless.** `insertOrIgnore` counts 0 when the id is already stored. The work then writes nothing and returns, and no `afterCommit` action is added, so the effect of the first submission is not repeated. It also sets `alreadyStored`: a transaction that wrote nothing still ends in a commit, and when that commit fails with a `CommitUnknownException` the answer is `APPLIED` with no lookup and no effect.
+- **The id makes a second submission harmless.** `insertOrIgnore` counts 0 when the id is already stored. The work then reads that row and compares it with the request: the same player and amount answer `APPLIED`, and anything else answers `ID_REUSED`, so an id used for another request is never taken for this one. Either way the work has written nothing, so returning the answer commits nothing, and no `afterCommit` action is added, so the effect of the first submission is not repeated. The work also keeps the answer in `known`: a transaction that wrote nothing still ends in a commit, and when that commit fails with a `CommitUnknownException` the answer stands with no lookup and no effect.
 - **The rejection throws.** By the time the balance is read, the operation row is written. `throw new Rejected()` rolls it back, and `whenComplete` turns that one failure into `REJECTED`. A `return Outcome.REJECTED` there would store an operation that never moved money. The exception is built without a stack trace, since it is an answer and not an error.
 - **The `afterCommit` action only hands off.** It passes one task to `effects` and returns. A plugin with a Taffy [`Scheduler`](/docs/modules/platform#scheduler) builds `effects` over `Scheduler.async(Runnable)`, which queues the task on an async thread and, once the plugin is disabling, returns `false` in place of throwing. What `withdrawn` does, such as a message to the player, never runs on a database thread.
 - **A `CommitUnknownException` is read back, not retried.** `readBack` submits a second piece of work through `storage.async`, which runs through the writer connection after the failed transaction has ended, on the writer thread except during the drain of `close`, and looks for the operation by its id. It never submits the withdrawal again.
-- **The effect is fired once per stored operation.** Every call writes a new `attempt` token into its operation row. The `afterCommit` action did not run for the unknown commit, so `readBack` hands the effect off itself, but only when the row carries its own token: that row is the unknown commit, written after all. A row with another token was stored by another submission of the same id, whose own `afterCommit` action fired the effect, so `readBack` answers `APPLIED` and fires nothing.
-- **A failed lookup is `UNKNOWN`.** The lookup is a transaction too, and its own commit can fail. The caller is told that the outcome is unknown and can ask again later by the same id; it is never told that the withdrawal failed.
-- **No stage waits.** Both `whenComplete` stages run on a database thread, or on the calling thread when the future is already complete as they are attached, as for work refused after `close` began. Either way they complete a future or submit work and return, and neither calls `join()`.
+- **The effect is fired at most once per stored operation.** Every call writes a new `attempt` token into its operation row. The `afterCommit` action did not run for the unknown commit, so `readBack` hands the effect off itself, but only when the row carries its own token: that row is the unknown commit, written after all. A row with another token was stored by another submission of the same id, whose effect is that submission's to fire, so `readBack` fires nothing and compares the row with the request as the work does. Nothing fires the effect twice, and [afterCommit hands off](#aftercommit-hands-off) names the cases that fire it not at all, a failed lookup among them.
+- **A failed lookup is `UNKNOWN`.** The lookup is a transaction too, and its own commit can fail. The caller is told that the outcome is unknown and can ask again later by the same id; it is never told that the withdrawal failed. Asking again answers from the stored row and fires no effect, so the effect of a withdrawal that the unknown commit did write is never fired.
+- **No stage waits.** Both `whenComplete` stages run on a database thread, on the thread that calls `close` once its drain has run out, or on the calling thread when the future is already complete as they are attached, as for work refused after `close` began. Either way they complete a future or submit work and return, and neither calls `join()`.
 - **The read then write is safe on SQLite**, where this is the only write running. `forUpdate()` is empty there. On a server it locks the account row until the transaction ends; an account with no row is rejected before any balance is written.
 
-A caller that cancels `answer`, or stops waiting for it, has not undone the withdrawal: the work still runs. It asks again with the same operation id, which answers `APPLIED` without moving money twice, or `REJECTED`.
+A caller that cancels `answer`, or stops waiting for it, has not undone the withdrawal: the work still runs, and since `answer` is not the future of the work, the read-back after an unknown commit still runs too. It asks again with the same operation id, which never moves money twice: a stored withdrawal answers `APPLIED` and fires nothing, since the work the caller gave up on fires its own effect, and one that is not stored is attempted again.
 
 ## Checklist
 
 <Steps>
 <Step>
-Give every operation that moves money an id, and write the id in the same `TxWork` as the balance.
+Give every operation that moves money an id, and write the id in the same `TxWork` as the balance. Answer a second request under that id as applied only when the stored row records the same request.
 </Step>
 <Step>
 Submit that work with `async`. Keep `asyncRetrying` for work that is safe to run more than once.
@@ -321,13 +340,13 @@ Find every `return` after the first write of the work. Each one that means a ref
 Look for `CommitUnknownException` in the cause chain of every failed write, read the operation back through `async`, and never submit the work again from that handler.
 </Step>
 <Step>
-Keep every `afterCommit` action to a hand-off, and fire its effect yourself where a read-back finds the operation stored by the submission that reads back, and only there.
+Keep every `afterCommit` action to a hand-off. Fire its effect yourself only where the read-back after a `CommitUnknownException` finds the operation stored by the submission that reads back.
 </Step>
 <Step>
 Remove every `join()`, `get()` and blocking wait from database threads and from stages chained onto storage futures.
 </Step>
 <Step>
-Treat a timed-out or cancelled write, and work that was running when `close` returned `false`, as unknown until it is read back.
+Treat a timed-out or cancelled write, and work that was running when `close` returned `false`, as unknown, and resolve it by submitting the operation again under the same id, never by firing its effects from what a lookup finds.
 </Step>
 <Step>
 Test the failure paths with `Storage.over` on a `FaultyDataSource`: a failed statement at each index, a commit that fails written and unwritten, and a kill in the middle of the work. [Testing](/docs/modules/storage#testing) shows the wiring.
