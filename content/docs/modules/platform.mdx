@@ -1905,7 +1905,8 @@ each end in a colon reads as an IPv6 address when it holds a hex digit, so a tim
 short word such as `a::b` are hidden too, and a `::` alone stays. The rules read what a JDBC driver, a connection pool or an HTTP client writes.
 They do not find a name in a sentence of its own, such as a player name, so `hide` is no reason to put one in a
 report. `Redaction.rules()` returns the 19 rules as `Redaction.Rule(String pattern, String replacement)`, without
-the address rule, for code that hands them to something that applies regular expressions itself. `hide` throws
+the address rule, for code that hands them to something that applies regular expressions itself. A replacement is in
+the form `Matcher.replaceAll(String)` reads and may name groups of the pattern as `$1` or `${name}`. `hide` throws
 `NullPointerException` for a `null` text, runs in time linear in the length of the text and may be called from any
 thread.
 
@@ -1957,17 +1958,27 @@ record can change after the call that logged it. Only a record that passes the l
 handlers, so under the default level `INFO` a `FINE` record is not kept. A line the plugin writes through its SLF4J,
 Log4j or component logger does not pass `getLogger()` and is not kept.
 
+Paper logs an exception that one of the plugin's event listeners throws to the server's logger, so it is not kept.
+An exception that a task on the plugin's async or global region scheduler throws goes to the plugin's logger, so it
+is kept. A plugin that wants the failures of its listeners kept catches them in the listener and logs them through
+`getLogger()`.
+
+Every record that reaches the handlers of the plugin's logger is kept, also one that another plugin logs. Paper gives
+two plugins of the same logger prefix the same logger, and a logger named `<name>.<more>`, such as the logger of a
+plugin named `Shop.Addon`, hands its records to the handlers of the logger `<name>` too, so the log of `Shop` keeps
+the records of `Shop.Addon`.
+
 | Part of an entry | Text |
 |---|---|
-| First line | The local time of the record as `HH:mm:ss`, in the time zone the JVM had when the log was attached, a space, the name of the record's level, such as `WARNING`, a space and the message as `java.util.logging.Formatter.formatMessage` formats it. |
+| First line | The local date and time of the record as `yyyy-MM-dd HH:mm:ss`, in the time zone the JVM had when the log was attached, a space, the name of the record's level, such as `WARNING`, a space and the message as `java.util.logging.Formatter.formatMessage` formats it. |
 | A throwable | The lines that follow: the throwable's `toString()`, up to 8 of its stack frames (`RecentLog.MAX_FRAMES`) as `at <frame>` and, when it has more, the line `... <n> more`, then for each cause in turn `Caused by: <cause>` and up to 8 of the cause's frames in the same way. |
-| Length | At most 4096 characters (`RecentLog.MAX_ENTRY`). A longer entry is cut to that length and ends in `...`. |
+| Length | At most 4096 characters (`RecentLog.MAX_ENTRY`). A longer entry is cut after the last space, tab or line break that leaves room for `...` within 4096 characters, and ends in `...`. It keeps no part of the word the cut falls in, such as the start of a URI whose password `Redaction.hide` would then not find, and no half of a character. |
 
 `formatMessage` gives the message as it was logged when a parameter throws an exception while it is formatted. A
 record whose formatting throws anyway, such as one with a parameter that throws an `Error` or with a throwable whose
-`toString()` throws, becomes the entry `<time> <level> could not be formatted: <exception class>`, or
-`could not be formatted: <exception class>` alone when its time or its level cannot be read, and nothing reaches the
-code that logged the record.
+`toString()` throws, becomes the entry `<date> <time> <level> could not be formatted: <exception class>`, or
+`could not be formatted: <exception class>` alone when its date and time or its level cannot be read, and nothing
+reaches the code that logged the record.
 
 `entries()` returns the entries kept now, the oldest first, as an unmodifiable copy that later records do not
 change. The entries of records handed to the handler at once from several threads are in the order they were added.
@@ -2052,9 +2063,9 @@ created when it is missing. The file is UTF-8 with a `\n` after each line, and h
 2. The lines of the report's `plainText()`.
 3. For each config file, in the order it was added, the line `Config <path>` and the file's text, each of its lines
    behind two spaces.
-4. When a `RecentLog` was given, the line `Recent log` and each of its entries, the oldest first, or the line `none`
-   behind two spaces when it holds none. The first line of an entry follows behind two spaces and each further line
-   behind four.
+4. Only when `log(RecentLog)` was set, the line `Recent log` and each of its entries, the oldest first, or the line
+   `none` behind two spaces when it holds none. The first line of an entry follows behind two spaces and each further
+   line behind four.
 
 An empty line of a config text or of an entry stays empty.
 
@@ -2082,7 +2093,7 @@ Config config.yml
 Config lang/en.yml
   shop-opened: <green>The shop is open.
 Recent log
-  14:01:55 WARNING Could not sync the prices with [host hidden]
+  2026-12-07 14:01:55 WARNING Could not sync the prices with [host hidden]
     java.net.ConnectException: Connection refused
     at java.base/sun.nio.ch.Net.pollConnect(Native Method)
     at java.base/sun.nio.ch.Net.pollConnectNow(Net.java:682)
@@ -2097,19 +2108,22 @@ Recent log
 
 Each config text is passed whole through [`Redaction.hide`](#redaction), which reads it by its keys under
 [rule 10](/docs/modules/metrics#anonymizing), so the items of a YAML list, the text of a block scalar and the keys of
-a section below a secret key, such as `tokens:` or `private-key: |`, are hidden with it.
+a section below a secret key, such as `tokens:` or `private-key: |`, are hidden with it, together with the `#` comment
+lines between them.
 
 - The path after `Config` is the file's path inside the plugin's data folder, with `/` between its names, such as
-  `lang/en.yml`, and the file's name alone for a file outside it, so the file holds no absolute path.
-- A config file of more than 256 KiB (`DiagnosticFile.MAX_CONFIG_BYTES`) is cut to its first 256 KiB, less the bytes
-  of a character the cut would split, and its text is followed by the line `cut after the first 256 KiB` behind two
-  spaces. The bytes from the cut on are not checked.
+  `lang/en.yml`, and the file's name alone for a file outside it, so the `Config` lines hold no absolute path.
+- A config file of more than 256 KiB (`DiagnosticFile.MAX_CONFIG_BYTES`) is cut after the last `\n` among its first
+  256 KiB, and its text is followed by the line `cut after the first 256 KiB` behind two spaces. The line the cut
+  falls in is left out whole, so no part of it is shown, such as the start of a URI whose password `Redaction.hide`
+  would then not find, and a file with no `\n` in its first 256 KiB shows no text before that line. The bytes from
+  the cut on are not checked.
 - A byte order mark at the start of a config file is left out.
 - A config file that cannot be read, or whose bytes before the cut are not UTF-8, has the one line
   `could not be read: <exception class>` behind two spaces in place of its text, such as
   `could not be read: java.nio.file.NoSuchFileException`.
-- Each log entry is passed whole through `Redaction.hide` too, except the time at its start, which `Redaction.hide`
-  would read as an IPv6 address.
+- Each log entry is passed whole through `Redaction.hide` too, except the date and time at its start, whose time
+  `Redaction.hide` would read as an IPv6 address.
 
 #### Names, writes and old files
 
@@ -2653,12 +2667,13 @@ webhook.postBody(url, body, reason -> getLogger().warning("Discord webhook faile
 
 | Class | Thread rule |
 |---|---|
-| `Scheduler`, `ErrorReports`, `TaskGate`, `PendingSettlements`, `CooldownManager`, `ThrowLog`, `Redaction` | any thread |
+| `Scheduler`, `ErrorReports`, `TaskGate`, `PendingSettlements`, `CooldownManager`, `ThrowLog`, `Redaction`, `RecentLog` | any thread |
 | `CommandHelpers` | `permission`, `matching` and `suggest` on any thread; `target` on a thread that may read the server's player list |
 | `Importers`, `ImportReport` | any thread; `presentIds()` calls each `Importer.present()` on the calling thread; an `ImportReport.Builder` is used by one thread |
 | `Importer` | `present()` and `run` are called from any thread; the future of `run` completes on a thread the importer chooses |
 | `UpdateCheck` | `start` and `latest` on any thread; the request runs on the executor passed to `start`, never on a server thread |
 | `DiagnosticReport` | `build()` runs every section's supplier on the calling thread; a built report is read from any thread |
+| `DiagnosticFile` | a builder is used by one thread; `write` reads and writes on an async thread and its future completes there, or on the thread that refused the task |
 | `PlayerCache` | any thread for `get`, `ready`, `refresh` and `close`; the loader runs on an async thread |
 | `Text`, `Messages` | any thread without a viewer; the player's thread with one; for the `OfflinePlayer` and `Global` methods of `Text`, a thread the asked PlaceholderAPI expansions accept |
 | `Items.giveOrDrop`, `Sounds.play` | the thread that owns the player |
