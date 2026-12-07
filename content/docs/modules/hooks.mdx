@@ -18,7 +18,7 @@ description: Custom items, a Vault economy, PlayerPoints, VaultUnlocked and Exce
 - `HologramProvider.displays` places them as display entities, with no hologram plugin (from `0.4.11`).
 - `NpcProvider.detect` gives where an NPC of Citizens, FancyNpcs or ZNPCsPlus stands and the clicks players make on its NPCs (from `0.4.12`).
 - `ConditionRegistry` builds the conditions an owner lists in a config file and tests them for a player (from `0.4.14`).
-- `HookState`, `HookStatus` and `Detected` say what detection found, worded for the server owner.
+- `HookState`, `HookStatus` and `Detected` say what detection found, worded for the server owner. From `0.4.20`, `HookStatus.summary` and `HookStatus.active` turn a group of statuses into a line for the log and into the values of a chart.
 
 No public signature names an integration type. Each integration sits behind an interface of `so.alaz.taffy.hooks`, and the class that calls it loads only after its API classes are found visible to the plugin (and, for every integration but Vault, after its plugin is found installed and enabled). A server without an integration never loads a class that names it.
 
@@ -308,6 +308,7 @@ A version that was not read shows as `unknown`.
 - `reason()` is one or more full sentences for the owner on what is missing and what to do, or `null` when `describe()` says enough. It is set for every `NOT_VISIBLE` status, from `0.4.16` for every `FAILED` of a class lookup that threw, for the Vault economy's `NOT_INSTALLED`, `NOT_REGISTERED`, `API_MISSING` and `FAILED`, for a placeholder backend's `FAILED`, and from `0.3.1` for a `NOT_ENABLED` read while the plugin runs as another instance than the one detected.
 - `describe()` never includes the reason. `describe()` plus `reason()` is the owner's line.
 - From `0.4.10`, `line()` returns that line: `describe()` alone when there is no reason, and otherwise `describe()`, a full stop, one space and `reason()`. Before `0.4.10` a plugin joins the two itself, as `status.reason() == null ? status.describe() : status.describe() + ". " + status.reason()`. A [`DiagnosticReport`](/docs/modules/platform#diagnostics) takes it as a line without a label, `DiagnosticReport.Line.redacted("", status.line())`: the reason of a `FAILED` status quotes the class and message of an exception another plugin threw, and `Line.redacted` passes the line through [`Redaction.hide`](/docs/modules/platform#redaction).
+- From `0.4.20`, the static `HookStatus.summary(String label, List<HookStatus> statuses)` joins the `describe()` of each status of a group into one line for the log, and the static `HookStatus.active(Collection<HookStatus> statuses)` names the integrations that are on or still loading their items, for a chart. [Logging and charting the integrations](#logging-and-charting-the-integrations) shows both.
 
 The constructor throws `NullPointerException` for a `null` plugin or state, and `IllegalArgumentException` for a blank reason.
 
@@ -334,6 +335,59 @@ Detected<EconomyProvider> fake = new Detected<>(
 ```
 
 The constructor throws `IllegalArgumentException` when the state is `ON` or `LOADING` and the provider is `null`, or any other state is given a provider.
+
+### Logging and charting the integrations
+
+From `0.4.20`, two static methods of `HookStatus` turn the statuses of a group of integrations into a line for the log and into the values of a chart:
+
+| Method | Returns |
+|---|---|
+| `summary(String label, List<HookStatus> statuses)` | One line: the label, a colon and one space, then the `describe()` of each status in the order of the list, joined with a semicolon and one space, then a full stop, as in `Economy: Vault on; PlayerPoints not installed.` An empty list gives `<label>: none.` |
+| `active(Collection<HookStatus> statuses)` | The `plugin()` of each status whose state is `ON` or `LOADING`, in the order of the collection. A name that occurs more than once is kept once, where it first occurs. The list is unmodifiable, and empty when no integration works. |
+
+The line of `summary` is built from `describe()` alone and never includes a `reason()`, which can quote an exception another plugin threw. It holds only the label, the plugin names, the versions the integration plugins declare and the words of each state, so a plugin logs it as it is. `CustomItems.detect` builds its `Custom item plugins:` line with `summary`, and the line is the same as before `0.4.20`. A `null` label, list, collection or element throws `NullPointerException`. Both methods may be called from any thread, with a list or collection that no other thread changes during the call.
+
+The plugin of [Wiring it up at enable](#wiring-it-up-at-enable) gathers its statuses in two methods that read each status again on every call. `CustomItems.detect` already logs a line that names every custom item plugin, so the line at enable names the other integrations, and the chart takes all of them:
+
+```java
+private List<HookStatus> hookStatuses() {
+    List<HookStatus> all = new ArrayList<>();
+    all.add(economy.status());
+    all.add(permissions.status());
+    all.add(regions.status());
+    all.addAll(placeholders.statuses());
+    return all;
+}
+
+private List<HookStatus> statuses() {
+    List<HookStatus> all = new ArrayList<>(items.statuses());
+    all.addAll(hookStatuses());
+    return all;
+}
+```
+
+At the end of `onEnable`, once every integration is detected, the plugin logs one line and adds one chart to the `MetricsBuilder` of [taffy-metrics](/docs/modules/metrics#starting-metrics) before it starts metrics:
+
+```java
+getLogger().info(HookStatus.summary("Integrations", hookStatuses()));
+metrics = metricsBuilder
+    .addChart(MetricChart.stringList("integrations_active", () -> HookStatus.active(statuses())))
+    .start();
+```
+
+```text
+Integrations: Vault on; LuckPerms on; WorldGuard not installed; PlaceholderAPI on; MiniPlaceholders not installed.
+```
+
+bStats shows the chart as an advanced pie of how many servers run each integration, and FastStats receives it as a string array metric. Each name is kept once, so no server counts twice. In the statuses `taffy-hooks` gives, each name is a constant of the module that names the integration, such as `Vault`, `VaultUnlocked` or `ItemsAdder`, so the values hold no personal data, as [What a chart may report](/docs/modules/metrics#what-a-chart-may-report) requires. `taffy-hooks` does not depend on `taffy-metrics`, so a plugin that charts its integrations adds both modules.
+
+The supplier calls `statuses()` on every read, and every status is read when asked, as under [Detected](#detected), so each report shows the integrations as they are at that read:
+
+- An integration that was on at detection drops out of the chart while its plugin is disabled, and is back once the same plugin instance is enabled again.
+- An integration whose plugin was not enabled at detection stays `NOT_ENABLED` until the plugin detects again.
+- An economy that registers with Vault after enable shows once the economy is looked up again, as from the `EconomyWatcher` of the example or in a [`VaultWatch`](#vaultwatch), since the supplier reads the latest result.
+
+`Detected`, `CustomItems` and `PlaceholderRegistration.statuses()` may be read from any thread, so the supplier keeps the [supplier contract](/docs/modules/metrics#the-supplier-contract) of `taffy-metrics`. The versions of the integrations that work go into a [drilldown chart](/docs/modules/metrics#drilldown-charts) the same way.
 
 ## Custom items
 
@@ -1615,7 +1669,7 @@ A `null` argument throws `NullPointerException`, except where a parameter is mar
 | `NpcProvider.location` | From `0.4.12`. The main thread on Paper. On Folia the global region thread, and for Citizens the region thread that owns the NPC. |
 | `NpcProvider.onClick` | From `0.4.12`. Any thread. |
 | The click listener of `NpcProvider.onClick` | From `0.4.12`. Called by Taffy on the thread that owns the player. |
-| `Detected`, `HookStatus`, `PlaceholderRegistration.statuses()` | Any thread. |
+| `Detected`, `HookStatus`, `PlaceholderRegistration.statuses()` | Any thread. From `0.4.20`, `HookStatus.summary` and `HookStatus.active` with a list or collection that no other thread changes during the call. |
 | Placeholder handlers | Called from any thread by PlaceholderAPI. |
 | `PlaceholderCache` | Any thread. `refresh` runs on the thread that called `get`. |
 | `ConditionRegistry.register`, `isRegistered`, `types`, `build` | From `0.4.14`. Any thread. A plugin's own `ConditionType` runs on the thread that called `build`. |

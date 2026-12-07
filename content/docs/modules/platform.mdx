@@ -1,6 +1,6 @@
 ---
 title: taffy-platform
-description: The base module every other Taffy module builds on, with Folia-safe scheduling, shutdown helpers, MiniMessage text and language files, item builders, durations, rate-limited logging and a Discord webhook.
+description: The base module every other Taffy module builds on, with Folia-safe scheduling, shutdown helpers, MiniMessage text and language files, item builders, durations, rate-limited logging, a diagnostics report and its file with recent log lines, and a Discord webhook.
 ---
 
 `taffy-platform` holds the classes a Paper plugin needs before it needs anything else. Every other Taffy
@@ -19,7 +19,7 @@ All classes live in one package, `so.alaz.taffy.platform`.
 | Amounts | `AmountFormat`, `Amounts`, from `0.4.6`; `MinorUnits`, from `0.4.19` |
 | Players | `PlayerCache`, from `0.4.5` |
 | Logging | `ThrowLog`, `Classes` |
-| Diagnostics | `DiagnosticReport`, `Redaction`, from `0.4.10` |
+| Diagnostics | `DiagnosticReport`, `Redaction`, from `0.4.10`; `DiagnosticFile`, `RecentLog`, from `0.4.20` |
 | Commands | `CommandHelpers`, from `0.4.10` |
 | Importers | `Importer`, `ImportReport`, `Importers`, from `0.4.15` |
 | Update check | `UpdateCheck`, `UpdateSource`, from `0.4.10` |
@@ -1908,6 +1908,233 @@ report. `Redaction.rules()` returns the 19 rules as `Redaction.Rule(String patte
 the address rule, for code that hands them to something that applies regular expressions itself. `hide` throws
 `NullPointerException` for a `null` text, runs in time linear in the length of the text and may be called from any
 thread.
+
+### DiagnosticFile
+
+From `0.4.20`, `DiagnosticFile` writes a plugin's `DiagnosticReport` to a file for the server owner to attach to a
+support request, together with the plugin's config files, with secrets hidden, and the recent lines of its log,
+which a [`RecentLog`](#recentlog) keeps in memory. A diagnostics command builds the report and hands it to
+`DiagnosticFile`, which writes the file off the command's thread.
+
+<Callout type="warn" title="Read the file before sharing it">
+  `Redaction.hide` hides what its rules find, such as passwords, tokens, connection URLs, host names, paths, UUIDs
+  and addresses, but it is no proof that nothing personal is left in the file: a player name in a log line stays,
+  and so does a value under a key that holds no secret word. The server owner reads the file before sharing it, and
+  the answer of the [diagnostics command](#a-diagnostics-command) below says so.
+</Callout>
+
+#### RecentLog
+
+`RecentLog` keeps the recent lines of one plugin's logger in memory. `RecentLog.attach(Plugin plugin)` adds a
+handler to `Plugin.getLogger()` that keeps the newest 200 entries (`RecentLog.DEFAULT_CAPACITY`), and
+`RecentLog.attach(Plugin plugin, int capacity)` keeps 1 to 1000 (`RecentLog.MAX_CAPACITY`). A capacity outside that
+range throws `IllegalArgumentException` before the logger is read, and a `null` plugin throws
+`NullPointerException`. Once the log is full, each new entry pushes out the oldest one.
+
+A plugin attaches the log in `onEnable` and closes it in `onDisable`: a log that is not closed keeps its handler on
+the logger. Attached as the first step of `onEnable`, the log keeps the lines the rest of enable logs.
+
+```java title="ShopPlugin.java"
+private RecentLog recentLog;
+
+@Override
+public void onEnable() {
+    recentLog = RecentLog.attach(this);
+    scheduler = new Scheduler(this, errors);
+}
+
+@Override
+public void onDisable() {
+    Shutdown.closeQuietly("stop repeating tasks", () -> scheduler.close(), getLogger(), errors);
+    if (recentLog != null) {
+        recentLog.close();
+    }
+}
+```
+
+Each record the logger hands to its handlers becomes one entry when it is published, since the parameters of a
+record can change after the call that logged it. Only a record that passes the logger's level and filter reaches its
+handlers, so under the default level `INFO` a `FINE` record is not kept. A line the plugin writes through its SLF4J,
+Log4j or component logger does not pass `getLogger()` and is not kept.
+
+| Part of an entry | Text |
+|---|---|
+| First line | The local time of the record as `HH:mm:ss`, in the time zone the JVM had when the log was attached, a space, the name of the record's level, such as `WARNING`, a space and the message as `java.util.logging.Formatter.formatMessage` formats it. |
+| A throwable | The lines that follow: the throwable's `toString()`, up to 8 of its stack frames (`RecentLog.MAX_FRAMES`) as `at <frame>` and, when it has more, the line `... <n> more`, then for each cause in turn `Caused by: <cause>` and up to 8 of the cause's frames in the same way. |
+| Length | At most 4096 characters (`RecentLog.MAX_ENTRY`). A longer entry is cut to that length and ends in `...`. |
+
+`formatMessage` gives the message as it was logged when a parameter throws an exception while it is formatted. A
+record whose formatting throws anyway, such as one with a parameter that throws an `Error` or with a throwable whose
+`toString()` throws, becomes the entry `<time> <level> could not be formatted: <exception class>`, or
+`could not be formatted: <exception class>` alone when its time or its level cannot be read, and nothing reaches the
+code that logged the record.
+
+`entries()` returns the entries kept now, the oldest first, as an unmodifiable copy that later records do not
+change. The entries of records handed to the handler at once from several threads are in the order they were added.
+`close()` removes the handler from the logger, so no later record is kept, except one the handler is formatting on
+another thread while `close()` runs. A second call does nothing more, and `entries()` stays readable after it. The
+logger may hand records to the handler from any number of threads at once, and every method may be called from any
+thread.
+
+An entry holds the text as it was logged, secrets and personal data included. `DiagnosticFile` hides them in each
+entry it writes.
+
+#### A diagnostics command
+
+The command builds the report on its own thread, since its sections read what that thread may read, as under
+[Threads](#threads), and hands it to `DiagnosticFile.builder`:
+
+```java
+import so.alaz.taffy.platform.CommandHelpers;
+import so.alaz.taffy.platform.DiagnosticFile;
+import so.alaz.taffy.platform.DiagnosticReport;
+import so.alaz.taffy.platform.DiagnosticReport.Line;
+
+LiteralArgumentBuilder<CommandSourceStack> diagnostics = Commands.literal("diagnostics")
+    .requires(CommandHelpers.permission("shop.diagnostics"))
+    .executes(context -> {
+        writeDiagnostics(context.getSource().getSender());
+        return Command.SINGLE_SUCCESS;
+    });
+
+void writeDiagnostics(CommandSender sender) {
+    DiagnosticReport report = DiagnosticReport.builder(this, scheduler.mode())
+        .section("Integrations", () -> hookStatuses().stream()
+            .map(status -> Line.redacted("", status.line())).toList())
+        .section("Metrics", () -> metrics.diagnostics())
+        .build();
+    DiagnosticFile.builder(this, report)
+        .config(getDataPath().resolve("config.yml"))
+        .config(getDataPath().resolve("lang/en.yml"))
+        .log(recentLog)
+        .write(scheduler)
+        .whenComplete((file, failure) -> answer(sender, failure == null
+            ? Component.text("Wrote " + getDataPath().resolve(DiagnosticFile.FOLDER).resolve(file.getFileName())
+                + ". Read it before you share it: a player name in it is not hidden.")
+            : Component.text("No diagnostics file was written: " + failure.getClass().getSimpleName(),
+                NamedTextColor.RED)));
+}
+
+private void answer(CommandSender sender, Component message) {
+    if (sender instanceof Player player) {
+        scheduler.entity(player, () -> player.sendMessage(message));
+    } else if (!scheduler.global(() -> sender.sendMessage(message))) {
+        getLogger().info("The diagnostics answer was not sent: the plugin is disabling");
+    }
+}
+```
+
+`write` reads the config files and the log, hides their secrets and writes the file on an async thread, through
+`Scheduler.dispatch` with `ThreadTag.ASYNC`, and never on the calling thread. Its future completes on that async
+thread, so the answer goes back to the thread that owns the sender: a player's region thread through
+`scheduler.entity`, and the global region thread for the console. The lines of the `Integrations` section go through
+`Line.redacted`, as under [What a report may hold](#what-a-report-may-hold).
+
+| Member | Behaviour |
+|---|---|
+| `DiagnosticFile.builder(Plugin plugin, DiagnosticReport report)` | Starts a file of the report, which the plugin built beforehand on a thread its sections may read from. The plugin's name and the version of its `getPluginMeta()` head the file, which is written below `Plugin.getDataFolder()`. Nothing is read until `write`. |
+| `Builder.config(Path file)` | Adds a config file, shown after the ones added before it. A file added twice is shown twice. |
+| `Builder.config(Collection<Path> files)` | Adds config files in the order the collection gives them. A `null` element throws before any file is added. |
+| `Builder.log(RecentLog log)` | Sets the log whose entries end the file, in place of one set before. |
+| `Builder.write(Scheduler scheduler)` | Writes the file and returns a `CompletableFuture<Path>`. The builder can write again, and a later change to it does not change a write already started. |
+
+Each method throws `NullPointerException` for a `null` argument. The builder is not thread-safe: one thread builds
+one file.
+
+#### What the file holds
+
+The file is `diagnostics/diagnostics-<yyyy-MM-dd-HH-mm-ss>.txt` in the plugin's data folder, named for the server's
+local time when it is written. `DiagnosticFile.FOLDER` holds the folder's name, `diagnostics`, and the folder is
+created when it is missing. The file is UTF-8 with a `\n` after each line, and holds, in this order:
+
+1. The line `Diagnostics of <plugin> <version> at <yyyy-MM-dd HH:mm:ss> <offset>`, with the plugin's name, the
+   version of its `getPluginMeta()`, the server's local time and its offset from UTC, such as `+01:00`.
+2. The lines of the report's `plainText()`.
+3. For each config file, in the order it was added, the line `Config <path>` and the file's text, each of its lines
+   behind two spaces.
+4. When a `RecentLog` was given, the line `Recent log` and each of its entries, the oldest first, or the line `none`
+   behind two spaces when it holds none. The first line of an entry follows behind two spaces and each further line
+   behind four.
+
+An empty line of a config text or of an entry stays empty.
+
+```text title="diagnostics-2026-12-07-14-02-03.txt"
+Diagnostics of Shop 1.4.0 at 2026-12-07 14:02:03 +01:00
+Server
+  Plugin: Shop 1.4.0
+  Server: Paper 26.3
+  Java: 25.0.1
+  Scheduler: Paper
+Integrations
+  Vault 1.7.3 has nothing registered with it. Install an economy plugin.
+Metrics
+  bStats: on
+  FastStats: bukkit 0.33.0, submitting metrics and the plugin's charts
+  FastStats error tracking: on
+Config config.yml
+  storage:
+    type: mysql
+    password: [redacted]
+  discord:
+    tokens:
+      [redacted]
+    channel: shop-log
+Config lang/en.yml
+  shop-opened: <green>The shop is open.
+Recent log
+  14:01:55 WARNING Could not sync the prices with [host hidden]
+    java.net.ConnectException: Connection refused
+    at java.base/sun.nio.ch.Net.pollConnect(Native Method)
+    at java.base/sun.nio.ch.Net.pollConnectNow(Net.java:682)
+    at java.base/sun.nio.ch.NioSocketImpl.timedFinishConnect(NioSocketImpl.java:542)
+    at java.base/sun.nio.ch.NioSocketImpl.connect(NioSocketImpl.java:592)
+    at java.base/java.net.SocksSocketImpl.connect(SocksSocketImpl.java:327)
+    at java.base/java.net.Socket.connect(Socket.java:760)
+    at so.alaz.shop.PriceSync.fetch(PriceSync.java:58)
+    at so.alaz.shop.PriceSync.run(PriceSync.java:42)
+    ... 6 more
+```
+
+Each config text is passed whole through [`Redaction.hide`](#redaction), which reads it by its keys under
+[rule 10](/docs/modules/metrics#anonymizing), so the items of a YAML list, the text of a block scalar and the keys of
+a section below a secret key, such as `tokens:` or `private-key: |`, are hidden with it.
+
+- The path after `Config` is the file's path inside the plugin's data folder, with `/` between its names, such as
+  `lang/en.yml`, and the file's name alone for a file outside it, so the file holds no absolute path.
+- A config file of more than 256 KiB (`DiagnosticFile.MAX_CONFIG_BYTES`) is cut to its first 256 KiB, less the bytes
+  of a character the cut would split, and its text is followed by the line `cut after the first 256 KiB` behind two
+  spaces. The bytes from the cut on are not checked.
+- A byte order mark at the start of a config file is left out.
+- A config file that cannot be read, or whose bytes before the cut are not UTF-8, has the one line
+  `could not be read: <exception class>` behind two spaces in place of its text, such as
+  `could not be read: java.nio.file.NoSuchFileException`.
+- Each log entry is passed whole through `Redaction.hide` too, except the time at its start, which `Redaction.hide`
+  would read as an IPv6 address.
+
+#### Names, writes and old files
+
+- When an entry of the file's name, or of its temporary name below, exists in the folder, `-2` is added before
+  `.txt`, or `-3` and so on, the first number for which neither exists. A write also takes a number above that of
+  each earlier write to the folder in the same second, so no two writes take the same name, also when the retention
+  below has deleted the file of an earlier one.
+- The file is written to a new temporary file in the same folder, whose name is the file's name followed by `.tmp`,
+  its bytes are forced to the storage device, and it is moved into place in one step where the file system can, and
+  in a plain move where it cannot. Where the move is one step, the file is never seen in part under its name, also
+  after a power loss. A write that fails after creating its temporary file deletes it, and a failure to delete it is
+  added to the write's failure as a suppressed exception.
+- After each write, the newest 10 files (`DiagnosticFile.KEPT_FILES`) whose names start with `diagnostics-` and end
+  in `.txt` are kept, by the time each was last modified and with the new file among them, and the older ones are
+  deleted. Any other entry in the folder is left alone, a leftover temporary file included. A file that cannot be
+  deleted stays, and the write still succeeds.
+- One write names, writes, moves and prunes its file before the next begins to.
+
+The future completes on the async thread with the absolute path of the file, or exceptionally with what stopped the
+write, such as an `IOException`, after which no file of the name pattern was added. When the scheduler refuses the
+task, which it does while the plugin is not enabled and when `Scheduler.close()` runs before the task starts,
+nothing is written and the future completes exceptionally, on the thread that refused the task, with an
+`IllegalStateException` whose cause is the scheduler's `RejectedExecutionException`. Completing or cancelling the
+future does not stop the write. Nothing is logged and nothing is reported to `ErrorReports`: the future carries the
+outcome.
 
 ## Commands
 
