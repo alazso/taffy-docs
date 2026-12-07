@@ -316,7 +316,7 @@ The constructor throws `NullPointerException` for a `null` plugin or state, and 
 
 `Detected<T>` holds one integration's result: `status()` and `provider()`. `provider()` is non-null exactly when detection turned the integration on (`ON` or `LOADING`).
 
-Every status is read when asked. An integration bound to its plugin reads `NOT_ENABLED` (no version) while that plugin is disabled, and the status found at detection again once it is enabled. `provider()` stays set after the plugin disables; its calls then give their empty answers. The Vault economy is the exception: its status is fixed and changes only through a new lookup.
+Every status is read when asked. An integration bound to its plugin reads `NOT_ENABLED` (no version) while that plugin is disabled, and the status found at detection again once it is enabled. `provider()` stays set after the plugin disables; its calls then give their empty answers. The Vault economy and a VaultUnlocked currency are the exception: their status is fixed and changes only through a new lookup.
 
 An integration stays bound to the plugin instance found at detection. When a plugin manager unloads an integration plugin and loads it again, the server holds a new instance under the same name, and the integration keeps the old, disabled one: it stays off and its status stays `NOT_ENABLED` until the plugin detects again. From `0.3.1`, that `NOT_ENABLED` status carries a reason, which `describe()` plus `reason()` (from `0.4.10`, `line()`) shows to the owner:
 
@@ -383,7 +383,7 @@ bStats shows the chart as an advanced pie of how many servers run each integrati
 
 The supplier calls `statuses()` on every read, and every status is read when asked, as under [Detected](#detected), so each report shows the integrations as they are at that read:
 
-- An integration that was on at detection drops out of the chart while its plugin is disabled, and is back once the same plugin instance is enabled again.
+- An integration that was on at detection drops out of the chart while its plugin is disabled, and is back once the same plugin instance is enabled again. The Vault economy and a VaultUnlocked currency are the exception: their status is fixed, so they stay in the chart while Vault is disabled, until they are looked up again.
 - An integration whose plugin was not enabled at detection stays `NOT_ENABLED` until the plugin detects again.
 - An economy that registers with Vault after enable shows once the economy is looked up again, as from the `EconomyWatcher` of the example or in a [`VaultWatch`](#vaultwatch), since the supplier reads the latest result.
 
