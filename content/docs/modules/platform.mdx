@@ -1778,7 +1778,7 @@ void doctor(CommandSender sender) {
 Server
   Plugin: Shop 1.4.0
   Server: Paper 26.3
-  Java: 25.0.1
+  Java: 25.0.1+8-LTS
   Scheduler: Paper
 Storage
   Database: SQLite
@@ -1964,15 +1964,17 @@ is kept. A plugin that wants the failures of its listeners kept catches them in 
 `getLogger()`.
 
 Every record that reaches the handlers of the plugin's logger is kept, also one that another plugin logs. Paper gives
-two plugins of the same logger prefix the same logger, and a logger named `<name>.<more>`, such as the logger of a
-plugin named `Shop.Addon`, hands its records to the handlers of the logger `<name>` too, so the log of `Shop` keeps
-the records of `Shop.Addon`.
+two plugins of the same logger prefix the same logger. A logger named `<name>.<more>`, such as the logger of a plugin
+named `Shop.Addon`, hands its records to the handlers of the logger `<name>` too when the logger `<name>` was created
+first, as when the plugin `Shop` loads before `Shop.Addon`, so the log of `Shop` then keeps the records of
+`Shop.Addon`. Paper sets the parent of a plugin's logger only once, so when `Shop.Addon` loads first, its records do
+not reach the log of `Shop`.
 
 | Part of an entry | Text |
 |---|---|
-| First line | The local date and time of the record as `yyyy-MM-dd HH:mm:ss`, in the time zone the JVM had when the log was attached, a space, the name of the record's level, such as `WARNING`, a space and the message as `java.util.logging.Formatter.formatMessage` formats it. |
+| First line | The local date and time of the record as `yyyy-MM-dd HH:mm:ss`, in the time zone the JVM had when the log was attached and with no offset from UTC, a space, the name of the record's level, such as `WARNING`, a space and the message as `java.util.logging.Formatter.formatMessage` formats it, which writes a number among the parameters with the grouping separators and digits of the JVM's default locale, such as `123,456` for `123456`. |
 | A throwable | The lines that follow: the throwable's `toString()`, up to 8 of its stack frames (`RecentLog.MAX_FRAMES`) as `at <frame>` and, when it has more, the line `... <n> more`, then for each cause in turn `Caused by: <cause>` and up to 8 of the cause's frames in the same way. |
-| Length | At most 4096 characters (`RecentLog.MAX_ENTRY`). A longer entry is cut after the last space, tab or line break that leaves room for `...` within 4096 characters, and ends in `...`. It keeps no part of the word the cut falls in, such as the start of a URI whose password `Redaction.hide` would then not find, and no half of a character. |
+| Length | At most 4096 characters (`RecentLog.MAX_ENTRY`). A longer entry is cut after the last `\n` that leaves room for `...` within 4096 characters, or after the space after its level when no such `\n` follows it, and ends in `...`. It keeps no part of the line the cut falls in, such as the start of a quoted password whose end `Redaction.hide` would then not find, and no half of a character. |
 
 `formatMessage` gives the message as it was logged when a parameter throws an exception while it is formatted. A
 record whose formatting throws anyway, such as one with a parameter that throws an `Error` or with a throwable whose
@@ -2074,7 +2076,7 @@ Diagnostics of Shop 1.4.0 at 2026-12-07 14:02:03 +01:00
 Server
   Plugin: Shop 1.4.0
   Server: Paper 26.3
-  Java: 25.0.1
+  Java: 25.0.1+8-LTS
   Scheduler: Paper
 Integrations
   Vault 1.7.3 has nothing registered with it. Install an economy plugin.
@@ -2116,14 +2118,19 @@ lines between them.
 - A config file of more than 256 KiB (`DiagnosticFile.MAX_CONFIG_BYTES`) is cut after the last `\n` among its first
   256 KiB, and its text is followed by the line `cut after the first 256 KiB` behind two spaces. The line the cut
   falls in is left out whole, so no part of it is shown, such as the start of a URI whose password `Redaction.hide`
-  would then not find, and a file with no `\n` in its first 256 KiB shows no text before that line. The bytes from
-  the cut on are not checked.
+  would then not find, and a file with no `\n` in its first 256 KiB shows no text before that line. The blank lines
+  and the lines that hold only a `#` comment at the end of what is kept are left out too, since `Redaction.hide`
+  hides such lines below a secret key only with the block that follows them. The bytes from the cut on are not
+  checked.
 - A byte order mark at the start of a config file is left out.
 - A config file that cannot be read, or whose bytes before the cut are not UTF-8, has the one line
   `could not be read: <exception class>` behind two spaces in place of its text, such as
   `could not be read: java.nio.file.NoSuchFileException`.
-- Each log entry is passed whole through `Redaction.hide` too, except the date and time at its start, whose time
-  `Redaction.hide` would read as an IPv6 address.
+- Each log entry is passed whole through `Redaction.hide` too, except the date, time and level at its start, which
+  stay as they are, so the message starts its line for the rules that read a key at the start of a line, and the
+  time is not read as an IPv6 address. Of a level name that holds a space, the part before that space stays as it
+  is. The date and time of an entry carry no offset from UTC and can have been taken at another offset than the one
+  on the first line, such as before a change to or from daylight saving time.
 
 #### Names, writes and old files
 
