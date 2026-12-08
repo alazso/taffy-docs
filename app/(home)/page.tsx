@@ -55,6 +55,13 @@ const modules: { title: string; name: string; body: string; href: string }[] = [
   },
 ];
 
+const footerLinks: { label: string; href: string }[] = [
+  { label: 'GitHub', href: libraryRepo },
+  { label: 'Releases', href: `${libraryRepo}/releases` },
+  { label: 'Discord', href: discordUrl },
+  { label: 'alaz.so', href: 'https://alaz.so' },
+];
+
 const snippet = `pluginManagement {
     repositories {
         exclusiveContent {
@@ -112,14 +119,6 @@ export default function HomePage() {
           >
             Documentation
           </Link>
-          <a
-            href={discordUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="rounded-lg border border-fd-border px-5 py-2.5 text-sm font-semibold text-fd-foreground transition-colors hover:bg-fd-accent"
-          >
-            Discord
-          </a>
         </div>
       </section>
 
@@ -159,6 +158,30 @@ export default function HomePage() {
           ))}
         </div>
       </section>
+
+      <footer className="mt-auto border-t border-fd-border">
+        <div className="mx-auto flex w-full max-w-5xl flex-col items-center justify-between gap-4 px-4 py-8 text-sm text-fd-muted-foreground sm:flex-row">
+          <p>
+            {appName} {version}, MIT licensed.
+          </p>
+          <nav aria-label="Footer">
+            <ul className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
+              {footerLinks.map((link) => (
+                <li key={link.href}>
+                  <a
+                    href={link.href}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="transition-colors hover:text-fd-foreground"
+                  >
+                    {link.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        </div>
+      </footer>
     </main>
   );
 }
