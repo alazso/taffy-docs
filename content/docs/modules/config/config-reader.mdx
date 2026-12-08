@@ -161,7 +161,7 @@ ItemSpec spec = reader.item("item");
 |---|---|
 | `@Nullable String file()`, `String path()` | The file and the path of the group the item was read from, written as the reader writes them, such as `rewards[1].item` |
 | `@Nullable Material material()` | The material, or `null` when the file names none |
-| `@Nullable String reference()` | An item reference such as `serialized:<base64>` or `nexo:ruby_sword`, kept as text |
+| `@Nullable String reference()` | An item reference such as `serialized:<base64>`, `nexo:ruby_sword` or `minecraft:diamond_sword[minecraft:max_stack_size=1]`, kept as text; from `0.4.21` `build` builds it, see [Through an ItemSource](#through-an-itemsource) |
 | `@Nullable String name()`, `List<String> lore()` | The MiniMessage texts as written |
 | `boolean glow()` | Whether the item glints |
 | `@Nullable NamespacedKey itemModel()` | The item model |
@@ -234,7 +234,7 @@ With `textBesideSection(true)` an absent group still gives `null`, also when a n
 
 ### Building the item
 
-`overMaterial` and `overStack` give an [`ItemBuilder`](/docs/modules/platform) with the spec applied. The plugin adds what the spec does not hold, such as the amount, and calls `build()`:
+`overMaterial`, `overStack` and, from `0.4.21`, `build` give an [`ItemBuilder`](/docs/modules/platform) with the spec applied. The plugin adds what the spec does not hold, such as the amount, and calls `build()`:
 
 ```java
 ItemStack item = spec
@@ -245,8 +245,90 @@ ItemStack item = spec
 
 - `overMaterial(Material fallback, Function<String, Component> renderer, Logger logger, Consumer<ConfigProblem> problems)` starts from the material of the file, or from `fallback` when the file names none.
 - `overStack(ItemStack base, ...)` with the same three other arguments starts from a stack the plugin built and ignores the material. The stack keeps every property the file does not name.
+- `build(ItemSource source, Material fallback, Function<String, Component> renderer, Logger logger, Consumer<ConfigProblem> problems)` (from `0.4.21`) starts from the item the reference names, built through `source`, and from the material of the file or `fallback` when the spec has no reference or the source gives no item. See [Through an ItemSource](#through-an-itemsource).
 
-Taffy does not build an item from the reference, because `taffy-config` does not depend on `taffy-hooks`. A plugin that reads one builds the base stack itself, here through [`CustomItems`](/docs/modules/hooks), and passes it to `overStack`:
+The name and each lore line are MiniMessage text that the plugin's `renderer` turns into a component, once per call. Taffy adds no tag resolver and no placeholder: `text::render` of a [`Text`](/docs/modules/platform) renders MiniMessage with the placeholders that class resolves, and a renderer of the plugin's own can resolve more per viewer. `ItemBuilder` takes the default italic styling off. `logger` is the one `ItemBuilder.customModelData` warns through.
+
+The enchantment and trim keys are looked up in the registries of the server at this point. Each of these reaches `problems` as a `ConfigProblem` with the severity `WARNING` and the `file()` and `path()` of the spec, and the builder is returned without that part. None of the methods throws for them:
+
+| In the spec | Result |
+|---|---|
+| A material that is not an item, such as `water`, or a kind of air | `fallback` is used: `item names the material water, which is not an item, so paper is used.` |
+| An enchantment key that is not a valid key or names no enchantment of the server | Skipped: `item names the enchantment "sharpnes", which this server does not have, so it is skipped.` |
+| A trim material or pattern the server does not have | No trim: `item names the trim pattern "sentri", which this server does not have, so no trim is set.` |
+
+The methods need a running server. `overMaterial` and `overStack` read only the registries and change nothing, so they may be called on any thread, on Folia too. `build` keeps that rule, except for the lookup, which keeps the rule of its source. `ItemBuilder.build()` keeps its own rule.
+
+#### Through an ItemSource
+
+From `0.4.21`, `build` builds the base item from `reference()` through an `ItemSource` of [`taffy-platform`](/docs/modules/platform/items#itemsource) the plugin passes, so `taffy-config` still does not depend on `taffy-hooks`. `ItemSource.vanilla()` reads the forms the server builds without an item plugin, `serialized:<base64>` and `minecraft:<item>` with or without data components in the syntax of the `/give` command, for a plugin that does not use `taffy-hooks`. The plugin's [`CustomItems`](/docs/modules/hooks/custom-items#as-an-itemsource) reads those forms the same way and also the references of the custom item plugins, such as `nexo:ruby`.
+
+A `/give` text goes in the reference key, in single quotes, since its components can hold `"`, `: ` and `#`. A `'` inside it is written twice, as `''`, which YAML reads as one. The material key reads only a material name, as above, and is the fallback of a reference that gives no item:
+
+```yaml
+item:
+  reference: 'minecraft:diamond_sword[minecraft:max_stack_size=1]'
+  material: stick
+  name: "<aqua>Frostbite"
+```
+
+```java
+ItemStack item = spec
+    .build(ItemSource.vanilla(), Material.PAPER, text::render, logger, problems::add)
+    .build();
+```
+
+With `CustomItems`, the same call also builds a reference such as `nexo:ruby`:
+
+```java
+ItemStack reward = spec
+    .build(customItems, Material.PAPER, line -> text.render(line, viewer), logger, problems::add)
+    .amount(3)
+    .build();
+```
+
+| The spec | `build` gives |
+|---|---|
+| No reference | `overMaterial(fallback, renderer, logger, problems)`. The source is not called. |
+| A reference the source finds | `overStack` over the item the source gives. The material of the file is not used, and nothing is reported for it. |
+| A reference the source misses | One warning for the miss, then `overMaterial(fallback, renderer, logger, problems)`: the builder starts from the material of the file, or from `fallback` when the file names none, or one that is not an item or is a kind of air. |
+
+For a spec with a reference, `source.lookup(reference())` runs once per call, on the calling thread, under the thread rule of the source: any thread for `ItemSource.vanilla()`, and for `CustomItems` the thread that owns the item for a custom item reference and any thread for the `serialized:` and `minecraft:` forms.
+
+The miss reaches `problems` as a `ConfigProblem` with the severity `WARNING`, the `file()` and `path()` of the spec and no fix, before any problem of `overMaterial`. Its message is:
+
+```text
+<path> names the item <reference>, which <cause> (<miss>), so <material> is used.
+```
+
+- `<reference>` is written as `describe` writes a text: in double quotes, or, when it is longer than 100 characters, its first 100 characters in double quotes followed by `...`.
+- `<miss>` is the name of the `ItemSource.Miss`, followed by `: ` and the detail when the lookup has one. A detail longer than 100 characters is cut to its first 100 characters followed by `...`.
+- `<material>` is the key of the material the builder starts from, such as `paper`. When the file names a material that is not an item or is a kind of air, it is `fallback`, and the `names the material water, which is not an item` warning of `overMaterial` follows the miss.
+- `<cause>` depends on the miss:
+
+| `ItemSource.Miss` | `<cause>` |
+|---|---|
+| `UNSUPPORTED` | `is in a form this plugin does not read` |
+| `INVALID` | `is not valid` |
+| `UNKNOWN_PLUGIN` | `names no item plugin` |
+| `PLUGIN_OFF` | `needs an item plugin that is not on` |
+| `NOT_READY` | `needs an item plugin that is still loading its items` |
+| `UNKNOWN_ID` | `names no item` |
+| `FAILED` | `an item plugin failed to build` |
+| A constant a later version adds | `gives no item` |
+
+```text
+item names the item "nexo:ruby", which needs an item plugin that is not on (PLUGIN_OFF), so paper is used.
+rewards[1].item names the item "minecraft:papr", which is not valid (INVALID: <detail>), so paper is used.
+```
+
+The detail is the text the source gives. For a `minecraft:` reference that `ItemSource.vanilla()` cannot read, it is the message the server gives, such as the message of its item parser. Its wording follows the server and is not part of the API.
+
+Every miss is a warning, `NOT_READY` included. A plugin whose items come from an item plugin that is still loading at enable, such as CraftEngine, builds them once `source.ready()` is `true`, or builds them again from the [callback of `CustomItems.detect`](/docs/modules/hooks/custom-items#when-an-item-plugin-loads-or-reloads-its-items) when the item plugin has loaded, so an item does not stay at its fallback.
+
+`build` throws `NullPointerException` when an argument is `null` or the source returns `null`. Anything else `source.lookup` throws passes on unchanged, and no problem is reported for it.
+
+Before `0.4.21`, Taffy does not build an item from the reference. A plugin on an earlier version, or one that builds the stack itself, builds the base stack, here through [`CustomItems`](/docs/modules/hooks/custom-items), and passes it to `overStack`:
 
 ```java
 String reference = spec.reference();
@@ -257,18 +339,6 @@ ItemBuilder builder = base == null
     ? spec.overMaterial(Material.PAPER, text::render, logger, problems::add)
     : spec.overStack(base, text::render, logger, problems::add);
 ```
-
-The name and each lore line are MiniMessage text that the plugin's `renderer` turns into a component, once per call. Taffy adds no tag resolver and no placeholder: `text::render` of a [`Text`](/docs/modules/platform) renders MiniMessage with the placeholders that class resolves, and a renderer of the plugin's own can resolve more per viewer. `ItemBuilder` takes the default italic styling off. `logger` is the one `ItemBuilder.customModelData` warns through.
-
-The enchantment and trim keys are looked up in the registries of the server at this point. Each of these reaches `problems` as a `ConfigProblem` with the severity `WARNING` and the `file()` and `path()` of the spec, and the builder is returned without that part. Neither method throws for them:
-
-| In the spec | Result |
-|---|---|
-| A material that is not an item, such as `water`, or a kind of air | `fallback` is used: `item names the material water, which is not an item, so paper is used.` |
-| An enchantment key that is not a valid key or names no enchantment of the server | Skipped: `item names the enchantment "sharpnes", which this server does not have, so it is skipped.` |
-| A trim material or pattern the server does not have | No trim: `item names the trim pattern "sentri", which this server does not have, so no trim is set.` |
-
-Both methods need a running server. They read only the registries and change nothing, so they may be called on any thread, on Folia too. `ItemBuilder.build()` keeps its own rule.
 
 ## Problems as records
 

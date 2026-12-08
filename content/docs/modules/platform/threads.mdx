@@ -17,6 +17,8 @@ description: The thread rule of every taffy-platform class in one table.
 | `Items.giveOrDrop`, `Sounds.play` | the thread that owns the player |
 | `InventoryFit.fits` | the thread that owns the inventory, for live slots |
 | `SkullBuilder.fromName`, `fromUuid` | any thread; the future completes on the lookup executor, or on the calling thread for a cached texture |
+| `ItemSource.vanilla()` | from `0.4.21`: any thread, from `onEnable` on; any other `ItemSource` states its own rule |
+| `RecipeGuard` | from `0.4.21`: `protect` while the plugin is enabled, on the thread that enables it; `isMine` on the thread that fires the craft event, on Folia a region thread and several at once; `close` on any thread |
 | `DiscordWebhook` callbacks | the calling thread for a URL that does not parse or a post after `close()`, otherwise a thread the caller does not choose |
 
 Next: read settings with [taffy-config](/docs/modules/config), or see how the modules fit together in

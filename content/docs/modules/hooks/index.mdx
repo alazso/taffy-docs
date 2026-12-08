@@ -5,7 +5,7 @@ description: Custom items, a Vault economy, PlayerPoints, VaultUnlocked and Exce
 
 `taffy-hooks` connects a plugin to other Paper plugins without making any of them a hard dependency:
 
-- `CustomItems` builds and reads items of ItemsAdder, Nexo, Oraxen and HeadDatabase, and from `0.4.12` of CraftEngine and MMOItems.
+- `CustomItems` builds and reads items of ItemsAdder, Nexo, Oraxen and HeadDatabase, and from `0.4.12` of CraftEngine and MMOItems. From `0.4.21` it is an `ItemSource`, which also builds `serialized:` and `minecraft:` references.
 - `EconomyProvider.vault` gives a Vault economy in `BigDecimal` and `UUID`.
 - `EconomyProvider.playerPoints` gives PlayerPoints points behind the same interface (from `0.4.7`).
 - `EconomyProvider.vaultUnlocked` and `EconomyProvider.coinsEngine` give one named currency of a VaultUnlocked economy and of ExcellentEconomy, the renamed CoinsEngine (from `0.4.13`).
@@ -27,7 +27,7 @@ No public signature names an integration type. Each integration sits behind an i
 | Page | Covers |
 |---|---|
 | [Wiring and detection](/docs/modules/hooks/wiring) | The arguments every hook entry point takes at enable, and the HookState each detection gives. |
-| [Custom items](/docs/modules/hooks/custom-items) | CustomItems detects every custom item plugin once and resolves item ids through them in a fixed order. |
+| [Custom items](/docs/modules/hooks/custom-items) | CustomItems detects every custom item plugin once, resolves item ids through them in a fixed order, and as an ItemSource also builds serialized: and minecraft: references. |
 | [Economy](/docs/modules/hooks/economy) | EconomyProvider, EconomyResult and EconomyReceipt let a plugin call Vault, VaultUnlocked, PlayerPoints or ExcellentEconomy synchronously, on the thread the provider names. |
 | [Permissions](/docs/modules/hooks/permissions) | PermissionProvider over LuckPerms. Plain permission checks stay with Bukkit. |
 | [Regions](/docs/modules/hooks/regions) | RegionProvider over WorldGuard, with the WorldEdit classes it needs to see. |
@@ -51,7 +51,7 @@ dependencies {
 }
 ```
 
-The module is published as `so.alaz.taffy:taffy-hooks` and is `alaz.taffy.hooks` in the catalog. It brings `taffy-platform` with it as an `api` dependency, so `Scheduler`, `ErrorReports` and `ThreadTag` are on the plugin's compile classpath. `so.alaz.taffy.paper-plugin` shades both and relocates `so.alaz.taffy` to `<group>.libs.taffy`.
+The module is published as `so.alaz.taffy:taffy-hooks` and is `alaz.taffy.hooks` in the catalog. It brings `taffy-platform` with it as an `api` dependency, so `Scheduler`, `ErrorReports`, `ThreadTag` and, from `0.4.21`, the `ItemSource` that `CustomItems` implements are on the plugin's compile classpath. `so.alaz.taffy.paper-plugin` shades both and relocates `so.alaz.taffy` to `<group>.libs.taffy`.
 
 ### What is not bundled
 

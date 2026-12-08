@@ -12,7 +12,7 @@ description: Strict YAML loading, typed reading that reports every problem at on
 - `YamlFolder`, which reads a folder in which each `.yml` file is one entry (one kit, one menu) and reports a bad file without stopping the others.
 - `ConfigUpgrade`, the steps that rename, move and remove keys when `config.yml` or a file of a folder is brought to a newer layout version (from `0.4.9`).
 - `AtomicWriter`, which writes a file the plugin edits so that a crash never leaves half of it, and replaces it only while it still holds what the edit started from (from `0.4.9`).
-- `ItemSpec` and `ItemKeys`, an item read from a group of keys under the plugin's own key names and built through `ItemBuilder` (from `0.4.14`).
+- `ItemSpec` and `ItemKeys`, an item read from a group of keys under the plugin's own key names and built through `ItemBuilder` (from `0.4.14`), and from `0.4.21` built from its reference through an `ItemSource`.
 - `StrictYaml`, the one way a file becomes a `YamlConfiguration`: a file that is missing, not UTF-8 or not valid YAML fails instead of reading as empty.
 - `ConfigLoadException`, the one checked exception of the module, whose message is written for the server owner.
 
@@ -48,7 +48,7 @@ The module is published as `so.alaz.taffy:taffy-config` and is `alaz.taffy.confi
 
 ## Behaviour summary
 
-- **Threads:** no class keeps a thread. File reads and writes block the calling thread. `ConfigHolder.get()`, `YamlFolder`, `ConfigUpgrade` and `AtomicWriter` are safe from any thread; `ConfigReader` and the returned `YamlConfiguration` objects are not thread-safe; an `ItemSpec` and an `ItemKeys` are immutable, and `ItemSpec.overMaterial` and `overStack` need a running server and run on any thread; calls to one `ConfigLoader.load()` must not overlap.
+- **Threads:** no class keeps a thread. File reads and writes block the calling thread. `ConfigHolder.get()`, `YamlFolder`, `ConfigUpgrade` and `AtomicWriter` are safe from any thread; `ConfigReader` and the returned `YamlConfiguration` objects are not thread-safe; an `ItemSpec` and an `ItemKeys` are immutable, and `ItemSpec.overMaterial`, `overStack` and, from `0.4.21`, `build` need a running server and run on any thread, except the lookup of `build`, which keeps the thread rule of its `ItemSource`; calls to one `ConfigLoader.load()` must not overlap.
 - **Failure handling:** `ConfigLoadException` is the only checked exception. A bad value is a warning with a fallback or a collected error, never an exception; the plugin's loader turns errors into a `ConfigLoadException`.
 - **Reloads:** a failed reload keeps the settings in effect and reports one line; a missing `config.yml` is written again and its defaults take effect.
 - **Not bundled:** the Paper API and SnakeYAML come from the server. `taffy-platform` comes with the module.

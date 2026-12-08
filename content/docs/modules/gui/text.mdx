@@ -8,7 +8,7 @@ description: "MenuText gives a menu's title and each item's name and lore, from 
 | Method | Gives |
 |---|---|
 | `title(locale, layout, key, placeholders...)` | The layout's title, or the lang key. |
-| `name(locale, item, bases, placeholders...)` | The item's own name, or `<base>.name` of the first base that holds it. `null` (a hidden tooltip) when the item has no name and `bases` is empty. |
+| `name(locale, item, bases, placeholders...)` | The item's own name, or `<base>.name` of the first base that holds it. `null` when the item has no name and `bases` is empty, which hides the tooltip of an item drawn from its material. From `0.4.21`, a decoration whose reference gives an item keeps that item's own name and tooltip. |
 | `lore(locale, item, bases, placeholders...)` | The item's own lore, or `<base>.lore` of the first base that holds it. Empty when neither has lore. |
 | `label(locale, key, placeholders...)` | A lang key as a name. |
 | `line(locale, key, placeholders...)` | A lang key as one lore line. |
@@ -35,7 +35,7 @@ TextSource text = (locale, key, placeholders) -> lang.component(locale, key, pla
 
 `TextSource` has two more methods with defaults, which a source of the plugin's own overrides when it can do better:
 
-- `has(locale, key)` tells whether the source holds a key, and defaults to `true`. The menus ask it before they read text that is optional: an item's lore, each lang key base but the last of an item's name, a list's empty state and the word that cancels a prompt. With the default, each of these is rendered whatever the function gives for a key it does not hold, so a source that can tell overrides `has` to leave that text out.
+- `has(locale, key)` tells whether the source holds a key, and defaults to `true`. The menus ask it before they read text that is optional: an item's lore, each lang key base but the last of an item's name, a list's empty state and the word that cancels a prompt. From `0.4.21` they also ask it, at each draw of an action item with an item reference, for the `<base>.name` key of every base, the last one included, unless the layout writes a name, and for every `<base>.lore` key unless the layout writes lore, to tell whether the lang sets the text of that item. With the default, each of these is rendered whatever the function gives for a key it does not hold, so a source that can tell overrides `has` to leave that text out.
 - `lines(locale, key, placeholders...)` gives lore one component per line, and defaults to the one component `render` gives.
 
 The menus and prompts call the source on the viewer's entity thread.
@@ -91,7 +91,7 @@ gui:
     refused: "<prefix><red><reason>"
 ```
 
-`Menus.keys(kinds)` lists the keys a plugin's menus read with no other text to fall back to: `Menus.ERROR` (`gui.error`), `Frame.LOADING` when a kind shows a list, each kind's `gui.<id>.title`, and for each action with text the name key of its last base (`gui.footer.<action>.name` for a footer action). Lore, the empty state and a menu's own footer text are optional. `Prompts.KEYS` lists the prompt keys. A plugin test checks its bundled file against both:
+`Menus.keys(kinds)` lists the keys a plugin's menus read with no other text to fall back to: `Menus.ERROR` (`gui.error`), `Frame.LOADING` when a kind shows a list, each kind's `gui.<id>.title`, and for each action with text the name key of its last base (`gui.footer.<action>.name` for a footer action). Lore, the empty state and a menu's own footer text are optional. From `0.4.21`, a button whose layout item has an item reference shows the lang name over the item when its name key exists and the item's own name when it does not, so a plugin that wants the item's own name leaves that key out of its file and out of the keys its test checks; the material it falls back to when the reference gives no item then shows the missing-key marker. `Prompts.KEYS` lists the prompt keys. A plugin test checks its bundled file against both:
 
 ```java title="LangKeysTest.java"
 import org.junit.jupiter.api.Test;

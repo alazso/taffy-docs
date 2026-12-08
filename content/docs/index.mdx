@@ -44,7 +44,7 @@ The conventions write no `api-version` or other descriptor key: the plugin's own
 
 <Cards>
   <Card title="taffy-platform" href="/docs/modules/platform">
-    The base of every module: the Folia-safe `Scheduler`, shutdown helpers, `Text` and `Messages`, item builders, durations, cooldowns, rate-limited logging, a diagnostics report and its file with recent log lines, and a Discord webhook.
+    The base of every module: the Folia-safe `Scheduler`, shutdown helpers, `Text` and `Messages`, item builders and item sources, a guard that keeps a plugin's items out of vanilla recipes, durations, cooldowns, rate-limited logging, a diagnostics report and its file with recent log lines, and a Discord webhook.
   </Card>
   <Card title="taffy-config" href="/docs/modules/config">
     Strict YAML loading: `ConfigLoader` writes and upgrades `config.yml`, `ConfigReader` reports every problem at once, `ConfigHolder` keeps the old settings when a reload fails.

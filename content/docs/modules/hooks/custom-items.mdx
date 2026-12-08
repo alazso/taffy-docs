@@ -1,9 +1,9 @@
 ---
 title: "Custom items"
-description: "CustomItems detects every custom item plugin once and resolves item ids through them in a fixed order."
+description: "CustomItems detects every custom item plugin once, resolves item ids through them in a fixed order, and as an ItemSource also builds serialized: and minecraft: references."
 ---
 
-`CustomItems.detect(Plugin owner, ErrorReports errors, Set<CustomItemPlugin> switchedOn)` detects every custom item plugin once and logs one line naming the state of each. Plugins not in `switchedOn` are `SWITCHED_OFF`. From `0.4.7`, a second `detect` also takes a [callback](#when-an-item-plugin-loads-or-reloads-its-items) that runs when an item plugin has loaded or reloaded its items.
+`CustomItems.detect(Plugin owner, ErrorReports errors, Set<CustomItemPlugin> switchedOn)` detects every custom item plugin once and logs one line naming the state of each. Plugins not in `switchedOn` are `SWITCHED_OFF`. From `0.4.7`, a second `detect` also takes a [callback](#when-an-item-plugin-loads-or-reloads-its-items) that runs when an item plugin has loaded or reloaded its items. From `0.4.21`, `CustomItems` is also an [`ItemSource`](#as-an-itemsource), which a plugin passes wherever Taffy builds an item from a reference.
 
 ## CustomItemPlugin
 
@@ -73,7 +73,8 @@ if (found.id() != null) {
 | `build(String reference)` | From `0.3.1`. Builds as `create` does and returns a `CustomItems.Built`: the item, or the reason there is none. Throws as `create` does. |
 | `resolve(@Nullable ItemStack item)` | Asks each plugin that reads ids in order and returns the first id as `Resolution(id, failed)`. A `null` or empty item gives no id and no failure. |
 | `idOrNull(@Nullable ItemStack item)` | `resolve(item).id()`. |
-| `ready()` | `true` when no enabled plugin is still loading its items. |
+| `lookup(String reference)` | From `0.4.21`. Builds the item of a custom item reference as `build` does, and of a `serialized:` or `minecraft:` reference as `ItemSource.vanilla()` does, and returns an `ItemSource.Lookup`. See [As an ItemSource](#as-an-itemsource). |
+| `ready()` | `true` when no enabled plugin is still loading its items. From `0.4.21` it is also `ItemSource.ready()`. |
 | `available(String hint)` | `true` when the plugin a key or alias names is on and still enabled. |
 | `active()` | The plugins whose integration is on, in `CustomItemPlugin` order, whether or not each is still enabled. |
 | `statuses()` | One `HookStatus` per `CustomItemPlugin`, read now: `LOADING`, `ON` or `NOT_ENABLED` for a plugin that is on, the detected state for every other. |
@@ -110,6 +111,73 @@ switch (built.reason()) {
 ```
 
 A later version may add reasons, so a `switch` over `Built.Reason` keeps a `default` branch. The record's constructor throws `IllegalArgumentException` when the item and the reason are both `null` or both set.
+
+## As an ItemSource
+
+From `0.4.21`, `CustomItems` implements [`ItemSource`](/docs/modules/platform/items#itemsource) of `taffy-platform`, so one call reads the references of the custom item plugins and the `serialized:` and `minecraft:` forms the server builds without an item plugin. `lookup(String reference)` returns an `ItemSource.Lookup(@Nullable ItemStack item, @Nullable ItemSource.Miss miss, @Nullable String detail)` with the item, or with the miss and, for some misses, a detail. It throws `NullPointerException` for a `null` reference and never throws for a reference it cannot build.
+
+| Reference | What `lookup` does |
+|---|---|
+| Blank, starting with `serialized:`, or starting with `minecraft:` in any letter case | Reads it as `ItemSource.vanilla()` reads it and offers it to no item plugin: `serialized:<base64>` gives the stack `ItemBuilder.deserializeOrThrow` rebuilds, and `minecraft:<item>` or `minecraft:<item>[<components>]` the stack the server builds from that text in the syntax of the `/give` command. A blank reference is `INVALID` with the detail `the reference is blank`. One that cannot be read, such as invalid base64 after `serialized:` or an item the server does not know after `minecraft:`, is `INVALID` with the reason as the detail. An empty stack, as `minecraft:air` gives, is `UNKNOWN_ID`. |
+| One that `CustomItemRef.parse` refuses, such as `nexo:` | `INVALID`, with the message of that exception as the detail: `invalid custom item id '': expected an id that is not blank`. `build` throws the exception for the same reference. |
+| Any other, such as `nexo:ruby`, `ia:gems:ruby` or `gems:ruby` | Built as `build` builds it: the same plugins in the same order, with the same warnings and the same reports under `hook.<key>`. The item `build` gives is the item of the lookup, and an empty stack an item plugin builds is `UNKNOWN_ID`. |
+
+Each `Built.Reason` of `build` is given as the `ItemSource.Miss` of the same name, with no detail:
+
+| `Built.Reason` of `build` | `ItemSource.Miss` of `lookup` |
+|---|---|
+| `UNKNOWN_PLUGIN` | `UNKNOWN_PLUGIN` |
+| `PLUGIN_OFF` | `PLUGIN_OFF` |
+| `NOT_READY` | `NOT_READY` |
+| `UNKNOWN_ID` | `UNKNOWN_ID` |
+| `FAILED` | `FAILED` |
+
+`ItemSource.Miss` also holds `INVALID`, for the blank, unreadable and refused references of the first table, and `UNSUPPORTED`, which a source gives for a form it does not read, such as `nexo:ruby` given to `ItemSource.vanilla()`. A later version may add constants, so a `switch` over `ItemSource.Miss` keeps a `default` branch.
+
+`build` and `create` are unchanged: they offer a `minecraft:` or `serialized:` reference whole to each item plugin, as any other reference, and throw for `null` or a blank id. Only `lookup` reads those forms through `ItemSource.vanilla()`, so for `lookup` an item plugin's own id that starts with `minecraft:` or `serialized:` is written with the plugin's key, as in `itemsadder:minecraft:ruby`.
+
+A custom item reference keeps the thread rule of `build`: the item plugin runs on the calling thread, so the lookup is called on the thread that owns the item. The `serialized:` and `minecraft:` forms keep the rule of `ItemSource.vanilla()`: they need a running server, read only the server's registries and item data, may be looked up on any thread, and log and report nothing.
+
+### ready() and NOT_READY
+
+`ready()` is also `ItemSource.ready()`. It is `false` while an enabled plugin whose integration is on is still loading its items, which is the only time a lookup can miss with `NOT_READY`, and the same lookup can find the item once `ready()` is `true`. The `serialized:` and `minecraft:` forms never miss with `NOT_READY`. A plugin that builds its items at enable builds them once `ready()` is `true`, or builds them again from the [callback of `detect`](#when-an-item-plugin-loads-or-reloads-its-items), as the example there does, so an item whose plugin is still loading does not stay at its fallback.
+
+After `close()`, a plugin that was still loading its items stays `LOADING` in that `CustomItems`: while the plugin is enabled, the `ready()` of that `CustomItems` stays `false` and every lookup of that plugin's items misses with `NOT_READY`. After [detecting again](#detecting-again), the plugin passes the new `CustomItems` as the source, as [Passing it as the source](#passing-it-as-the-source) shows.
+
+### Passing it as the source
+
+`ItemSpec.build` of [`taffy-config`](/docs/modules/config/config-reader#through-an-itemsource) builds the item of a configuration's reference through a source, and `Menus.Parts.itemSource(ItemSource)` of [`taffy-gui`](/docs/modules/gui/layouts#the-item-source) gives the menus the source that builds the item of each layout item with a reference. Both take the `CustomItems` the plugin holds:
+
+```java
+ItemStack reward = spec
+    .build(items, Material.PAPER, text::render, getLogger(), problems::add)
+    .build();
+
+menus = new Menus(Menus.Parts.of(this, messages, scheduler::entity,
+        EntityThread.on(scheduler, getServer()), errors)
+    .itemSource(items));
+```
+
+`ItemSpec.build` asks the source once per call for a spec with a reference. The menus keep their source for as long as they exist and ask it each time they draw such an item, on the viewer's entity thread. A plugin that detects again therefore gives the menus a source that reads the `CustomItems` it holds at each call: a lambda over a `volatile` field. A method reference such as `items::lookup` reads the field once, when it is made, and keeps asking the closed `CustomItems`:
+
+```java
+private volatile CustomItems items;
+
+@Override
+public void onEnable() {
+    items = CustomItems.detect(this, errors, EnumSet.allOf(CustomItemPlugin.class));
+    menus = new Menus(Menus.Parts.of(this, messages, scheduler::entity,
+            EntityThread.on(scheduler, getServer()), errors)
+        .itemSource(reference -> items.lookup(reference)));
+}
+
+void reloadItems() {
+    items.close();
+    items = CustomItems.detect(this, errors, EnumSet.allOf(CustomItemPlugin.class));
+}
+```
+
+A lambda has the `ready()` of the interface, which is always `true`, so code that waits for the items reads `ready()` on the `CustomItems` itself.
 
 ## Per plugin
 

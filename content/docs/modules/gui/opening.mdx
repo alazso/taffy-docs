@@ -23,6 +23,8 @@ From `0.3.0`, `open`, `rerender`, `load` and `Prompts.ask` check the calling thr
 storage.save(warp).thenRun(() -> menus.rerenderLater(session));
 ```
 
+From `0.4.21`, a draw asks the item source of the parts (`Menus.Parts.itemSource`) for the reference of each layout item it draws that has one, on the thread the draw runs on: the viewer's entity thread, which on Folia is the region thread that owns the viewer. An item that a spec icon (`Frame.Spec.icon`) replaces is drawn without asking. The source builds the item on that thread, and the draws of several viewers may ask it at once. Every draw asks again, an open, a `rerender` and each frame of `animate` alike. See [Item models, item references and head textures](/docs/modules/gui/layouts#item-models-item-references-and-head-textures).
+
 A `Route(menu, state, back)` is a menu with the state it shows and the route its back button returns to. The menu registered under `menu` must accept the type of `state`, which a menu that overrides `stateType()` checks when the route opens. `MenuSession.route()` gives the open menu with its current state, for a back route or a prompt to return to.
 
 Opening a menu while the viewer has another open is a hand-off: the previous session's `closed` gets `left = false`. A prompt that takes over through `Prompts.ask` is a hand-off too. Opening a menu also ends a pending prompt for that viewer.

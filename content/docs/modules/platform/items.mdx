@@ -1,6 +1,6 @@
 ---
 title: Items
-description: ItemBuilder and SkullBuilder, the Items, InventoryFit and PdcKey helpers, and Colors and Sounds parsing.
+description: ItemBuilder, ItemSource and SkullBuilder, the Items, InventoryFit and PdcKey helpers, RecipeGuard, and Colors and Sounds parsing.
 ---
 
 ## ItemBuilder
@@ -131,6 +131,138 @@ empty stack (air, or an amount of 0) has no reference: the server throws for it,
 `NullPointerException`. Check `item.isEmpty()` first and store the absence of an item your own way, such as a
 `NULL` column.
 
+## ItemSource
+
+From `0.4.21`, `ItemSource` builds the item that a reference in a configuration names, or says why it builds none.
+One source reads every form of reference a plugin accepts, so the plugin makes one call for every form, and so do
+the Taffy classes that build items from configuration:
+
+| Source or user | Module | What it does |
+|---|---|---|
+| `ItemSource.vanilla()` | `taffy-platform` | Reads the forms the server builds without an item plugin, as below. |
+| `CustomItems` | `taffy-hooks` | Reads the forms of `ItemSource.vanilla()` through that source, and the references of the custom item plugins, such as `nexo:ruby`. See [As an ItemSource](/docs/modules/hooks/custom-items#as-an-itemsource). |
+| `ItemSpec.build(ItemSource, ...)` | `taffy-config` | Builds the base item of an item read from config through the source the plugin passes. See [Through an ItemSource](/docs/modules/config/config-reader#through-an-itemsource). |
+| `Menus.Parts.itemSource(ItemSource)` | `taffy-gui` | Gives the menus the source that builds the item a layout item's reference names. See [Layouts](/docs/modules/gui/layouts). |
+
+`lookup(String reference)` returns an `ItemSource.Lookup`, a record that holds the item, or the miss and what the
+source says about it:
+
+| Component | Value |
+|---|---|
+| `@Nullable ItemStack item()` | The item, which is not empty, or `null` when there is none |
+| `@Nullable ItemSource.Miss miss()` | Why there is no item, or `null` when there is one |
+| `@Nullable String detail()` | What the source says about the miss for the server owner, such as the message of the server's item parser, or `null`. Always `null` beside an item. Its wording is not part of the API |
+
+A source never throws for a reference it cannot build: it returns a lookup with a miss. It reads the reference as it
+is given, without trimming, and a `null` reference throws `NullPointerException`. `Lookup.found(ItemStack)` and
+`Lookup.missed(Miss, String)` build a lookup and throw `NullPointerException` for a `null` item or miss. The constructor throws `IllegalArgumentException` when the item and
+the miss are both `null` or both set, or when a detail stands beside an item.
+
+With `items` the plugin's source, such as its `CustomItems` or `ItemSource.vanilla()`, a reward gives its item or
+logs the miss:
+
+```java
+ItemSource.Lookup found = items.lookup(reward.item());
+ItemStack item = found.item();
+if (item != null) {
+    Items.giveOrDrop(player, item);
+} else {
+    getLogger().warning("Reward " + reward.id() + " gives no item: " + found.miss()
+        + (found.detail() == null ? "" : " (" + found.detail() + ")"));
+}
+```
+
+| `ItemSource.Miss` | Meaning |
+|---|---|
+| `UNSUPPORTED` | The source reads no reference of this form, such as `nexo:ruby` given to `ItemSource.vanilla()`. |
+| `INVALID` | The reference has a form the source reads but is blank, malformed or refused by the server: invalid base64 or refused bytes after `serialized:`, a `minecraft:` reference the server's item parser does not accept, or a custom item reference with nothing after its plugin key. The detail says why. |
+| `UNKNOWN_PLUGIN` | The text before the first colon names no custom item plugin, and no plugin knows the whole reference as its own id. |
+| `PLUGIN_OFF` | The item plugin the reference names has no integration on or is no longer enabled. For a reference without a plugin key, no item plugin has an integration on and is enabled. |
+| `NOT_READY` | The item plugin the reference names, or one that might build it, is still loading its items. The same lookup can find the item once `ready()` is `true`. |
+| `UNKNOWN_ID` | The source knows no such item: every item plugin asked answered that it does not know the id, or the server built an empty stack, as for `minecraft:air`. |
+| `FAILED` | An item plugin threw while building the item, which the source logged and reported. |
+
+`UNKNOWN_PLUGIN`, `PLUGIN_OFF`, `NOT_READY`, `UNKNOWN_ID` and `FAILED` mean what the reasons of the same name of
+`CustomItems.Built.Reason` mean. A later version may add constants, so a `switch` over `Miss` keeps a `default`
+branch.
+
+`ready()` is `true` unless a lookup can miss now with `NOT_READY`, and the default method returns `true`. A plugin
+that builds its items at enable builds them once `ready()` is `true`, or builds them again when it turns `true`, so
+that an item whose plugin is still loading does not stay at its fallback. With `CustomItems`, the
+[callback of `detect`](/docs/modules/hooks/custom-items#when-an-item-plugin-loads-or-reloads-its-items) runs each
+time an item plugin whose integration is on loads or reloads its items, and hands the rebuild on, such as to
+`Scheduler.global`.
+
+A lookup runs on the calling thread, and each source states the threads it may be called on.
+
+`ItemSource.vanilla()` is the source of the items the server builds without an item plugin, for a plugin that does
+not use `taffy-hooks`. It reads two forms:
+
+| Reference | Read through | On failure |
+|---|---|---|
+| `serialized:<base64>`, the prefix in lower case | `ItemBuilder.deserializeOrThrow`, which rebuilds the exact stack | `INVALID`, with the message of its `IllegalArgumentException` as the detail |
+| `minecraft:<item>` and `minecraft:<item>[<components>]`, the prefix in any case, such as `minecraft:paper` or `minecraft:diamond_sword[minecraft:max_stack_size=1]` | `ItemFactory.createItemStack` of `Bukkit.getItemFactory()`, which reads the text as the `/give` command reads its item argument, with no count | `INVALID`, with the message of the cause of the server's `IllegalArgumentException` as the detail when the cause has one, else the exception's own message |
+
+The item id of a `minecraft:` reference, the text after the prefix up to the first `[` or the end, is passed in
+lower case (`Locale.ROOT`), and the components are passed as written, so `Minecraft:PAPER` reads as
+`minecraft:paper`. An unknown item, an unknown or malformed component and text after the item, such as a count in
+`minecraft:paper 16`, are each refused by the server and give `INVALID`. The stack of a `minecraft:` reference has an
+amount of 1, which `new ItemBuilder(stack).amount(16)` changes. The other references give these:
+
+| Reference | Lookup |
+|---|---|
+| one that builds an empty stack, as `minecraft:air` does | `UNKNOWN_ID` |
+| a blank reference | `INVALID`, with the detail `the reference is blank` |
+| any other, such as `nexo:ruby`, `paper` or `SERIALIZED:...` | `UNSUPPORTED` |
+
+Anything else the server throws is passed on.
+
+```java
+ItemSource items = ItemSource.vanilla();
+
+items.lookup("minecraft:paper");                             // a stack of one paper
+items.lookup("minecraft:paper[minecraft:max_stack_size=1]"); // a paper that does not stack
+items.lookup("minecraft:papr");                              // INVALID, with the item parser's message
+items.lookup("minecraft:air");                               // UNKNOWN_ID
+items.lookup("nexo:ruby");                                   // UNSUPPORTED
+```
+
+The `/give` syntax sets data components that `ItemBuilder` has no setter for, such as attribute modifiers, a max
+stack size or the parts of the tooltip that `minecraft:tooltip_display` hides. In YAML,
+write a reference with components in single quotes, so that a colon followed by a space, or a space followed by
+`#`, in its components is not read as YAML. A single quote inside is written twice.
+
+```yaml title="config.yml"
+reward:
+  item: 'minecraft:diamond_sword[minecraft:attribute_modifiers=[{type:"minecraft:attack_damage",id:"myplugin:frost",amount:8,operation:"add_value",slot:"mainhand"}],minecraft:tooltip_display={hidden_components:["minecraft:attribute_modifiers"]}]'
+```
+
+The components a server reads are those of its own version. A component that an older server does not have makes
+the reference `INVALID` there, a miss with the item parser's message and not an exception.
+
+`ItemSource.vanilla()` needs a running server, from `onEnable` on. It reads the server's registries and item data
+and touches no world, chunk, entity or player, so it may be called on any thread, and on Folia it is no
+region-thread work. Its `ready()` is always `true`. It logs and reports nothing and holds no state.
+
+`ItemSource` is a functional interface, so a plugin writes a source of its own as a lambda, such as one over its own
+items that hands every other reference to `ItemSource.vanilla()`. A lambda keeps the default `ready()`, which is
+`true`. A source of its own keeps the contract of `lookup`: it returns a miss for a reference it cannot build and
+never an empty stack.
+
+```java
+Map<String, ItemStack> vouchers = Map.of("spring-sale", springSale);
+
+ItemSource items = reference -> {
+    if (!reference.startsWith("shop:")) {
+        return ItemSource.vanilla().lookup(reference);
+    }
+    ItemStack voucher = vouchers.get(reference.substring("shop:".length()));
+    return voucher == null
+        ? ItemSource.Lookup.missed(ItemSource.Miss.UNKNOWN_ID, null)
+        : ItemSource.Lookup.found(voucher.clone());
+};
+```
+
 ## SkullBuilder
 
 Builds `PLAYER_HEAD` items.
@@ -205,6 +337,109 @@ voucher.editMeta(meta -> voucherId.remove(meta));
 
 `get`, `getOrDefault`, `has`, `set` and `remove` take a `PersistentDataHolder`, such as an `ItemMeta`, an entity
 or a chunk. An `ItemStack` is not one, so read and write an item through its meta.
+
+## RecipeGuard
+
+From `0.4.21`, `RecipeGuard` keeps a plugin's own items, such as vouchers, keys and tokens, out of the recipes of
+the `minecraft` namespace, which would otherwise take one as the plain material it is made of: without it, a
+voucher made of `PAPER` crafts into a book like any paper.
+
+```java title="ShopPlugin.java"
+@Override
+public void onEnable() {
+    // errors is built first
+    PdcKey<String, String> voucherId = new PdcKey<>(new NamespacedKey(this, "voucher_id"), PersistentDataType.STRING);
+    RecipeGuard.protect(this, errors, stack -> stack.getPersistentDataContainer().has(voucherId.key()));
+}
+```
+
+`PdcKey.has` takes a `PersistentDataHolder`, which an `ItemStack` is not, so the check reads the key through
+`ItemStack.getPersistentDataContainer()`, a view of the stack's data that no method changes.
+
+`RecipeGuard.protect` takes these arguments and returns the guard, which is `AutoCloseable`:
+
+| Argument | What it is |
+|---|---|
+| `Plugin plugin` | The plugin the listener belongs to. Its logger takes the warning of an `isMine` that throws. |
+| `ErrorReports errors` | Where an `isMine` that throws is reported, as `RecipeGuard.SOURCE` (`recipe-guard.check`). |
+| `Predicate<ItemStack> isMine` | Whether a non-empty stack is one of the plugin's own items, such as a read of a key in the stack's persistent data. |
+| `Set<RecipeGuard.Station> stations` | The stations covered beyond the crafting grid and the crafter, such as `Set.of(RecipeGuard.Station.SMITHING)`, or an empty set for none. The form without it passes `Set.of()`. |
+
+Nothing is guarded until the plugin calls `protect`. Each call registers a listener of the plugin that guards the
+stacks its `isMine` accepts and no others, so each plugin guards its own items and no guard is shared by the
+plugins of a server. Call it while the plugin is enabled, such as in `onEnable`, on the thread that enables it. It
+copies the set and returns the guard. A `null` argument or element of `stations` throws `NullPointerException`, and
+for a plugin that is not enabled the server's `IllegalPluginAccessException` passes on. Nothing is registered then.
+
+The guard blocks a recipe when the recipe is a `minecraft` recipe and one of its non-empty input stacks is one
+`isMine` accepts and the recipe does not ask for, whatever the recipe would do with that stack: take it, keep it or
+copy it.
+
+- A recipe is a `minecraft` recipe when it is `Keyed` and the namespace of its key is `NamespacedKey.MINECRAFT`, as
+  every built-in recipe is. At `PrepareItemCraftEvent` a repair of two damaged items (`isRepair()`) counts as one
+  whatever its key.
+- The inputs are every stack of the crafting grid or the crafter, or the template, equipment and mineral of the
+  smithing table.
+- A recipe asks for a stack when one of its choices is a `RecipeChoice.ExactChoice` whose `test` accepts the stack.
+  The guard reads these choices:
+
+| Recipe | Choices that can ask for a stack |
+|---|---|
+| `ShapedRecipe` | the values of the choice map |
+| `ShapelessRecipe` | the elements of the choice list |
+| `TransmuteRecipe` | the input and the material |
+| `SmithingRecipe` | the base and the addition, and the template of a `SmithingTransformRecipe` or a `SmithingTrimRecipe` |
+
+The check is per stack, not per slot: a stack the recipe asks for in one slot is let through in every slot. No other
+kind of choice asks for a stack, a `RecipeChoice.PredicateChoice` included, and a recipe with no choices, such as
+`minecraft:firework_rocket`, asks for none. A recipe of another namespace, such as one another plugin registered
+under its own key, is let through, since that plugin decides what its recipe takes, and so is a craft with no
+recipe. `isMine` is not called for either.
+
+| Where | What the guard does |
+|---|---|
+| The crafting table and the crafting grid of the player's inventory, always | Clears the result at `PrepareItemCraftEvent`, so none shows. Cancels the `CraftItemEvent` of a result taken anyway, as when another plugin set the result back after the guard, and clears that result. |
+| The crafter block, always | Cancels the `CrafterCraftEvent`, so the crafter does not craft. A crafter fires no `PrepareItemCraftEvent`, so the guard reads the crafter's grid through `Block.getState(false)`, without a snapshot. When the block's state is not a crafter, the craft of a `minecraft` recipe is cancelled. |
+| The smithing table, with `RecipeGuard.Station.SMITHING` | Clears the result at `PrepareSmithingEvent`. Cancels the `SmithItemEvent` of a result taken anyway and clears that result. |
+
+Each handler runs at `EventPriority.HIGHEST` and acts on an event another plugin cancelled too. The forms of
+`Server.craftItem` and `Server.craftItemResult` that take a player fire a `PrepareItemCraftEvent`, so the guard
+clears their result as in the crafting grid.
+
+The smithing table is covered when the set of stations holds `RecipeGuard.Station.SMITHING`:
+
+```java
+RecipeGuard.protect(this, errors, stack -> stack.getPersistentDataContainer().has(voucherId.key()),
+    Set.of(RecipeGuard.Station.SMITHING));
+```
+
+`RecipeGuard.Station` may gain a constant in any release, so a `switch` over it needs a `default` branch.
+
+Not covered: the furnace, smoker, blast furnace and campfire, as food or as fuel, the stonecutter, the loom, the
+cartography table, the anvil, the grindstone, the brewing stand, the composter and villager trades, and a craft that
+fires none of the events above, such as one through the forms of `Server.craftItem` and `Server.craftItemResult`
+that take no player, or another plugin's auto-crafter. A plugin that keeps its items out of one of these blocks them
+there itself, as by cancelling the click that places one.
+
+`isMine` is called on the thread that fires the event: the thread that owns the player for the crafting grid and the
+smithing table, the thread that owns the crafter's block for the crafter, and the thread that calls a form of
+`Server.craftItem` or `Server.craftItemResult` that takes a player. On Paper that is the main thread. On Folia it is
+a region thread, and several region threads can call it at once, so `isMine` is thread-safe, does not block, does
+not change the stack and reads nothing but the stack, as a read of the stack's persistent data does. It is called
+only with a non-empty stack, at most once per stack of one event.
+
+When `isMine` throws a `RuntimeException`, the stack counts as the plugin's own and the recipe is blocked, whatever
+the recipe asks for. The exception is reported to the `ErrorReports` as `RecipeGuard.SOURCE` and logged through a
+[`ThrowLog`](/docs/modules/platform/logging) of the plugin's logger, with a warning that starts
+`Could not tell whether a stack in a recipe is one of the plugin's own items, so the recipe was blocked`. The
+`ThrowLog` logs the first failure with its stack trace and later ones at most once a minute. When
+`isMine` throws an `Error`, the recipe is blocked and the `Error` is passed on to the server, which logs it. Nothing is
+reported for it.
+
+The guard ends when the plugin disables, since the server then unregisters every listener of the plugin, so a
+plugin needs no disable step for it. `close()` ends it earlier from any thread: it unregisters the guard's
+listeners, and a second call does nothing more. An event being handled on another thread while `close()` runs may
+still have its recipe blocked. To change `isMine` or the stations, close the guard and call `protect` again.
 
 ## Colors and Sounds
 
