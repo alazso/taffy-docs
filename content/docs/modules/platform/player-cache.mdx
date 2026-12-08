@@ -3,7 +3,9 @@ title: PlayerCache
 description: Keeps one loaded value per online player, from join to quit, with rules for a value that is not loaded yet, a failed load and testing.
 ---
 
-From `0.4.5`, `PlayerCache<T>` keeps one value per online player, such as the rows a plugin stores for them. It
+<Since version="0.4.5" />
+
+`PlayerCache<T>` keeps one value per online player, such as the rows a plugin stores for them. It
 loads the value when the player joins and forgets it when the player quits, so a read never waits for the
 database.
 

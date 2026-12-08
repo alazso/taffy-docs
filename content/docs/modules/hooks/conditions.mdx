@@ -3,7 +3,9 @@ title: "Conditions"
 description: "A ConditionRegistry turns a list an owner writes in a config file into one check on a player."
 ---
 
-From `0.4.14`, a `ConditionRegistry` turns a list an owner writes in a config file into one check on a player. Each entry of the list is a group of keys: a `type`, the keys of that type and, when the owner wants a message of their own, a `deny` text.
+<Since version="0.4.14" />
+
+A `ConditionRegistry` turns a list an owner writes in a config file into one check on a player. Each entry of the list is a group of keys: a `type`, the keys of that type and, when the owner wants a message of their own, a `deny` text.
 
 ```yaml
 conditions:
@@ -114,7 +116,11 @@ The path is the one given to `build`, the index of the entry counted from 0, and
 
 `ConditionResult test(Player player)` tests the entries in file order and stops at the first one that denies, whose result it returns. `ConditionResult` is a record of `boolean passed()` and `@Nullable Component reason()`: the reason is `null` only for a result that passed.
 
-The built-in types read the player, so call `test` on the thread that owns the player: the main thread on Paper, the player's region thread on Folia. `register`, `isRegistered`, `types` and `build` may be called from any thread.
+The built-in types read the player, which sets the thread of `test`:
+
+<ThreadContext of="`test`" call="player" />
+
+<ThreadContext of="`register`, `isRegistered`, `types` and `build`" call="any" />
 
 A condition that throws while it is tested, or that returns `null`, denies. The reason is the entry's `deny` text, or the message `condition.requirement-not-met` when it has none. What was thrown is logged as a warning, at most once a minute for each type with its stack the first time, and reported to `ErrorReports` under `condition.<type>`. An `Error` other than a `LinkageError` propagates.
 

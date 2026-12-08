@@ -3,7 +3,9 @@ title: "Testing menus"
 description: "MenuTesting builds menus for a plugin's own tests, which run with no server."
 ---
 
-From `0.4.5`, `MenuTesting` builds the menus for a plugin's own tests, which run with no server. `new MenuTesting(parts).menus()` gives a `Menus` over the same `Menus.Parts` the plugin builds in `onEnable`, with four differences from `new Menus(parts)`:
+<Since version="0.4.5" />
+
+`MenuTesting` builds the menus for a plugin's own tests, which run with no server. `new MenuTesting(parts).menus()` gives a `Menus` over the same `Menus.Parts` the plugin builds in `onEnable`, with four differences from `new Menus(parts)`:
 
 - Its menu inventories are fakes that record the `Icon` each slot shows. `icon(inventory, slot)` gives it, `title(inventory)` the title, and `inventories()` every inventory created so far.
 - Its time source stands still until `advance(Duration)` moves it, so a test steps over the click debounce window instead of sleeping.

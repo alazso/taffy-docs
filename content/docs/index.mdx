@@ -35,9 +35,12 @@ The library keeps no static plugin, logger, executor or thread and ships no reso
 
 ## Requirements
 
+<CompatibilityMatrix />
+
+The Paper API, the servers of each release line and the plugin descriptor:
+
 | Requirement | Value |
 |---|---|
-| Java | %release.java%, for the plugin and for the JVM Gradle runs on |
 | Paper API | `io.papermc.paper:paper-api` `26.3.build.256-stable` from `0.2.0`, `26.1.2.build.66-stable` in `0.1.x` (catalog alias `alaz.paper.api`) |
 | Server, `0.1.x` | Built against `paper-api` `26.1.2.build.66-stable` and links statically against the `paper-api` of 26.2 and 26.3. Untested on a server, Paper or Folia. |
 | Server, `0.2.0` to `0.4.17` | Paper 26.2 build 135 (the final 26.2 build) or newer, and Folia 26.3 build 8 or newer, since Folia 26.2 has no stable build. Paper 26.1.2 is not supported. Taffy compiles against `paper-api` `26.3.build.256-stable`. |

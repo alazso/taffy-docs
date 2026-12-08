@@ -157,7 +157,9 @@ The limits of a decimal column:
 
 ## Batches
 
-From `0.4.9`, `Tx.batch(String sql, List<Tx.Binder> binders)` runs one `INSERT`, `UPDATE` or `DELETE` once for each binder as a JDBC batch, inside the transaction like every other statement. On a server the rows travel in fewer round trips than one `update` for each; on SQLite a batch saves nothing over a loop, and both are correct.
+<Since version="0.4.9" />
+
+`Tx.batch(String sql, List<Tx.Binder> binders)` runs one `INSERT`, `UPDATE` or `DELETE` once for each binder as a JDBC batch, inside the transaction like every other statement. On a server the rows travel in fewer round trips than one `update` for each; on SQLite a batch saves nothing over a loop, and both are correct.
 
 ```java
 public CompletableFuture<int[]> saveCurrencies(List<Currency> currencies) {
@@ -190,7 +192,9 @@ public CompletableFuture<int[]> saveCurrencies(List<Currency> currencies) {
 
 ## Generated keys
 
-From `0.4.15`, `Tx.insert(String sql, String keyColumn, Tx.Binder binder)` runs an `INSERT` of one row and returns the key the database generated for it, such as the value of an `AUTO_INCREMENT`, `BIGSERIAL` or `INTEGER PRIMARY KEY` column. It runs inside the transaction like every other statement, on the database thread that runs the work, on Folia too.
+<Since version="0.4.15" />
+
+`Tx.insert(String sql, String keyColumn, Tx.Binder binder)` runs an `INSERT` of one row and returns the key the database generated for it, such as the value of an `AUTO_INCREMENT`, `BIGSERIAL` or `INTEGER PRIMARY KEY` column. It runs inside the transaction like every other statement, on the database thread that runs the work, on Folia too.
 
 ```java
 public CompletableFuture<Long> record(UUID player, BigDecimal amount) {

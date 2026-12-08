@@ -257,7 +257,9 @@ On bStats the mark advances when bStats reads the chart, and an increase above `
 
 ### Drilldown charts
 
-From `0.4.20`, `MetricChart.drilldown(String id, Supplier<Map<String, String>> supplier)` reports a value under a category, such as the version of each integration under its name. Each entry of the map is a category and the one value the server has in it. The supplier returns an empty map, never `null`, when there is nothing to report.
+<Since version="0.4.20" />
+
+`MetricChart.drilldown(String id, Supplier<Map<String, String>> supplier)` reports a value under a category, such as the version of each integration under its name. Each entry of the map is a category and the one value the server has in it. The supplier returns an empty map, never `null`, when there is nothing to report.
 
 This chart reports the version of each [taffy-hooks](/docs/modules/hooks/wiring#logging-and-charting-the-integrations) integration that is on or still loading its items, where `statuses()` is the plugin's own method that reads every `HookStatus` again on each call:
 

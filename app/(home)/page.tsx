@@ -90,7 +90,13 @@ export default function HomePage() {
             <span className="size-3 rounded-full bg-[#2ec4b6]/80" />
             <span className="ml-2 text-xs text-fd-muted-foreground">settings.gradle.kts</span>
           </div>
-          <pre className="overflow-x-auto p-4 text-sm leading-relaxed">
+          <pre
+            // A scroll container takes the focus so that the keyboard can scroll it.
+            tabIndex={0}
+            role="group"
+            aria-label="Code: settings.gradle.kts"
+            className="overflow-x-auto p-4 text-sm leading-relaxed focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fd-ring"
+          >
             <code className="text-fd-foreground">{snippet}</code>
           </pre>
         </div>

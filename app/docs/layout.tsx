@@ -1,5 +1,6 @@
 import { source } from '@/lib/source';
 import { DocsLayout } from 'fumadocs-ui/layouts/docs';
+import { MobileMenuFocus } from '@/components/mobile-menu-focus';
 import { actionLinks, baseOptions } from '@/lib/layout.shared';
 import release from '@/lib/release.json';
 import { appName, libraryRepo } from '@/lib/shared';
@@ -27,6 +28,7 @@ export default function Layout({ children }: LayoutProps<'/docs'>) {
         ),
       }}
     >
+      <MobileMenuFocus />
       {children}
     </DocsLayout>
   );

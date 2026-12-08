@@ -16,7 +16,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 function Copyable({ text, label }: { text: string; label: string }) {
   return (
     <div className="flex items-center gap-1">
-      <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap font-mono text-[13px] text-fd-foreground">
+      <code className="min-w-0 flex-1 font-mono text-[13px] text-fd-foreground [overflow-wrap:anywhere]">
         {text}
       </code>
       <CopyButton text={text} label={label} />
@@ -54,7 +54,7 @@ export function ModuleHeader({ module }: { module: ModuleId }) {
         <Copyable text={coordinates} label="Copy the coordinates" />
       </Row>
       <Row label="Package">
-        <code className="block overflow-x-auto whitespace-nowrap font-mono text-[13px] text-fd-foreground">
+        <code className="block font-mono text-[13px] text-fd-foreground [overflow-wrap:anywhere]">
           {m.javaPackage}
         </code>
       </Row>

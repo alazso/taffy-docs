@@ -33,7 +33,7 @@ export function SiteTitle() {
   return (
     <span className="inline-flex items-center gap-2">
       <TaffyMark />
-      <span className="text-gradient text-lg font-bold tracking-tight">{appName}</span>
+      <span className="text-gradient text-gradient-small text-lg font-bold tracking-tight">{appName}</span>
     </span>
   );
 }

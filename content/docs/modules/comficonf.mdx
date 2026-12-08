@@ -207,7 +207,9 @@ The supplier runs, at most once, on the calling thread. A `LinkageError` from it
 | `Lock lockFor(Path file)` | The lock the plugin holds around its own writes of `file`. Never `null`. |
 | `void close()` | Unregisters the resource. A second call has no further effect. |
 
-Every method other than `connect` may be called from any thread. `status()`, `notifyChanged()`, `lockFor(Path)` and `close()` never pass on a `RuntimeException` or `LinkageError` from the link, so a broken bridge cannot break `onDisable`, a reload command or a diagnostics command. Each logs its first such failure as one warning with the stack on the plugin's logger; later failures of the same method are not logged. `notifyChanged()` and `close()` do nothing when no resource was registered and while the bridge plugin is disabled, and `notifyChanged()` also does nothing once the resource is no longer registered.
+<ThreadContext of="Every method other than `connect`" call="any" />
+
+`status()`, `notifyChanged()`, `lockFor(Path)` and `close()` never pass on a `RuntimeException` or `LinkageError` from the link, so a broken bridge cannot break `onDisable`, a reload command or a diagnostics command. Each logs its first such failure as one warning with the stack on the plugin's logger; later failures of the same method are not logged. `notifyChanged()` and `close()` do nothing when no resource was registered and while the bridge plugin is disabled, and `notifyChanged()` also does nothing once the resource is no longer registered.
 
 ## ComfiConfLink
 
