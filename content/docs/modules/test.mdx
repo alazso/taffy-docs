@@ -712,7 +712,7 @@ class ApiRulesTest {
 
 ## FakeDispatcher
 
-From `0.4.5`, a `Dispatcher` that needs no server, for testing code that takes [`Dispatcher` or `EntityThread`](/docs/modules/platform#dispatcher-threadtag-and-entitythread). It records the `ThreadTag` of every dispatch and can hold tasks until the test runs them, refuse them as a disabling plugin's `Scheduler` does, or accept them and never run them.
+From `0.4.5`, a `Dispatcher` that needs no server, for testing code that takes [`Dispatcher` or `EntityThread`](/docs/modules/platform/scheduler#dispatcher-threadtag-and-entitythread). It records the `ThreadTag` of every dispatch and can hold tasks until the test runs them, refuse them as a disabling plugin's `Scheduler` does, or accept them and never run them.
 
 `FakeDispatcher` is not in `taffy-test`. It is the test fixtures of `taffy-platform`: the class `so.alaz.taffy.platform.FakeDispatcher` in `taffy-platform-<version>-test-fixtures.jar`, which Gradle selects with `testFixtures(...)`. The module's own jar does not contain it, so a shadow jar never carries it.
 

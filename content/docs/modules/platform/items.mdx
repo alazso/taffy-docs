@@ -1,0 +1,228 @@
+---
+title: Items
+description: ItemBuilder and SkullBuilder, the Items, InventoryFit and PdcKey helpers, and Colors and Sounds parsing.
+---
+
+## ItemBuilder
+
+A fluent `ItemStack` builder with Adventure names and lore, both with the default italic removed. `build()` needs
+a running server, since it edits item meta.
+
+```java
+ItemStack voucher = new ItemBuilder(Material.PAPER)
+    .amount(1)
+    .name(text.render("<gold>Shop voucher"))
+    .lore(List.of(text.render("<gray>Right-click to redeem")))
+    .glow(true)
+    .build();
+```
+
+`ItemBuilder.applyGlow(ItemMeta)` gives any item meta the enchantment glint without adding an enchantment.
+
+From `0.4.6`, `new ItemBuilder(ItemStack base)` starts from a stack the plugin did not build, such as a stored
+voucher or a listing preview. `build()` copies the stack with `ItemStack.clone()` as it is at that call and never
+changes `base`. The copy keeps the amount, name, lore, glint and every other property that no setter was called
+for, so a builder that only sets a name replaces only the name:
+
+```java
+ItemStack preview = new ItemBuilder(listing.item())
+    .name(text.render("<gold>Listing preview"))
+    .build();
+```
+
+An empty lore and `glow(false)` count as not called: they keep the lore and the glint of the stack.
+`new ItemBuilder(Material)` builds what it built before, with an amount of 1 unless `amount` sets it.
+
+From `0.4.6` the builder also has these setters, each applied in `build()`:
+
+| Setter | Paper API it uses | Notes |
+|---|---|---|
+| `itemModel(NamespacedKey)` | `ItemMeta.setItemModel` | |
+| `customModelData(List<Float>, Logger)` | the `CUSTOM_MODEL_DATA` data component, through `ItemStack.setData` | replaces the custom model data of a base stack; an empty list sets nothing |
+| `enchant(Enchantment, int level)` | `ItemMeta.addEnchant` | takes a level above the maximum of the enchantment; the server stores a level above 255 as 255 and no enchantment for a level below 1; a second call for the same enchantment replaces its level |
+| `unbreakable(boolean)` | `ItemMeta.setUnbreakable` | |
+| `damage(int)` | `Damageable.setDamage` | set only on an item whose type has a max durability or that carries a max damage component; any other item ignores it and gets no damage component. For an item that can be damaged, `build()` throws the server's `IllegalArgumentException` for a damage below zero or above the max damage component of the item |
+| `trim(ArmorTrim)` | `ArmorMeta.setTrim` | ignored by an item that is not armour |
+| `hideTooltip(boolean)` | `ItemMeta.setHideTooltip` | |
+| `color(Color)` | `setColor` of `LeatherArmorMeta`, `PotionMeta` or `MapMeta` | ignored by any other item; from Paper 26.3 a map has no colour and `MapMeta.setColor` does nothing |
+| `tag(PdcKey<P, C>, C)` | the persistent data container of the item meta | written in call order, so a later call for the same key wins |
+| `glowStyle(GlowStyle)` | see below | |
+
+```java
+ItemStack voucher = new ItemBuilder(Material.PAPER)
+    .name(text.render("<gold>Shop voucher"))
+    .itemModel(new NamespacedKey("shop", "voucher"))
+    .customModelData(List.of(3f), getLogger())
+    .enchant(Enchantment.UNBREAKING, 1)
+    .tag(ownerKey, player.getUniqueId().toString())
+    .build();
+```
+
+`customModelData` takes the plugin's logger for one case: when the data component API of the server cannot be
+linked, as after Paper changed it, a list of one whole number is set through `ItemMeta.setCustomModelData` and any
+other list is left out. The logger gets one warning for the first such build and none for a later one.
+
+`glowStyle` chooses how `glow(true)` makes the item glint:
+
+| `ItemBuilder.GlowStyle` | What `glow(true)` sets |
+|---|---|
+| `GLINT_OVERRIDE` (the default) | the enchantment glint override, with no enchantment and no item flag |
+| `HIDDEN_ENCHANTMENT` | `UNBREAKING` 1 with `ItemFlag.HIDE_ENCHANTS`; an item that already has an enchantment glints through it and is left as it is |
+
+An item built in one style does not stack with the same item built in the other. A plugin whose glowing items in
+players' hands carry the hidden enchantment keeps them stacking with new ones by choosing `HIDDEN_ENCHANTMENT`.
+`ItemBuilder.applyGlow(ItemMeta, GlowStyle)` does the same for any item meta, and throws `NullPointerException`
+for a `null` style.
+
+The static methods handle a full-fidelity item reference, `serialized:<base64>`, which carries the entire item and
+round-trips exactly:
+
+| Member | Behaviour |
+|---|---|
+| `SERIALIZED_PREFIX` | `serialized:` |
+| `isSerialized(String)` | whether the reference starts with the prefix |
+| `serialize(ItemStack)` | the item as a `serialized:<base64>` reference |
+| `deserialize(String)` | the exact item, or `null` when the reference is malformed or from an incompatible server version |
+| `deserializeOrThrow(String)` | the exact item, or an `IllegalArgumentException` that says why there is none (from `0.3.1`) |
+| `deserializeAnyOrThrow(String)` | the exact item of a `serialized:<base64>` reference or of bare base64 with no prefix, or an `IllegalArgumentException` that says why there is none (from `0.4.6`) |
+
+`deserialize` skips the prefix by length without checking it, so check the reference with `isSerialized` first.
+It returns `null` for every failure, a `null` reference included, and logs nothing.
+
+From `0.3.1`, `deserializeOrThrow` reads the same reference and throws `IllegalArgumentException` where
+`deserialize` returns `null`. Its message tells three failures apart, and the original exception is the cause:
+
+| Failure | Message starts with | Cause |
+|---|---|---|
+| the reference does not start with `serialized:` | `Item reference does not start with 'serialized:'` | none |
+| the text after the prefix is not base64 | `Item reference holds invalid base64 after 'serialized:'` | the decoder's `IllegalArgumentException` |
+| the server refused the bytes, which are corrupt or were written by a newer data version | `The server refused the bytes of the item reference` | the exception the server threw |
+
+Unlike `deserialize`, it checks the prefix, and a `null` reference throws `NullPointerException`. A plugin that
+stores items uses it to log why a stored item is gone, such as after a server downgrade:
+
+```java
+try {
+    ItemStack item = ItemBuilder.deserializeOrThrow(stored);
+    give(player, item);
+} catch (IllegalArgumentException ex) {
+    getLogger().log(Level.WARNING, "Listing " + id + " holds an item that cannot be read", ex);
+}
+```
+
+From `0.4.6`, `deserializeAnyOrThrow` also reads an item stored as the bare base64 of
+`ItemStack.serializeAsBytes()`, with no prefix. A reference that starts with `serialized:` is read as
+`deserializeOrThrow` reads it and fails with the same messages and causes. A reference without the prefix fails in
+one of three ways:
+
+| Failure | Message starts with | Cause |
+|---|---|---|
+| `Material.matchMaterial` finds the reference, so it is a material name | `Item reference does not start with 'serialized:' and is the material name` | none |
+| the reference is not base64 | `Item reference does not start with 'serialized:' and is not base64` | the decoder's `IllegalArgumentException` |
+| the server refused the bytes, which are corrupt or were written by a newer data version | `The server refused the bytes of the item reference` | the exception the server threw |
+
+A material name is never decoded, so a name that is also valid base64, such as `DIRT` or `DIAMOND`, gives no item
+and a plugin whose setting holds either a stored item or a material still reads it as a material. A `null`
+reference throws `NullPointerException`. `deserialize` and `deserializeOrThrow` read only the prefixed form, as
+before.
+
+`serialize` hands the item to `ItemStack.serializeAsBytes()` as it is and catches nothing that call throws. An
+empty stack (air, or an amount of 0) has no reference: the server throws for it, and a `null` item throws
+`NullPointerException`. Check `item.isEmpty()` first and store the absence of an item your own way, such as a
+`NULL` column.
+
+## SkullBuilder
+
+Builds `PLAYER_HEAD` items.
+
+- `SkullBuilder.fromTexture(String base64)` and `SkullBuilder.fromUrl(String url)` are static, synchronous and need
+  no network. `fromUrl` throws `IllegalArgumentException` for a URL holding a double quote or a backslash.
+- `fromName(String)` and `fromUuid(UUID)` resolve the player's current skin from Mojang on the executor given to
+  the constructor and return a `CompletableFuture<ItemStack>`. They complete with a blank head when the lookup fails
+  or the executor rejects it.
+
+```java
+SkullBuilder skulls = new SkullBuilder(scheduler.asyncExecutor());
+
+skulls.fromName("Notch").thenAccept(head ->
+    scheduler.entity(player, () -> Items.giveOrDrop(player, head)));
+```
+
+The executor must run tasks off the calling thread, since a lookup blocks on the network, and must throw
+`RejectedExecutionException` when it cannot take a task, as `Scheduler.asyncExecutor()` does. The future completes
+on the executor's thread, or on the calling thread for a cached texture, so inventory or entity work is scheduled
+back onto the owning thread. A lookup the executor accepted but never runs, as can happen to a task scheduled just
+before the plugin disables, leaves its future, and every later future for the same name or uuid from that
+instance, incomplete. A lookup that throws an `Error` completes its future exceptionally.
+
+Lookups are cached per instance. From `0.2.0`, the cache expires and has a size bound:
+
+| Lookup | Kept for | Calls in that time |
+| --- | --- | --- |
+| Resolved a texture | 60 minutes from the moment it completed | get a head with that texture, with no lookup |
+| Found no texture, or threw | 2 minutes from the moment it completed | get a blank head, with no lookup |
+| Threw an `Error` | 2 minutes from the moment it completed | complete exceptionally, with no lookup |
+| Rejected by the executor | not kept | start a new lookup |
+
+After that time the next call looks the name or uuid up again, so a skin change shows within 60 minutes. One
+`SkullBuilder` caches at most 1000 names and uuids: a new one past that drops the one whose lookup started longest
+ago. In `0.1` a resolved texture stayed for the life of the instance and a failed lookup was not cached, so a call
+right after a blank head looked the name up again. From `0.2.0` that call gets the same blank head for 2 minutes.
+
+## Items, InventoryFit and PdcKey
+
+`Items.giveOrDrop(Player, ItemStack)` adds the item to the player's inventory and drops whatever does not fit at the
+player's feet. It must be called on the thread that owns the player. From `0.1.1`, the stack passed in is left
+unchanged and the player gets a copy of it; `0.1.0` reduces the stack to what did not fit.
+
+`InventoryFit.fits(ItemStack[] storage, int inventoryMax, List<ItemStack> stacks)` tells whether the stacks fit when
+added in order, following `Inventory.addItem`, without changing anything. A `null` or empty slot is free.
+
+```java
+PlayerInventory inventory = player.getInventory();
+boolean room = InventoryFit.fits(inventory.getStorageContents(), inventory.getMaxStackSize(), List.of(voucher));
+```
+
+`PdcKey<P, C>` is typed access to one persistent-data key, with `get` (or `null` when absent), `has` and `set`. A
+write to an `ItemMeta` reaches its item only once the meta is set back, which `ItemStack.editMeta` does.
+
+```java
+PdcKey<String, String> voucherId = new PdcKey<>(new NamespacedKey(this, "voucher_id"), PersistentDataType.STRING);
+
+voucher.editMeta(meta -> voucherId.set(meta, "spring-sale"));
+```
+
+`get` throws `IllegalArgumentException` when the key holds a value of another type.
+
+From `0.4.4`, `remove(holder)` removes the key from the holder's container, whatever the type of its value, and
+leaves a holder without the key unchanged. Like a write, a removal from an `ItemMeta` reaches its item only once
+the meta is set back. `getOrDefault(holder, fallback)` returns the stored value, or `fallback` when the key is
+absent, and throws as `get` does. `key()` returns the `NamespacedKey`.
+
+```java
+voucher.editMeta(meta -> voucherId.remove(meta));
+```
+
+`get`, `getOrDefault`, `has`, `set` and `remove` take a `PersistentDataHolder`, such as an `ItemMeta`, an entity
+or a chunk. An `ItemStack` is not one, so read and write an item through its meta.
+
+## Colors and Sounds
+
+`Colors.parse(String)` reads a `org.bukkit.Color` from config: one of the 17 named colors in any case, `#RRGGBB`, or
+an `r,g,b` triple of whole numbers from 0 to 255. It throws `IllegalArgumentException` with the message
+`invalid color '<raw>': expected ` followed by `Colors.EXPECTED`.
+
+`Sounds.play(Player, String spec)` plays a sound written as `"key [volume] [pitch]"` on the calling thread. The key
+is read in lower case; a missing or non-numeric volume or pitch is `1`; a `null` or blank spec does nothing. A key
+that does not parse throws Adventure's `InvalidKeyException`, and `Sounds.isValid(String)` checks for that
+beforehand, for example while loading config.
+
+A key that parses may still name no sound: the Bukkit enum form `ENTITY_PLAYER_LEVELUP` is valid and plays
+nothing. From `0.2.0`, `Sounds.isKnown(String)` tells, so config loading can warn. It looks a `minecraft` key up in
+the server's sound registry, and returns `true` for a `null` or blank spec and for a key of another namespace,
+which only a resource pack defines. A sound a resource pack adds under the `minecraft` namespace reads as unknown,
+so treat `false` as a reason to warn, not to refuse. It reads the registry of the running server.
+
+```java
+Sounds.play(player, "minecraft:entity.player.levelup 0.8 1.2");
+```

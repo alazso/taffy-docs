@@ -1,0 +1,75 @@
+---
+title: Time
+description: Durations parsing and formatting, Expiry timestamps and CooldownManager.
+---
+
+## Durations
+
+`Durations` parses and formats short durations: 1 to 18 digits followed by `ms`, `s`, `m`, `h` or `d` in any case,
+such as `250ms`, `30s` or `7d`. Surrounding whitespace is ignored; a sign, a decimal point or a space before the unit
+is not accepted. The longest accepted duration is `Long.MAX_VALUE / 2` milliseconds.
+
+| Method | Behaviour |
+|---|---|
+| `parseOrNull(Object)` | the duration of the value's `toString()`, or `null` |
+| `parse(Object)` | the same, or `IllegalArgumentException` with `invalid duration '<value>': expected ` followed by `Durations.EXPECTED` |
+| `format(Duration)` | the largest unit that divides exactly: `1d`, `90s`, `1500ms`; zero is `0s` |
+| `format(List<Duration>)` | `[30s, 1d]` |
+
+## Expiry
+
+`Expiry` reads an optional expiry or start setting.
+
+| Method | Behaviour |
+|---|---|
+| `resolve(String raw, Instant now)` | blank or `null` is never (returns `null`); a duration counts from `now`; a date ends at the end of that day in the system zone; a local date-time is read in the system zone; an ISO-8601 instant is used as written |
+| `resolveStart(String raw)` | the same absolute forms, with a plain date at the start of the day; durations are refused |
+| `isExpired(Instant expiry, Instant now)` | `true` when `expiry` is non-null and not after `now` |
+| `isRelative(String raw)` | whether the value is a duration |
+
+Bad values throw `IllegalArgumentException` with `invalid expiry '<raw>': expected ` plus `Expiry.EXPECTED`, or
+`invalid start '<raw>': expected ` plus `Expiry.EXPECTED_START`.
+
+## CooldownManager
+
+Keyed cooldowns against the system clock. A key is any object compared by `equals` and `hashCode`, typically a
+record of a player id and what is on cooldown.
+
+```java
+record Cooldown(UUID player, String action) {}
+
+CooldownManager cooldowns = new CooldownManager();
+Cooldown key = new Cooldown(player.getUniqueId(), "daily");
+
+if (cooldowns.isOnCooldown(key)) {
+    player.sendMessage(text.render("<red>Wait " + Durations.format(cooldowns.remaining(key))));
+} else {
+    cooldowns.set(key, Duration.ofHours(24));
+}
+```
+
+`set` starts or restarts a cooldown, and a length of zero or less clears it. `extend` keeps the later of the current
+expiry and the new one, and a length of zero or less changes nothing. `remaining` is `Duration.ZERO` when the key is not on cooldown. Lengths are read in whole
+milliseconds. Each call on a key is atomic, but a check followed by a `set` is two calls, so two threads can both
+pass the check for one key.
+
+From `0.4.4`, `tryStart(key, length)` checks and starts in one atomic step. It starts the cooldown and returns
+`true` only when the key has none running, so of the threads that call it for one free key at once, exactly one
+gets `true`. A running cooldown is left as it is. A length of zero or less starts nothing and returns whether the
+key was free.
+
+```java
+if (!cooldowns.tryStart(key, Duration.ofSeconds(30))) {
+    player.sendMessage(text.render("<red>Wait " + Durations.format(cooldowns.remaining(key))));
+    return;
+}
+broadcastListing(player);
+```
+
+Keep `isOnCooldown` and `set` when the cooldown starts only after the action succeeded, and serialise the two calls
+yourself.
+
+An expired cooldown stays in memory until its key is read, started again or extended. From `0.4.4`,
+`purgeExpired()` removes every expired cooldown and returns how many it removed, for keys that are not read again,
+such as those of players who left. It removes them key by key, so a cooldown started while it runs is kept. Call it
+from a repeating task, on any thread.

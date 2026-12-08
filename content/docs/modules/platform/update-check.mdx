@@ -1,0 +1,106 @@
+---
+title: Update check
+description: UpdateCheck asks once at enable whether a newer release is published and tells the server owner in the log.
+---
+
+From `0.4.10`, `UpdateCheck` asks once, at enable, whether a newer release of the plugin is published, and tells the
+server owner in the log. It downloads nothing, sends no message to a player and owns no thread.
+
+```java
+import so.alaz.taffy.platform.UpdateCheck;
+import so.alaz.taffy.platform.UpdateSource;
+
+updates = UpdateCheck.start(this, errors, getConfig().getBoolean("update-check.enabled", true),
+    UpdateSource.github("alaz", "shop"), scheduler::async);
+```
+
+```text
+[Shop] A newer release is available: 1.5.0 (running 1.4.0). https://github.com/alaz/shop/releases
+```
+
+| Member | Behaviour |
+|---|---|
+| `UpdateCheck.start(Plugin, ErrorReports, boolean enabled, UpdateSource, Executor)` | Submits the one request to the executor and returns at once. With `enabled` false it sends and logs nothing. |
+| `latest()` | The newest published version when it is above the running one, such as `1.5.0` or `1.5.0-rc.1`; otherwise `null`. |
+| `UpdateSource.github(String owner, String repository)` | The 30 newest releases of a GitHub repository. |
+| `UpdateSource.modrinth(String project)` | The versions of a Modrinth project, by id or slug. |
+
+The `enabled` argument is the plugin's own config switch, so a server owner can turn the check off. Taffy reads no
+config key itself.
+
+## What is compared
+
+The running version is `getPluginMeta().getVersion()`. Versions are read as [Semantic Versioning](https://semver.org)
+2.0.0, with a leading `v` and a missing patch number allowed and build metadata dropped.
+
+| Running version | Compared with |
+|---|---|
+| `1.4.0`, no pre-release part | the published releases only |
+| `1.5.0-rc.1` or `1.5.0-SNAPSHOT`, with a pre-release part | the published releases and pre-releases |
+| `build-17`, not a semantic version | nothing: one warning is logged and no request is sent |
+
+- A pre-release is below its own release and above the release before it: `1.5.0-SNAPSHOT` is below `1.5.0` and
+  above `1.4.9`. Pre-release identifiers compare as the specification orders them, so `1.5.0-rc.2` is above
+  `1.5.0-rc.1` and `1.5.0-rc.1` is above `1.5.0-beta.3`.
+- Whether a published version is a pre-release is what the source says about it, not the form of its text. On
+  GitHub it is a release with `prerelease` set, and a draft is left out. On Modrinth it is a version whose
+  `version_type` is not `release`, and a version whose `status` is not `listed` is left out.
+- The version of a GitHub release is its `tag_name`, and of a Modrinth version its `version_number`. A published
+  version that is not a semantic version is skipped.
+- The newest version that is left is compared. When it is not above the running version, nothing is logged and
+  `latest()` stays `null`.
+
+`latest()` holds only ASCII letters, digits, `.` and `-`, at most 66 characters. A plugin that tells its staff on
+join reads it there and chooses who sees it:
+
+```java
+@EventHandler
+void onJoin(PlayerJoinEvent event) {
+    String latest = updates.latest();
+    if (latest != null && event.getPlayer().hasPermission("shop.admin")) {
+        event.getPlayer().sendMessage(Component.text("Shop " + latest + " is available"));
+    }
+}
+```
+
+## The request
+
+- One `GET` over HTTPS, to `https://api.github.com/repos/<owner>/<repository>/releases?per_page=30` or
+  `https://api.modrinth.com/v2/project/<project>/version?include_changelog=false`, without an account or token. It
+  follows no redirect.
+- Its headers are `Host`, `Connection`, `Cache-Control: no-cache`, `Pragma: no-cache`, `Accept`, for GitHub
+  `X-GitHub-Api-Version`, and a `User-Agent` of the plugin's name and version, such as `Shop/1.4.0`. It holds no
+  player data and nothing about the server.
+- Connecting and each read wait at most 10 seconds. The read of the status line and headers is ended 30 seconds
+  after the request began, and no read of the body starts after that, so a request whose connection is made in time
+  ends within 40 seconds. How long the host name takes to resolve is the system's, and the TLS handshake is bound
+  by the 10 seconds of each read alone.
+- At most 262144 bytes of the answer are read, and of them the first 100 entries. What is complete within that is
+  compared, since both sources answer newest first.
+- The request runs on the executor passed to `start` and blocks it until the answer is read. Pass an executor that
+  runs off the server threads, such as `scheduler::async`. A task that finds itself on a server thread logs a
+  warning and sends nothing.
+- `UpdateSource.github` and `UpdateSource.modrinth` throw `IllegalArgumentException` for a name that is not a
+  GitHub owner, a repository name or a Modrinth id or slug, so a name cannot change the address.
+
+## A failed check
+
+Nothing is thrown into enable for a failed check. Each of these logs one warning on the plugin's logger and leaves
+`latest()` at `null`:
+
+| Case | Line |
+|---|---|
+| An answer other than status 200, a redirect included | `Update check failed: api.github.com answered with status 404` |
+| A failed or timed out connection | `Update check failed: could not read from api.github.com (java.net.SocketTimeoutException)` |
+| An answer that is not a list of releases | `Update check failed: the answer of api.github.com is not a list of releases` |
+| A running version that is not a semantic version | `Update check skipped: the plugin's version build-17 is not a semantic version such as 1.4.0` |
+| An executor that refuses the task | `Update check skipped: the executor refused it (java.util.concurrent.RejectedExecutionException)` |
+| An executor that runs the task on a server thread | `Update check skipped: the executor ran it on a server thread, and the request waits on the network` |
+
+An exception of another kind is logged as `Update check failed: <exception class>` and reported to the
+`ErrorReports` under `update-check`. A network failure is not reported there. An executor that drops the task
+without throwing, as `scheduler::async` does once the plugin disables, logs nothing. The wording of these lines can
+change in any release.
+
+A request that is still waiting when the plugin disables ends by its timeouts. After it was sent it touches only
+the plugin's logger and the `UpdateCheck`. `start` throws `NullPointerException` for a `null` argument.

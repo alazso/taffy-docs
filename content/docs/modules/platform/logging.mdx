@@ -1,0 +1,24 @@
+---
+title: Logging
+description: ThrowLog rate-limits warnings about a third party that keeps failing, and Classes checks class presence.
+---
+
+`ThrowLog` rate-limits warnings about a third party that keeps failing, keyed by source. The first failure of a
+source is logged with its stack trace. After that, at most one line per source per `ThrowLog.WINDOW` (one minute) is
+logged, without the stack trace and with the number of failures left out since the last one.
+
+```java
+ThrowLog failures = new ThrowLog(getLogger());
+
+try {
+    refreshPrices();
+} catch (RuntimeException ex) {
+    failures.warn("prices", "Could not refresh the prices, so the old ones stay.", ex);
+}
+```
+
+Every distinct source is kept for the life of the instance. `warn` may be called from any thread.
+
+`Classes.present(String className, Class<?> caller, Logger logger)` tells whether a class is loadable from the
+caller's class loader, without initializing it. A lookup that throws for another reason, such as another plugin's
+closed jar, counts as absent and is logged as a warning; an absent class is not logged.

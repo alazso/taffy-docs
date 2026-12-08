@@ -1,0 +1,59 @@
+---
+title: Commands
+description: "CommandHelpers: the permission check of a Brigadier node, tab-completion candidates and resolving a typed player name or UUID."
+---
+
+From `0.4.10`, `CommandHelpers` holds three pieces a plugin's commands repeat: the permission check of a Brigadier
+node, the candidates that start with what was typed, and the player a typed name or UUID stands for. It registers
+no command and sends no message, and it never reads typed text as MiniMessage or as a legacy colour code.
+
+| Member | Behaviour |
+|---|---|
+| `permission(String node)` | The `Predicate<CommandSourceStack>` for `requires`: whether the sender of the source holds the node. |
+| `matching(String typed, Collection<String> candidates)` | The candidates that start with the typed text, in the collection's order, as an unmodifiable `List<String>`. |
+| `suggest(SuggestionsBuilder builder, Collection<String> candidates)` | Suggests `matching(builder.getRemaining(), candidates)` and returns `builder.buildFuture()`. |
+| `target(Server server, String input)` | The `OfflinePlayer` the text stands for, or `null`. |
+
+```java
+import so.alaz.taffy.platform.CommandHelpers;
+
+LiteralArgumentBuilder<CommandSourceStack> give = Commands.literal("give")
+    .requires(CommandHelpers.permission("shop.give"))
+    .then(Commands.argument("target", StringArgumentType.word())
+        .then(Commands.argument("id", StringArgumentType.word())
+            .suggests((context, builder) -> CommandHelpers.suggest(builder, registry.ids()))
+            .executes(context -> {
+                CommandSender sender = context.getSource().getSender();
+                String name = StringArgumentType.getString(context, "target");
+                OfflinePlayer target = CommandHelpers.target(sender.getServer(), name);
+                if (target == null) {
+                    sender.sendMessage(Component.text("No player is known as " + name));
+                    return 0;
+                }
+                stash.add(target.getUniqueId(), StringArgumentType.getString(context, "id"));
+                return Command.SINGLE_SUCCESS;
+            })));
+```
+
+The typed name goes into the answer through `Component.text`, as plain text.
+
+- `permission` asks `CommandSourceStack.getSender()`, so for a command run through `/execute as` it asks the one
+  who ran the command, not the entity it runs as.
+- `matching` ignores letter case, with both sides lower-cased under `Locale.ROOT`, so the server's default locale
+  does not change the answer. An empty typed text matches every candidate, a candidate is returned as it was given,
+  and one given twice is returned twice. It takes and returns plain text, so it also fills the list a Bukkit
+  `TabCompleter` or `BasicCommand.suggest` returns.
+- `matching` and `suggest` show the candidates to whoever asked. Pass only names that sender may see: for player
+  names, the online players the sender `canSee`, not every online player. `CommandHelpers` has no method that
+  lists players.
+- `target` takes the first of these that applies: a UUID in its 36 character form with dashes, in either letter
+  case, through `Server.getOfflinePlayer(UUID)`; the exact name of an online player, ignoring letter case, through
+  `Server.getPlayerExact`; a name in the server's profile cache, through `Server.getOfflinePlayerIfCached`. A blank
+  text and a name that is neither online nor cached give `null`, so a mistyped name stands for no player.
+- `target` never asks Mojang for a name, so it does not wait on the network, unlike
+  `Server.getOfflinePlayer(String)`. The server returns a player for every UUID, also one that has never joined,
+  whose `getName()` is `null`.
+- `target` finds an online player whether or not the sender can see them. A command that must not reveal a hidden
+  player checks `Player.canSee` on the result and answers as for an unknown name.
+
+Each method throws `NullPointerException` for a `null` argument or candidate.

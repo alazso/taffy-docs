@@ -564,7 +564,7 @@ fun label(answer: Answer): String = when (answer) {
 
 A later release may add a result to `Answer`, and such a `when` then stops compiling on the upgrade until it names the new one. An `else` branch keeps it compiling.
 
-Taffy has no Kotlin in a runtime module and no `kotlinx` type in a public signature, so a coroutine dispatcher over [`Scheduler`](/docs/modules/platform#scheduler) is the plugin's own class. One for the global region thread:
+Taffy has no Kotlin in a runtime module and no `kotlinx` type in a public signature, so a coroutine dispatcher over [`Scheduler`](/docs/modules/platform/scheduler) is the plugin's own class. One for the global region thread:
 
 ```kotlin title="src/main/kotlin/com/example/myplugin/GlobalDispatcher.kt"
 package com.example.myplugin

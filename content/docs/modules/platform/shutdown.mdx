@@ -1,0 +1,109 @@
+---
+title: Shutdown
+description: Shutdown.closeQuietly, TaskGate and PendingSettlements for the disable side of a plugin, and the order to run them in.
+---
+
+Three classes cover the disable side. Each one solves a different problem: a step that throws, async tasks still
+running, and work no callback will ever finish.
+
+## Shutdown.closeQuietly
+
+```java
+public static void closeQuietly(String what, Shutdown.ShutdownStep step, Logger logger, ErrorReports errors)
+```
+
+Runs one step and catches anything it throws, an `Error` included, so the steps after it still run. The failure is
+logged as one warning that reads "Failed to `what` during shutdown" and reported to `errors` under the source
+`shutdown`. From `0.2.0`, the warning carries the failure as its thrown, so the log shows the stack trace; in `0.1`
+the failure's `toString()` followed the message and no trace was logged. An `InterruptedException` sets the
+thread's interrupt flag again.
+`ShutdownStep` is a functional interface whose `run()` may throw `Exception`. `what` completes the phrase
+"Failed to", for example `close storage`.
+
+## TaskGate
+
+`TaskGate` admits async tasks until the plugin disables. A task calls `enter()` before it does any work and returns
+at once when it gets `false`; an admitted task calls `exit()` in a `finally`.
+
+```java
+boolean accepted = scheduler.async(() -> {
+    if (!gate.enter()) {
+        return;
+    }
+    try {
+        processOrders();
+    } finally {
+        gate.exit();
+    }
+});
+if (!accepted) {
+    getLogger().info("The orders are not processed: the plugin is disabling");
+}
+```
+
+Call `exit()` exactly once for each `enter()` that returned `true`. A call with no task admitted does nothing, and
+an unmatched call while tasks run releases one of them, so `close` can return before that task has exited.
+
+`close(Duration wait)` refuses every later entry, then waits up to `wait` for admitted tasks to exit. It returns how
+many are still running, `0` once all have exited. An interrupt ends the wait early and stays set. A result above
+`0` means a task may still track work after the call.
+
+## PendingSettlements
+
+A task still scheduled on an entity when the plugin disables runs neither its task nor its `retired` callback, and
+a delayed task is cancelled. `PendingSettlements` tracks such work so it still settles.
+
+`track(Runnable settlement)` returns a `PendingSettlements.Entry`. Each entry is started exactly once:
+`Entry.start()` returns `true` for one caller only, which then does its side of the work. Track before scheduling,
+so the work is pending before any callback can start it.
+
+```java
+PendingSettlements.Entry entry = settlements.track(() -> refund(buyerId, price));
+scheduler.entity(buyer,
+    () -> {
+        if (entry.start()) {
+            Items.giveOrDrop(buyer, purchase);
+        }
+    },
+    () -> {
+        if (entry.start()) {
+            refund(buyerId, price);
+        }
+    });
+```
+
+`settleAll(Consumer<Throwable> onFailure)` starts every pending entry, runs its settlement on the calling thread and
+returns how many ran. A settlement that throws is passed to `onFailure`, and what `onFailure` throws is discarded,
+so the rest still run. An entry tracked after `settleAll` began may be left pending, so a caller whose scheduling
+call is refused starts the entry itself.
+
+## Disable order
+
+The shutdown classes assume this order, with each step run through `Shutdown.closeQuietly`:
+
+<Steps>
+  <Step>`ComfiConfConnection.close` of [taffy-comficonf](/docs/modules/comficonf), which unregisters the plugin's settings from the bridge.</Step>
+  <Step>`PlaceholderRegistration.unregister` of [taffy-hooks](/docs/modules/hooks), which unregisters the plugin's placeholders.</Step>
+  <Step>`Menus.shutdown` of [taffy-gui](/docs/modules/gui), which ends every prompt and then closes the open menus of the players the disabling thread owns.</Step>
+  <Step>`HologramProvider.close` of [taffy-hooks](/docs/modules/hooks#holograms), which removes the holograms the plugin placed and stops the provider. It runs on the thread that disables the plugin; on Folia, while the server stops, that is Folia's shutdown thread and not the global region thread.</Step>
+  <Step>`Scheduler.close()`, which stops the repeating tasks and, from `0.2.0`, completes the futures of the dispatches that have not started.</Step>
+  <Step>`TaskGate.close`, which refuses new async tasks and waits for the admitted ones.</Step>
+  <Step>`PendingSettlements.settleAll`, which settles the work no callback started.</Step>
+  <Step>The close of whatever the settlements write to, such as [storage](/docs/modules/storage).</Step>
+  <Step>`DiscordWebhook.close()`, which waits for the posts still in flight, from `0.2.0` for at most 5 seconds.</Step>
+  <Step>`Metrics.shutdown` of [taffy-metrics](/docs/modules/metrics), which stops reporting and makes the final send, so the reports the steps before it raised are sent.</Step>
+</Steps>
+
+For a plugin that uses only this module:
+
+```java title="ShopPlugin.java"
+@Override
+public void onDisable() {
+    Logger log = getLogger();
+    Shutdown.closeQuietly("stop repeating tasks", () -> scheduler.close(), log, errors);
+    Shutdown.closeQuietly("wait for async tasks", () -> gate.close(Duration.ofSeconds(5)), log, errors);
+    Shutdown.closeQuietly("settle pending work",
+        () -> settlements.settleAll(failure -> errors.report("settlement", failure)), log, errors);
+    Shutdown.closeQuietly("close the webhook client", () -> webhook.close(), log, errors);
+}
+```

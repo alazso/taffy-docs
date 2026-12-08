@@ -912,7 +912,7 @@ public void onDisable() {
 ## Diagnostics
 
 From `0.4.10`, `Storage.diagnostics()` gives the lines of a storage section for a
-[`DiagnosticReport`](/docs/modules/platform#diagnostics). It reads counters without blocking, takes no connection
+[`DiagnosticReport`](/docs/modules/platform/diagnostics). It reads counters without blocking, takes no connection
 and never throws, so it is safe on the command's thread.
 
 | Line | Value |
@@ -941,7 +941,7 @@ DiagnosticReport report = DiagnosticReport.builder(this, scheduler.mode())
 ```
 
 The message of a failed start is that of the failure beneath any `CompletionException` or `ExecutionException`,
-passed through [`Redaction.hide`](/docs/modules/platform#redaction), which hides a connection URL, a host, an
+passed through [`Redaction.hide`](/docs/modules/platform/diagnostics#redaction), which hides a connection URL, a host, an
 address, a database user and name and a file path, and cut to 512 characters. A failure without a message shows its
 class name. A MySQL start with a wrong password reads:
 

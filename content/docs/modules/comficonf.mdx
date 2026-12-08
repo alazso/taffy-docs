@@ -255,7 +255,7 @@ if (status.reason() != null) {
 }
 ```
 
-A [`DiagnosticReport`](/docs/modules/platform#diagnostics) takes the line as `DiagnosticReport.Line.of(status.line())`.
+A [`DiagnosticReport`](/docs/modules/platform/diagnostics) takes the line as `DiagnosticReport.Line.of(status.line())`.
 
 A status read after a connect that reached `ON` moves to `NOT_ENABLED` while the bridge plugin is disabled, to `NOT_REGISTERED` while the bridge is enabled but no longer holds the resource (the bridge was reloaded, dropped every registration, or the connection was closed), and to `FAILED` while the link throws when asked whether it holds the resource. It reads `ON` again once the bridge is enabled and the link reports the resource registered. Every other state is fixed at connect.
 

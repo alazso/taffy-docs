@@ -1,0 +1,39 @@
+---
+title: ErrorReports
+description: The one place a plugin reports a handled error or a failed scheduler task, and how the other Taffy classes use it.
+---
+
+`ErrorReports` is where a plugin reports an error that nothing watching the plugin's errors would otherwise see:
+an error handled inside the plugin, or a scheduler task that threw. The plugin creates one instance and passes it to
+the classes that report (`Scheduler`, `Shutdown`, and the hooks, storage, gui, metrics and comficonf modules).
+
+| Method | Behaviour |
+|---|---|
+| `report(String source, Throwable error)` | Reports a handled error under a short stable source key such as `shutdown`. Never throws: anything the target throws, an `Error` included, is discarded. |
+| `reportUnhandled(String source, Throwable error)` | From `0.2.1`. Reports an error the caller does not deal with and rethrows or lets escape, as `Scheduler` does for a task that throws. Held, dropped and delivered as `report` does it. Never throws. |
+| `install(BiConsumer<String, Throwable> handle)` | Routes later reports, handled and unhandled alike, to `handle`, on the thread that reported each one, or nowhere when `handle` is `null`. |
+| `install(BiConsumer<String, Throwable> handle, BiConsumer<String, Throwable> unhandled)` | From `0.2.1`. Routes later reports made through `report` to `handle` and those made through `reportUnhandled` to `unhandled`. Throws `NullPointerException` when either is `null`. |
+| `clear()` | Drops every later report until the next `install`. |
+
+```java
+errors.install((source, error) -> getLogger().log(Level.WARNING, "Handled error in " + source, error));
+errors.report("import", exception);
+```
+
+The sink has one target. Each `install` replaces the one before it; to send each report to two places, install one
+target that passes it to both.
+
+Until `install` or `clear` first runs, reports are held: the first one of each source, at most 16 in all. The first
+`install` of a non-null target delivers them, in order, on the installing thread, each to the handler that takes
+it. A first `clear()` or
+`install(null)` discards them, and a plugin that calls neither keeps them for its lifetime. After the first
+`install` or `clear`, a report made while no target is installed is dropped.
+
+<Callout type="info" title="With taffy-metrics">
+  `MetricsBuilder.start()` of `taffy-metrics` installs its FastStats error tracking target when FastStats error
+  tracking is available, and clears the sink otherwise. Either way it replaces a target the plugin installed
+  earlier, and the held reports reach FastStats only when nothing was installed or cleared before the call. A
+  plugin using it installs no target of its own. See [taffy-metrics](/docs/modules/metrics).
+</Callout>
+
+All methods are thread-safe.

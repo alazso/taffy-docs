@@ -1,0 +1,21 @@
+{
+  "title": "taffy-platform",
+  "pages": [
+    "scheduler",
+    "error-reports",
+    "shutdown",
+    "text",
+    "messages",
+    "items",
+    "time",
+    "amounts",
+    "player-cache",
+    "logging",
+    "diagnostics",
+    "commands",
+    "importers",
+    "update-check",
+    "discord",
+    "threads"
+  ]
+}

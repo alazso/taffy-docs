@@ -1,0 +1,376 @@
+---
+title: Messages
+description: Serves player messages from lang files in the plugin's data folder, with bundled languages, new keys added to an owner's file, lookup by locale, delivery set in the file and a prefix.
+---
+
+`Messages` serves player messages from `lang/<locale>.yml` files in the plugin's data folder. The plugin bundles
+its English file; Taffy ships none.
+
+```yaml title="src/main/resources/lang/en.yml"
+prefix: "<gray>[<gold>Shop</gold>]</gray> "
+shop:
+  bought: "{prefix}<green>You bought <item> for {price}."
+  help:
+    - "<gold>/shop buy [item]"
+    - "<gold>/shop sell [item]"
+```
+
+```java
+Messages messages = Messages.load(getDataFolder().toPath(), () -> getResource("lang/en.yml"), getLogger());
+
+player.sendMessage(messages.render(text, player, "shop.bought",
+    Placeholder.component("item", purchase.displayName()),
+    Placeholder.unparsed("price", "250")));
+```
+
+`load(Path dataFolder, Supplier<InputStream> bundled, Logger logger)` uses English as the default locale with
+per-player languages on. `load(Path, Supplier<InputStream>, Logger, String defaultLocale, boolean perPlayer)` sets
+both. Loading:
+
+1. writes the bundled file to `lang/en.yml` when that file is absent,
+2. reads every `.yml` file in `lang`, skipping an unreadable file with a warning and listing the keys each file
+   lacks in one warning per file. From `0.4.14`, the warning leaves out two shapes of a
+   [delivery section](#delivery-in-the-lang-file): a message the bundled file has as a value and the file has as a
+   delivery section, and the entries of a bundled delivery section whose message the file has as a value. Every
+   other entry of a bundled delivery section is a key like any other and is listed when the file lacks it. From `0.2.0`, two files whose names read as one locale, such as `pt-BR.yml` and
+   `pt_br.yml`, give a warning that names both and the one used (the one the folder listing gives last); in `0.1`
+   one replaced the other without a warning. A file with bytes that are not UTF-8 is skipped as a whole; from
+   `0.4.0` its warning names the line, `lang/<name> is not saved as UTF-8 (the first byte that is not UTF-8 is on
+   line <n>), so its messages are not used.`,
+3. falls back to the bundled English text when the folder cannot be written or listed, with a warning,
+4. warns when a default locale other than `en` has no file, and uses the bundled English text in its place.
+
+`bundled` opens a new stream on each call. `load` throws `IllegalStateException` when the bundled file is missing,
+is not valid UTF-8 or is not valid YAML.
+
+From `0.4.0`, `Messages.loadLenient(Path, Supplier<InputStream>, Logger, String defaultLocale, boolean perPlayer)`
+loads the same way, except that a language file an owner saved in a legacy code page such as Windows-1252 is not
+skipped. Each byte sequence that is not UTF-8 is read as the replacement character U+FFFD, so the keys of the file
+stay in use and only the characters saved in another encoding are lost, as with Bukkit's
+`YamlConfiguration.loadConfiguration`. One warning per file, on the load and on each `reload()`, names the file and
+the first line with a replaced character:
+
+```text
+lang/de.yml is not saved as UTF-8, so each byte that is not UTF-8 is read as the replacement character U+FFFD; the first is on line 3. Save the file as UTF-8.
+```
+
+A file that is not valid YAML once it is read that way is still skipped, and the bundled file is still read
+strictly. Strict reading stays the default: `load` skips such a file.
+
+## Another folder
+
+From `0.4.8`, `load(Path dataFolder, String folder, Supplier<InputStream> bundled, Logger logger, String
+defaultLocale, boolean perPlayer)` reads the files from `dataFolder/<folder>` in place of `dataFolder/lang`, for a
+plugin whose owners already keep their files in a folder such as `locales` or `messages`:
+
+```java
+Messages messages = Messages.load(
+    getDataFolder().toPath(), "locales", () -> getResource("locales/en.yml"), getLogger(), "en", true);
+```
+
+The bundled English file is written to `<folder>/en.yml` when that file is absent, and every warning names
+`<folder>`. The folder is one path segment: a blank one, `.`, or one that holds `/`, `\`, `:` or `..` throws
+`IllegalArgumentException`. The other loads keep `lang`.
+
+## Bundled languages
+
+From `0.4.8`, a plugin that bundles more languages than English names them at the load:
+
+```java
+Messages messages = Messages.load(
+    getDataFolder().toPath(), "lang", List.of("de", "pt_BR"),
+    code -> getResource("lang/" + code + ".yml"), getLogger(), language, true);
+```
+
+`bundled` opens the bundled file of a code, a new stream on each call. It is asked for `en` and for each code as
+the list writes it; a code that reads as `en` is ignored. This load differs from the others in three ways:
+
+- The load and each `reload()` write every bundled file whose language has no file in the folder, as
+  `<folder>/<code>.yml` with the code as the list writes it. A file whose name reads as the same locale counts as
+  the file of that language, so an owner's `pt-BR.yml` or `PT_br.yml` keeps the bundled `pt_BR` from being written
+  beside it.
+- At each step of the [lookup](#lookup), a key the owner's file of that locale lacks is taken from the bundled file
+  of the same code, before the next step. For `pt_br` the order is the owner's `pt_br.yml`, the bundled `pt_br`,
+  the owner's `pt.yml`, the bundled `pt`, the default locale's file, its bundled file, then the bundled English
+  text. So a `de.yml` an owner kept from an older release of the plugin serves a key added since in German. A
+  bundled language is served when its file is gone as well, and `loadedLanguages()` lists it.
+- The warning about the keys a file lacks lists only the keys that are then shown in another language, and is
+  logged once for each file and list of keys while the server runs, not on each reload:
+
+```text
+lang/fr.yml lacks shop.sold, shop.help; those messages are shown in another language.
+```
+
+A bundled file that is missing, is not valid UTF-8 or is not valid YAML throws `IllegalStateException`. Two codes
+that read as one locale, such as `pt_BR` and `pt-br`, and a code that is not one path segment throw
+`IllegalArgumentException`.
+
+## New keys in an owner's file
+
+Loading never changes a file an owner has: a key added by a newer release of the plugin is served from the bundled
+text. From `0.4.8`, `addMissingKeys()` writes those keys into the owner's `en.yml`, when the plugin calls it:
+
+```java
+if (getConfig().getBoolean("add-new-messages", true)) {
+    List<String> added = messages.addMissingKeys();
+}
+```
+
+- Each key of the bundled English file that `en.yml` lacks is appended at the end of the file, with its bundled
+  text, in the order of the bundled file. The returned list holds the keys that were added.
+- The owner's bytes stay as they are: lines, comments, order, encoding and byte order mark are kept, and the added
+  lines end as the file's lines do (`\r\n` in a file that has one). A key is added in its dotted form, such as
+  `shop.sold: "..."`, and a list as a YAML list.
+- The new content is written to `en.yml.tmp` beside the file and moved over it in one step. The file is then read
+  again; no other file is read and no load warning is repeated.
+- `addMissingKeys(String locale)` does the same for the file of one language, from that language's own bundled
+  file, after a load that names [bundled languages](#bundled-languages). It adds nothing for a language the plugin
+  bundles no file of, so a file is never given English text.
+- Nothing is written when the file lacks no key, is absent or was removed since it was read. A key the file writes
+  with no value, as `key:` or `key: ~`, counts as one the file has and is not added. A file that is not valid YAML
+  or is not saved as UTF-8 is left as it is, also after `loadLenient`, with a warning:
+
+```text
+lang/en.yml is not valid YAML saved as UTF-8, so no key was added to it.
+```
+
+- From `0.4.14`, two shapes add nothing: the entries of a bundled [delivery section](#delivery-in-the-lang-file) whose message the file has as a
+  plain value, and a message the bundled file has as a value and the file has as a delivery section. On `0.4.13`
+  a file of either shape made `addMissingKeys` change nothing, with the warning below about keys that cannot be
+  added at its end.
+- From `0.4.14`, each entry of a bundled delivery section is a key like any other:
+  the entries the file lacks are added, and each is in the returned list as `pay.sent.delivery.actionbar`. A
+  section the file has in part is completed key by key in the dotted form, as on `0.4.13`. A section that has a
+  `chat`, `actionbar`, `times` or `sound` entry, in a file that writes no key at or under that `delivery` section,
+  is written as one nested section under the dotted key, shown below. An owner who wants an entry gone leaves it
+  empty (`sound: ""`) and does not remove the line, which would be added again.
+
+```yaml
+pay.sent.delivery:
+  actionbar: "<green>Sent <amount> to <target>"
+  sound: "entity.experience_orb.pickup 1 1.4"
+```
+
+- A file whose end does not take the keys is left as it is with the warning `lang/en.yml was not changed, because
+  <keys> cannot be added at its end.`, which lists every key the file lacks and is logged on each call. That is a
+  file that holds text under a key the bundled file uses as a section, one that ends inside a block scalar (`|` or
+  `>`) with no line break after its last line, one that ends with the document end marker `...`, and one that
+  writes its keys as a flow mapping in braces. A file that cannot be written is reported as
+  `Could not add keys to lang/en.yml: <reason>.`
+
+## Lookup
+
+A key resolves through, in order: the exact locale's file (`pt_br`), its language's file (`pt`), the default
+locale's file, then the bundled English text. The first two apply only when per-player languages are on and a
+locale is given. File names and locales are matched in lower case with `-` read as `_`, so `pt-BR` finds
+`pt_br.yml`. `Messages.normalizeLocale(String)` gives that form, with `null` or blank read as `en`.
+
+A key no file has renders as the visible marker `<red>missing:key` and never throws.
+
+## Methods
+
+| Method | Behaviour |
+|---|---|
+| `render(Locale, String key, TagResolver...)` | Renders without PlaceholderAPI or MiniPlaceholders. |
+| `render(Text, Player viewer, String key, TagResolver...)` | Renders in the viewer's language through `Text`, so PlaceholderAPI and MiniPlaceholders apply. |
+| `renderTemplate(Text, Player viewer, String template, TagResolver...)` | Renders a template that is not a key, with the viewer's prefix. |
+| `send(Text, CommandSender, String key, TagResolver...)` | From `0.4.8`. Renders as `render(Text, Player, ...)` does and sends one chat message. From `0.4.14`, a key written as a delivery section is shown as [Delivery in the lang file](#delivery-in-the-lang-file) describes. |
+| `sendActionBar(Text, Player, String key, TagResolver...)` | From `0.4.8`. Renders the same way and shows an action bar. |
+| `showTitle(Text, Player, String titleKey, String subtitleKey, Title.Times, TagResolver...)` | From `0.4.8`. Shows a title from two keys with the given times. |
+| `showTitle(Text, Player, String key, TagResolver...)` | From `0.4.8`. Shows a title written as one lang entry, times included. |
+| `withChatPrefix(Supplier<String>)` | From `0.4.8`. A `Messages` over the same files whose `send` puts a prefix from the plugin in front. |
+| `withBracedNamesIgnoringCase()` | From `0.4.8`. A `Messages` over the same files that also fills `{crateName}` from a value named `cratename`. |
+| `addMissingKeys()`, `addMissingKeys(String locale)` | From `0.4.8`. Appends the bundled keys an owner's file lacks, as [New keys in an owner's file](#new-keys-in-an-owners-file) describes. |
+| `lines(Locale, String key, TagResolver...)` | One component per line; a tag opened on one line does not carry into the next. |
+| `template(Locale, String key)` | The raw template, lines joined by a newline. |
+| `has(Locale, String key)` | Whether the key resolves for that locale. |
+| `reload()` | Reads the folder again, with the same warnings as the load, and writes `lang/en.yml` again if it is missing. The one warning that is not repeated is the one a load that names [bundled languages](#bundled-languages) logs once. The bundled text is not read again. |
+| `loadedLanguages()` | The loaded locale codes. |
+| `defaultLocale()`, `perPlayer()` | The values given at load. |
+
+A `null` locale or viewer is for the console and other output without a viewer. `Messages.FOLDER` is `lang`, the
+folder of every load that names no other one, and `Messages.FALLBACK` is `en`.
+
+- A YAML list is kept as its lines; a message of several lines renders joined by a newline, or one component per
+  line through `lines`.
+- The prefix is the template under the key `prefix`. It is never put in front of a message: it appears only where a
+  template writes `<prefix>` or `{prefix}`, and is empty when no file has the key. A value named `prefix` in the
+  call replaces it.
+- With `render(Text, Player, ...)`, PlaceholderAPI runs on the template and the prefix, never on the values. From
+  `0.2.0`, what a placeholder returns is inserted as text in both, as [Placeholder output](/docs/modules/platform/text#placeholder-output)
+  describes; pass `text.withPlaceholderFormatting()` to parse formatting tags in it.
+
+Methods without a viewer may be called from any thread; those with one follow the thread rule of `Text`. A render
+during `reload()` sees either all the old files or all the new ones.
+
+## Sending
+
+From `0.4.8`, `Messages` sends a message by its key. Each send renders as `render(Text, Player, String key,
+TagResolver...)` does, so PlaceholderAPI and MiniPlaceholders apply for a player, and belongs on the thread that
+owns the player.
+
+```java
+messages.send(text, sender, "shop.bought", Placeholder.unparsed("price", "250"));
+messages.sendActionBar(text, player, "voucher.soulbound");
+messages.showTitle(text, player, "crate.won.title", "crate.won.subtitle",
+    Title.Times.times(Ticks.duration(10), Ticks.duration(60), Ticks.duration(10)),
+    Placeholder.component("prize", prize.displayName()));
+```
+
+- `send` takes any `CommandSender`. A player is the viewer; the console and every other sender get the render
+  without a viewer. A message of several lines is sent as one chat message, its lines joined by a newline.
+- An empty message, one whose lines joined by a newline are an empty text (`""`, a list of no lines `[]` or a
+  list of one empty line `[""]`), is not sent, so an owner can switch a message off. An action bar of an empty message is not shown either, and the bar the player
+  sees stays. A title is not shown when its title and subtitle are both empty.
+- A key no file has sends the `<red>missing:key` marker.
+- A `null` `subtitleKey` gives an empty subtitle.
+
+`showTitle(Text, Player, String key, TagResolver...)` shows a title an owner writes as one entry, with its times as
+whole numbers of ticks:
+
+```yaml
+crate:
+  won:
+    title: "<gold>You won"
+    subtitle: "<gray>{prize}"
+    fadeIn: 10
+    stay: 60
+    fadeOut: 10
+```
+
+```java
+messages.showTitle(text, player, "crate.won", Placeholder.component("prize", prize.displayName()));
+```
+
+A time that no file has, that is not a whole number of at least 0, or that is too long to count in milliseconds,
+is the one of Adventure's `Title.DEFAULT_TIMES` (10, 70 and 20 ticks). A `subtitle` no file has gives an empty subtitle, and a `title` no file
+has shows the missing-key marker.
+
+## Delivery in the lang file
+
+From `0.4.14`, an owner chooses in the lang file where `send` shows a message. A message is written either as a
+value, which is a chat message as before, or as a section named `delivery` under its key:
+
+```yaml title="lang/en.yml"
+pay:
+  sent:
+    delivery:
+      actionbar: "<green>Sent <amount> to <target>"
+      sound: "entity.experience_orb.pickup 1 1.4"
+  received:
+    delivery:
+      chat: "{prefix}<green>You received <amount>."
+      title: "<gold>+<amount>"
+      subtitle: "<gray>from <sender>"
+      times: "5 40 15"
+```
+
+```java
+messages.send(text, sender, "pay.sent",
+    Placeholder.unparsed("amount", "250"), Placeholder.unparsed("target", target.getName()));
+```
+
+The plugin's call is the one it already makes, so moving a message from chat to the action bar needs no code change
+and no new release of the plugin.
+
+| Entry | Value | A player gets |
+|---|---|---|
+| `chat` | A template, or a list of lines | One chat message, with the prefix of [`withChatPrefix`](#a-prefix-from-the-plugin). |
+| `actionbar` | A template | An action bar. |
+| `title`, `subtitle` | A template each | One title. It is shown when either text is not empty. |
+| `times` | Three whole numbers of ticks: fade in, stay and fade out, as `"10 70 20"` or as a list | The times of the title. Absent, they are Adventure's `Title.DEFAULT_TIMES`. |
+| `sound` | A sound in the form [`Sounds`](/docs/modules/platform/items#colors-and-sounds) reads, `key [volume] [pitch]` | The sound, through `Sounds.play`. |
+
+- Each text is rendered as `send` renders a message, with the values of the call, PlaceholderAPI and
+  MiniPlaceholders. An entry that is absent or an empty message is left out, so `chat: ""` beside an `actionbar`
+  sends no chat message.
+- A sender that is not a player, such as the console, gets one chat message and nothing else: the `chat` entry, or
+  in a section without one the `actionbar` entry, or without that one the `title` and `subtitle` joined by a
+  newline. A section with only a `sound` sends such a sender nothing.
+- The [lookup](#lookup) picks the first file that has the message in either form. An owner's `en.yml` with
+  `pay.sent` as a delivery section is used before the bundled value, and an owner's value is used before a bundled
+  delivery section. After a load that names [bundled languages](#bundled-languages), the owner's form of a message
+  replaces the bundled one of that language as a whole: no entry of the bundled section is mixed in.
+- `send` belongs on the thread that owns the player, on Folia the thread of the player's region. For a sender that
+  is not a player it may be called from any thread.
+
+Only `send` reads a delivery section. For `render`, `lines`, `has`, `template`, `sendActionBar` and `showTitle` the
+file is read as on `0.4.13`: the entries are the keys `pay.sent.delivery.actionbar` and so on, and the key
+`pay.sent` is one that file does not have, so those methods take it from the next file of the lookup or give the
+missing-key marker. A plugin that also renders a key itself keeps that key a value in its bundled file.
+
+What is a delivery section and what is not:
+
+- A section named `delivery` under a key, in which every entry is one of the six names and has a value, is one.
+- A `delivery` section with any other entry, with an entry that has no value (`title:`), or with a section inside
+  it, is not: a menu item named `delivery`
+  with a `name` and a `lore` (`gui.confirm.delivery.name`) stays a plain section, as does a `gui.<id>` section
+  with a `title` child, which has no `delivery` section at all.
+- A key named `delivery` at the top of a file, with or without children, is not, and neither is a `delivery` key
+  that holds a value (`gui.confirm.listing.delivery: "..."`).
+- A lang file of `0.4.13` or earlier that holds a `delivery` section made only of those six names, such as a title
+  a plugin shows with `showTitle(text, player, "mail.delivery")`, reads as a delivery section of the key above it
+  for `send` alone, and `send` of that parent key showed the missing-key marker until now. Every other method
+  reads it as before, the load and `reload()` log what they logged on `0.4.13`, with each entry the file lacks in
+  the warning about missing keys, and `addMissingKeys` adds each missing entry as its own dotted key.
+
+A bad entry never throws at a send, and the load and `reload()` log nothing about a delivery section. The first
+`send` that reads the section after the load or a `reload()` logs a warning that names the file and the key:
+
+```text
+lang/en.yml has the times '5 forty 15' at pay.received.delivery.times, which is not three whole numbers of ticks (fade in, stay and fade out, such as 10 70 20), so the title of pay.received has the default times.
+lang/en.yml has the sound 'level!up' at pay.sent.delivery.sound, whose key is not a valid sound key, so pay.sent plays no sound.
+lang/en.yml has a list of 2 entries at pay.sent.delivery.sound, which takes one sound, so pay.sent plays no sound.
+lang/en.yml has pay.sent.delivery.actionbr in the delivery section of pay.sent, which holds only chat, actionbar, title, subtitle, times and sound, so pay.sent is not read from this file.
+lang/en.yml has pay.sent.delivery.title (no value) in the delivery section of pay.sent, which holds only chat, actionbar, title, subtitle, times and sound, so pay.sent is not read from this file.
+```
+
+The last two are logged by a `send` of the key, once after the load or a `reload()` for each file of the lookup
+the send passes, and the message is then taken from the next file of the lookup. A warning about the bundled text
+names it as `The bundled en.yml` and is logged once after the load. A lang file whose `delivery` sections no
+`send` reads logs none of these. A sound key that parses and names no sound plays nothing and is not reported:
+`Sounds.isKnown` needs a running server.
+
+## A prefix from the plugin
+
+The `prefix` key of the lang files appears only where a template writes it. From `0.4.8`,
+`withChatPrefix(Supplier<String>)` returns a `Messages` whose `send` also puts a prefix the plugin supplies, such
+as a `config.yml` setting, in front of each chat message:
+
+```java
+Messages messages = Messages.load(getDataFolder().toPath(), () -> getResource("lang/en.yml"), getLogger())
+    .withChatPrefix(() -> getConfig().getString("prefix"));
+```
+
+- The prefix is a MiniMessage template, read on each send, so a config reload applies at once. `null` or an empty
+  text means no prefix.
+- It is written in front of the message's template and rendered with it: its PlaceholderAPI placeholders are filled
+  in for a player, and a tag it leaves open, such as `<gray>`, applies to the message.
+- Only `send` adds it. `render`, `lines`, `sendActionBar` and `showTitle` do not.
+- A message of several lines gets it once, in front of its first line. An empty message, which is not sent, gets
+  none.
+- A template can still write `<prefix>` for the lang file's prefix; the two are independent.
+- The instance it is called on is not changed, and `Messages.load` alone adds no prefix. Both instances share their
+  files: `reload()` and `addMissingKeys()` through either apply to both.
+
+## Names with upper-case letters
+
+A `{name}` is rewritten only when its name holds lower-case letters, digits, `_` and `-`, so `{crateName}` stays as
+written. From `0.4.8`, `withBracedNamesIgnoringCase()` returns a `Messages` over the same files that matches a
+`{name}` against the supplied values in lower case, in a template, in the prefix and in the prefix of
+`withChatPrefix`:
+
+```java
+Messages messages = Messages.load(getDataFolder().toPath(), () -> getResource("lang/en.yml"), getLogger())
+    .withBracedNamesIgnoringCase();
+
+// crate.opened: "{playerName} opened {crateName}"
+messages.send(text, player, "crate.opened",
+    Placeholder.unparsed("playername", player.getName()), Placeholder.unparsed("cratename", crate.name()));
+```
+
+The value's name is written in lower case, as a MiniMessage tag name is. A `{name}` nothing supplies stays as
+written, and a supplied value is inserted as it is: a `{name}` or a tag inside `Placeholder.unparsed` text is not
+read again. The instance it is called on is not changed, so every render of a plugin that does not call it is the
+same as in `0.4.7`. `Text.withBracedNamesIgnoringCase()` is the same setting for templates rendered through `Text`
+alone.

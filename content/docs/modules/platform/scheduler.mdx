@@ -1,0 +1,294 @@
+---
+title: Scheduler
+description: "Runs tasks on Paper's region-threaded schedulers with the same behaviour on Paper and Folia: global, region, entity and async work, the Dispatcher and thread checks, task failures and tasks while the plugin disables."
+---
+
+`Scheduler` runs tasks on Paper's region-threaded schedulers. It behaves the same on Paper and on Folia and never
+calls `Bukkit.getScheduler()`, which Folia does not support. Every task is owned by the plugin, so Paper cancels
+it when the plugin disables. Every method may be called from any thread.
+
+```java
+Scheduler scheduler = new Scheduler(plugin, errors);
+```
+
+The constructor takes the owning `Plugin` and the plugin's `ErrorReports`, and throws `NullPointerException` when
+either is `null`. `mode()` returns `Scheduler.Mode.FOLIA` when Folia's server class was loadable at construction,
+otherwise `Scheduler.Mode.PAPER`. A lookup that failed reads as Paper, with a warning in the plugin's log.
+
+## Running work
+
+| Method | Runs the task | Returns |
+|---|---|---|
+| `global(Runnable)` | on the global region thread, as soon as possible | `false` when the plugin is disabling |
+| `async(Runnable)` | on an async thread, as soon as possible | `false` when the plugin is disabling |
+| `asyncOrRun(Runnable)` | on an async thread, or on the calling thread (which it may then block) when the plugin is disabling | nothing |
+| `asyncExecutor()` | an `Executor` over `async` whose `execute` throws `RejectedExecutionException` while the plugin is disabling | the executor |
+| `delayedAsync(Runnable, Duration)` | once on an async thread after the delay | `false` when the plugin is disabling |
+| `repeatingAsync(Runnable, Duration, Duration)` | on an async thread after the initial delay, then every period, until `close()` | `false` when the plugin is disabling |
+| `entity(Entity, Runnable)` | on the region thread that owns the entity | nothing |
+| `entity(Entity, Runnable, Runnable)` | the task on the entity's region thread, or the `retired` callback | nothing |
+
+```java
+boolean loading = scheduler.async(() -> {
+    List<Offer> offers = loadOffers();
+    if (!scheduler.global(() -> broadcastOffers(offers))) {
+        getLogger().info("The offers were loaded while the plugin was disabling and are not broadcast");
+    }
+});
+if (!loading) {
+    getLogger().info("The offers are not loaded: the plugin is disabling");
+}
+
+if (!scheduler.repeatingAsync(this::saveDirtyAccounts, Duration.ofMinutes(1), Duration.ofMinutes(5))) {
+    getLogger().warning("The account autosave was not started");
+}
+```
+
+From `0.4.4`, `global`, `async`, `delayedAsync` and `repeatingAsync` carry
+`org.jetbrains.annotations.CheckReturnValue`, so IntelliJ IDEA flags a call that drops the `boolean`. Their
+signatures and behaviour are unchanged. A plugin that replaces a scheduler of its own, one that let Paper throw
+`IllegalPluginAccessException` at disable, checks the `boolean` at every place it caught that exception: the
+Taffy methods never throw it, so a `catch` that released a ticket or logged a warning no longer runs, and the
+`false` branch does that work instead.
+
+From `0.4.4`, these methods return Paper's own `ScheduledTask`, the handle of the one task they started, or
+`null` when the task was refused:
+
+| Method | Runs the task |
+|---|---|
+| `repeatingAsyncTask(Runnable, Duration, Duration)` | as `repeatingAsync` does, until the handle is cancelled or `close()` |
+| `delayedGlobal(Runnable, Duration)` | once on the global region thread after the delay |
+| `repeatingGlobal(Runnable, Duration, Duration)` | on the global region thread after the initial delay, then every period |
+| `region(Location, Runnable)` | on the region thread that owns the block of the location, as soon as possible |
+| `delayedRegion(Location, Runnable, Duration)` | once on that region thread after the delay |
+| `repeatingRegion(Location, Runnable, Duration, Duration)` | on that region thread after the initial delay, then every period |
+| `delayedEntity(Entity, Runnable, Runnable, Duration)` | once on the entity's region thread after the delay, or the `retired` callback |
+| `repeatingEntity(Entity, Runnable, Runnable, Duration, Duration)` | on the entity's region thread after the initial delay, then every period, with the `retired` callback when the entity retires |
+
+`null` always means a refusal: the plugin is not enabled, or, for the two entity methods, the entity is already
+removed. Nothing else gives `null`. `ScheduledTask.cancel()` stops that one task and leaves every other task of
+the plugin running, so a task whose period comes from the config is replaced on a reload without `close()`:
+
+```java
+private @Nullable ScheduledTask autosave;
+
+void startAutosave(Duration period) {
+    if (autosave != null) {
+        autosave.cancel();
+    }
+    autosave = scheduler.repeatingAsyncTask(this::saveDirtyAccounts, period, period);
+}
+```
+
+`repeatingAsync` keeps its `boolean` and gives no handle. The tasks of all five repeating methods are tracked for
+`close()`, and each new repeating task drops the cancelled ones from that list, so a plugin that cancels and
+restarts a task on every reload holds no more than its live tasks.
+
+A task is not passed its own handle. A task that stops itself cancels the returned handle, which the plugin keeps
+where the task's thread reads it, in a `volatile` field or an `AtomicReference`:
+
+```java
+private final AtomicReference<ScheduledTask> countdown = new AtomicReference<>();
+
+void startCountdown() {
+    countdown.set(scheduler.repeatingGlobal(this::tick, Duration.ofSeconds(1), Duration.ofSeconds(1)));
+}
+
+private void tick() {
+    ScheduledTask self = countdown.get();
+    if (secondsLeft.decrementAndGet() <= 0 && self != null) {
+        self.cancel();
+    }
+}
+```
+
+When the scheduling call is made on another thread than the one that runs the task, a first run can start before
+the handle is stored, and at once for `repeatingAsyncTask` with a zero initial delay. That run finds no handle
+(`null` above) and a later run cancels.
+
+### Ticks
+
+Paper's global, entity and region schedulers count in server ticks of 50 ms. A `Duration` given to
+`delayedGlobal`, `repeatingGlobal`, `delayedRegion`, `repeatingRegion`, `delayedEntity` or `repeatingEntity` is
+rounded up to whole ticks, and anything shorter than one tick, zero and negative values included, is one tick,
+since Paper accepts no shorter delay or period. `Duration.ofMillis(120)` is 3 ticks. The async methods count no
+ticks, as below.
+
+### Region work
+
+`region`, `delayedRegion` and `repeatingRegion` run the task on the thread that owns the block of a `Location`,
+which is where a plugin changes a block, spawns an entity or drops an item at a place. On Paper that is the main
+thread. On Folia it is the thread of the region that holds the chunk.
+
+```java
+Location anchor = crate.location();
+ScheduledTask opening = scheduler.delayedRegion(anchor,
+    () -> anchor.getBlock().setType(Material.AIR), Duration.ofSeconds(3));
+if (opening == null) {
+    getLogger().info("The crate stays: the plugin is disabling");
+}
+```
+
+The region is taken from the world and the block coordinates the `Location` has when the call is made, so a later
+change to that `Location` does not move the task. A `null` task and a `Location` with no world throw
+`NullPointerException` before anything is scheduled, and a `Location` kept after its world was unloaded throws the
+`IllegalArgumentException` of Bukkit's `Location.getWorld()`. There is no `ThreadTag` for a region: `dispatch`
+takes the global, async and entity tags only.
+
+<Callout type="warn" title="The global region thread on Folia">
+  On Paper the global region thread is the main thread, which owns every chunk and entity, so a `global` task may
+  touch any world or entity. On Folia the global region thread owns no chunk and no entity: world and entity work
+  in a `global` task, or in a task dispatched with `ThreadTag.GLOBAL`, must hop to the thread that owns its target,
+  Paper's region scheduler for a location (from `0.4.4`, `region`) or `entity` for an entity. Use the global region
+  thread for work bound to no place, such as the console, world time and weather. The same holds for
+  `delayedGlobal` and `repeatingGlobal`.
+</Callout>
+
+`delayedAsync`, `repeatingAsync` and `repeatingAsyncTask` pass their delays and periods to Paper in whole
+milliseconds. Paper throws `IllegalArgumentException` for a negative delay or a period below one millisecond.
+
+`close()` cancels every task `repeatingAsync` and, from `0.4.4`, `repeatingAsyncTask`, `repeatingGlobal`,
+`repeatingRegion` and `repeatingEntity` started through this instance. A run already in progress finishes,
+and other one-shot tasks are left to Paper. From `0.2.0`, it also completes every future `dispatch` returned whose
+task has not started, as described under [Dispatcher, ThreadTag and EntityThread](#dispatcher-threadtag-and-entitythread).
+The instance stays usable after the call: a repeating task started later, or a dispatch made later, is handled by
+the next `close()`.
+
+## Entity work
+
+`entity(Entity, Runnable, Runnable)` runs the task on the region thread that owns the entity, or the `retired`
+callback when the task cannot run. At most one of the two runs.
+
+- Paper runs `retired` when the entity retires (a player logs out, for example) before the task runs.
+- When the entity is already removed, or the plugin is disabling, `retired` runs on the calling thread, so it must
+  not assume a region thread.
+- A task still scheduled when the plugin disables runs neither.
+- `task` and `retired` are checked for `null` before anything is scheduled.
+
+The two-argument `entity(Entity, Runnable)` drops the task when the entity is gone or the plugin is disabling.
+
+```java
+scheduler.entity(player,
+    () -> Items.giveOrDrop(player, reward),
+    () -> getLogger().info(player.getName() + " left before the reward was given"));
+```
+
+From `0.4.4`, `delayedEntity(Entity, Runnable, Runnable, Duration)` and
+`repeatingEntity(Entity, Runnable, Runnable, Duration, Duration)` run the task on the same thread after a delay, or
+after an initial delay and then every period, both counted in [ticks](#ticks). Each returns Paper's `ScheduledTask`.
+
+- Paper runs `retired` when the entity retires before a delayed task runs, or while a repeating task repeats. The
+  repeating task then stops.
+- When the entity is already removed, or the plugin is disabling, the method returns `null` and `retired` has run
+  on the calling thread.
+- `retired` runs at most once. A task that is cancelled (through its handle, by `close()` for a repeating task, or
+  by Paper when the plugin disables) stops without it.
+- A repeating task whose own run removes the entity (it calls `Entity.remove()` or kicks the player, for example)
+  also stops without `retired`: Paper stops the task after that run and runs no callback, so such a task does
+  itself what `retired` would do.
+- `task` and `retired` are checked for `null` before anything is scheduled.
+
+```java
+ScheduledTask countdown = scheduler.repeatingEntity(player,
+    () -> showSecondsLeft(player),
+    () -> abortTrade(player.getUniqueId()),
+    Duration.ofSeconds(1), Duration.ofSeconds(1));
+```
+
+`countdown.cancel()` ends the countdown when either side changes the trade, and `countdown` is `null` when the
+player is already gone, in which case `abortTrade` has run before the call returned.
+
+## Dispatcher, ThreadTag and EntityThread
+
+`Scheduler` implements `Dispatcher`, whose one method runs a `Supplier<T>` on a named thread and returns a
+`CompletableFuture<T>`:
+
+```java
+<T> CompletableFuture<T> dispatch(ThreadTag tag, Supplier<T> task);
+```
+
+`ThreadTag` is a sealed interface with three kinds: `ThreadTag.GLOBAL`, `ThreadTag.ASYNC` and
+`ThreadTag.entity(UUID)`, which names the region thread of the online player with that id. Their record types are
+`ThreadTag.Global`, `ThreadTag.Async` and `ThreadTag.Entity`; two entity tags are equal when their ids are. On
+Folia the thread `ThreadTag.GLOBAL` names owns no chunk and no entity, as under [Running work](#running-work).
+
+The future completes with the task's result, or with what it threw, on the thread the tag names. When that thread
+does not take the task, the task never runs and the future completes with:
+
+- `RejectedExecutionException` for `GLOBAL` and `ASYNC` while the plugin is disabling,
+- `EntityUnavailableException` for an entity tag when the player is offline, the task was retired, or the plugin is
+  disabling. `EntityUnavailableException` is a `RuntimeException` whose `id()` returns the entity's `UUID`.
+
+`EntityThread` wraps a `Dispatcher` for player work. `EntityThread.on(Dispatcher, Server)` dispatches each call with
+`ThreadTag.entity` and looks the player up once the task runs:
+
+```java
+EntityThread players = EntityThread.on(scheduler, getServer());
+
+players.call(playerId, Player::getLevel)
+    .thenAccept(level -> getLogger().info("Level " + level));
+```
+
+<Callout type="warn" title="Do not wait on a server thread">
+  Every tag queues the task, also when the caller is already on that thread. Calling `join()` or `get()` on the
+  future from a server thread can block that thread for good. A `Dispatcher` other than `Scheduler` may also leave
+  a future incomplete when the plugin disables before the task runs: bound it with `CompletableFuture.orTimeout`.
+  When an `orTimeout` timeout fires, the future and every dependent stage added to it without an executor complete
+  on the JDK's timeout thread.
+</Callout>
+
+From `0.2.0`, `Scheduler.close()` completes every future `dispatch` returned whose task has not started, as a
+refused call does: with `RejectedExecutionException` for `GLOBAL` and `ASYNC`, and with
+`EntityUnavailableException` for an entity tag, so an `EntityThread.call` over a `Scheduler` completes too. Such a
+task never runs, also when Paper still runs what it accepted, and a task that has started completes its future
+with its own result. A dispatch Paper accepts as the plugin stops being enabled is refused the same way. In `0.1`
+the future of a task Paper accepted and dropped at disable stayed incomplete for good. Work that must settle is
+still tracked in `PendingSettlements`.
+
+`dispatch` with an entity tag looks the player up on the server from the calling thread. A refusal for an entity
+tag is always an `EntityUnavailableException`, also when the cause is the plugin disabling.
+
+From `0.4.5`, the test fixtures of `taffy-platform` hold [`FakeDispatcher`](/docs/modules/test#fakedispatcher), a
+`Dispatcher` for tests that records each tag and holds, refuses or drops tasks:
+`testImplementation(testFixtures(alaz.taffy.platform))`.
+
+## Task failures
+
+Paper's region, async and entity schedulers log a task that throws but fire no `ServerExceptionEvent`, so nothing
+that watches the plugin's errors sees it. `Scheduler` therefore catches anything a task Paper runs throws (a
+checked exception thrown without being declared included), reports it to its `ErrorReports`, then rethrows it
+unchanged so Paper logs and handles it as usual. From `0.2.1`, the report is made through
+`ErrorReports.reportUnhandled`, since nothing handles the error, and [taffy-metrics](/docs/modules/metrics) sends it
+to FastStats with `handled` set to `false`. Before, it was made through `report` and sent as a handled error.
+
+| Source | Tasks |
+|---|---|
+| `scheduler.global` | `global`, and from `0.4.4` `delayedGlobal` and `repeatingGlobal` |
+| `scheduler.async` | `async`, `asyncExecutor`, `asyncOrRun`, `delayedAsync`, `repeatingAsync`, and from `0.4.4` `repeatingAsyncTask` |
+| `scheduler.entity` | `entity` tasks and, from `0.4.4`, `delayedEntity` and `repeatingEntity` tasks, and `retired` callbacks Paper runs |
+| `scheduler.region` | From `0.4.4`: `region`, `delayedRegion` and `repeatingRegion` |
+
+Each throw is reported once, so a repeating task that throws on several runs is reported for each run. A task or
+`retired` callback run on the calling thread is not reported, and what it throws reaches the caller. `dispatch`
+reports nothing: its future carries what the task threw.
+
+## While the plugin disables
+
+The scheduler never waits for work and never runs leftover work on its own. Once the plugin is disabling:
+
+- `global`, `async`, `delayedAsync` and `repeatingAsync` return `false` and run nothing,
+- the methods that return a `ScheduledTask` return `null` and run nothing, and `delayedEntity` and `repeatingEntity`
+  first run `retired` on the calling thread,
+- `entity(Entity, Runnable, Runnable)` runs `retired` on the calling thread,
+- `dispatch` completes exceptionally,
+- `asyncExecutor()` rejects,
+- `asyncOrRun` runs the task on the calling thread.
+
+The same holds before the plugin is enabled, in its constructor or `onLoad`: every method above refuses whenever
+`Plugin.isEnabled()` is `false`, so an `asyncOrRun` call made before `onEnable` runs the task on the calling
+thread.
+
+A task Paper accepted but has not run when the plugin disables may never run: an entity task then runs neither its
+task nor its `retired` callback, and a delayed task is cancelled. From `0.2.0`, `close()` completes the future of
+a `dispatch` whose task has not started. Work that must settle is tracked in `PendingSettlements` before it is
+scheduled.

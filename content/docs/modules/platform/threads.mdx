@@ -1,0 +1,23 @@
+---
+title: Threads at a glance
+description: The thread rule of every taffy-platform class in one table.
+---
+
+| Class | Thread rule |
+|---|---|
+| `Scheduler`, `ErrorReports`, `TaskGate`, `PendingSettlements`, `CooldownManager`, `ThrowLog`, `Redaction`, `RecentLog` | any thread |
+| `CommandHelpers` | `permission`, `matching` and `suggest` on any thread; `target` on a thread that may read the server's player list |
+| `Importers`, `ImportReport` | any thread; `presentIds()` calls each `Importer.present()` on the calling thread; an `ImportReport.Builder` is used by one thread |
+| `Importer` | `present()` and `run` are called from any thread; the future of `run` completes on a thread the importer chooses |
+| `UpdateCheck` | `start` and `latest` on any thread; the request runs on the executor passed to `start`, never on a server thread |
+| `DiagnosticReport` | `build()` runs every section's supplier on the calling thread; a built report is read from any thread |
+| `DiagnosticFile` | a builder is used by one thread; `write` reads and writes on an async thread and its future completes there, or on the thread that refused the task |
+| `PlayerCache` | any thread for `get`, `ready`, `refresh` and `close`; the loader runs on an async thread |
+| `Text`, `Messages` | any thread without a viewer; the player's thread with one; for the `OfflinePlayer` and `Global` methods of `Text`, a thread the asked PlaceholderAPI expansions accept |
+| `Items.giveOrDrop`, `Sounds.play` | the thread that owns the player |
+| `InventoryFit.fits` | the thread that owns the inventory, for live slots |
+| `SkullBuilder.fromName`, `fromUuid` | any thread; the future completes on the lookup executor, or on the calling thread for a cached texture |
+| `DiscordWebhook` callbacks | the calling thread for a URL that does not parse or a post after `close()`, otherwise a thread the caller does not choose |
+
+Next: read settings with [taffy-config](/docs/modules/config), or see how the modules fit together in
+[Getting started](/docs/getting-started).

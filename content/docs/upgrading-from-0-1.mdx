@@ -134,7 +134,7 @@ text.render("<msg>Reply</msg>", player,
     Placeholder.styling("msg", ClickEvent.runCommand("/msg " + name)));
 ```
 
-[Placeholder output](/docs/modules/platform#placeholder-output) has the details.
+[Placeholder output](/docs/modules/platform/text#placeholder-output) has the details.
 
 ### A colour code ends the format codes before it
 
@@ -144,7 +144,7 @@ legacy colour code with the negation of each decoration a format code before it 
 bold. Now the colour code ends the bold.
 
 **Migration:** write the colour first, `&6&lTitle`, where the text is meant to keep its format.
-[LegacyText](/docs/modules/platform#legacytext) describes the conversion.
+[LegacyText](/docs/modules/platform/text#legacytext) describes the conversion.
 
 ### Webhook mentions ping no one
 
@@ -170,7 +170,7 @@ payload:
     parse: [roles]
 ```
 
-[Mentions](/docs/modules/platform#mentions) lists the mention types.
+[Mentions](/docs/modules/platform/discord#mentions) lists the mention types.
 
 ### DiscordWebhook.close waits at most 5 seconds
 
@@ -194,7 +194,7 @@ such as `embeds[0].timestamp`. It throws the same way for a `Double` or `Float` 
 
 **Migration:** turn the value into a `String`, `Number` or `Boolean` before the template is given to `render`,
 and a `NaN` or infinite number into a finite one or a `String`.
-[Discord](/docs/modules/platform#discord) lists how each type is rendered.
+[Discord](/docs/modules/platform/discord) lists how each type is rendered.
 
 ### SkullBuilder remembers a failed lookup
 
@@ -210,7 +210,7 @@ texture for 60 minutes, and one `SkullBuilder` caches at most 1000 names and uui
 
 **Migration:** a plugin that called `fromName` or `fromUuid` again right after a blank head to retry gets the same
 blank head for 2 minutes. Show the blank head and ask again later, or use a new `SkullBuilder`, which starts with
-an empty cache. [SkullBuilder](/docs/modules/platform#skullbuilder) has the full table.
+an empty cache. [SkullBuilder](/docs/modules/platform/items#skullbuilder) has the full table.
 
 ### Scheduler.close completes unstarted dispatches
 
@@ -223,7 +223,7 @@ with its own result. A dispatch Paper accepts as the plugin stops being enabled 
 
 **Migration:** call `Scheduler.close()` in `onDisable`, handle the refusal where a dispatched future is awaited,
 and drop an `orTimeout` that was there only for this case.
-[Dispatcher, ThreadTag and EntityThread](/docs/modules/platform#dispatcher-threadtag-and-entitythread) describes
+[Dispatcher, ThreadTag and EntityThread](/docs/modules/platform/scheduler#dispatcher-threadtag-and-entitythread) describes
 the refusals.
 
 ### Shutdown.closeQuietly logs the stack trace
@@ -234,7 +234,7 @@ the refusals.
 
 **Migration:** a log filter or test that matched the failure text in the message matches
 `Failed to <what> during shutdown` and reads the failure from `LogRecord.getThrown()`.
-[Shutdown.closeQuietly](/docs/modules/platform#shutdownclosequietly) describes the step.
+[Shutdown.closeQuietly](/docs/modules/platform/shutdown#shutdownclosequietly) describes the step.
 
 ## 0.2.1
 
@@ -726,7 +726,7 @@ Three additions let a plugin deliver custom items it could only guess at before:
   reload command that detects again calls it first on the `CustomItems` it holds, as
   [Detecting again](/docs/modules/hooks#detecting-again) shows. A plugin that detects once needs no `close()`.
 
-One addition is in [taffy-platform](/docs/modules/platform#itembuilder):
+One addition is in [taffy-platform](/docs/modules/platform/items#itembuilder):
 `ItemBuilder.deserializeOrThrow(String reference)` rebuilds the item of a `serialized:<base64>` reference or throws
 `IllegalArgumentException` with the cause, so a plugin that stores items can log why a stored item is gone.
 `ItemBuilder.deserialize` still returns `null` for every failure.
@@ -1282,7 +1282,7 @@ A plugin that would rather load such a file, as Bukkit's `YamlConfiguration.load
 `StrictYaml.readLenient`, `YamlFolder.lenient` or `Messages.loadLenient`, which are new in `0.4.0`:
 [StrictYaml](/docs/modules/config#strictyaml),
 [Files saved in a legacy code page](/docs/modules/config#files-saved-in-a-legacy-code-page) and
-[Messages](/docs/modules/platform#messages) describe them. `Messages` also names the line in the warning for a
+[Messages](/docs/modules/platform/messages) describe them. `Messages` also names the line in the warning for a
 language file it skips.
 
 ### Read and write failures name the file, not its path
@@ -1878,7 +1878,7 @@ keys are read only through `ConditionRegistry.build`, so a plugin that does not 
 `0.4.13`.
 
 `0.4.14` lets a lang entry name where `Messages.send` shows it, in
-[`taffy-platform`](/docs/modules/platform#delivery-in-the-lang-file): a message written as a section named
+[`taffy-platform`](/docs/modules/platform/messages#delivery-in-the-lang-file): a message written as a section named
 `delivery` under its key, with any of `chat`, `actionbar`, `title`, `subtitle`, `times` and `sound`, is shown to a
 player as those entries say, and a sender that is not a player gets one chat message. The call is the `send` a
 plugin already makes, so an owner moves a message to the action bar in the lang file alone. A message written as a
@@ -1910,7 +1910,7 @@ counts another number of rows than 1, that generated no key or that on PostgreSQ
 own for another column throws `SQLException`. `update` and `batch` run as on `0.4.14`, so a plugin that does not
 call `insert` changes nothing.
 
-`0.4.15` adds, in [`taffy-platform`](/docs/modules/platform#importers), the shape of an import from another
+`0.4.15` adds, in [`taffy-platform`](/docs/modules/platform/importers), the shape of an import from another
 plugin: the interface `Importer` with `id()`, `displayName()`, `present()` and `run(boolean dryRun)`, which
 returns a `CompletableFuture<ImportReport>`; the class `ImportReport`, built with `ImportReport.builder()`, which
 holds the count of entries read, the counts and lines of the imported and the skipped entries and the warnings;
@@ -2017,7 +2017,7 @@ plugins {
 Every signature of `0.4.18` is still there. `0.4.19` adds two things, fixes one and moves four versions of the
 `alaz` catalog, and a plugin that uses neither addition changes no code to move to it.
 
-`0.4.19` adds, in [`taffy-platform`](/docs/modules/platform#minorunits), `MinorUnits`, an exact conversion between
+`0.4.19` adds, in [`taffy-platform`](/docs/modules/platform/amounts#minorunits), `MinorUnits`, an exact conversion between
 a `BigDecimal` amount and a `long` of minor units at a scale from 0 to 18: `of(BigDecimal amount, int scale)` and
 `ofNonNegative(BigDecimal amount, int scale)` return a `MinorUnits.Result`, which is a `MinorUnits.Units` or a
 `MinorUnits.Refused` with the reason `TOO_PRECISE`, `OUT_OF_RANGE` or `NEGATIVE`; `exact(BigDecimal amount, int
@@ -2086,10 +2086,10 @@ integration under its name: bStats receives a `DrilldownPie` and FastStats a str
 report as on `0.4.19`. The Javadoc of `MetricChart` now also lists the version of a plugin the plugin integrates with
 among the values a chart may report.
 
-`0.4.20` adds, in [`taffy-platform`](/docs/modules/platform#diagnosticfile), `DiagnosticFile`, which writes a
+`0.4.20` adds, in [`taffy-platform`](/docs/modules/platform/diagnostics#diagnosticfile), `DiagnosticFile`, which writes a
 `DiagnosticReport`, the plugin's config files with secrets hidden and the recent lines of its log to
 `diagnostics/diagnostics-<yyyy-MM-dd-HH-mm-ss>.txt` in the plugin's data folder, on an async thread, and
-[`RecentLog`](/docs/modules/platform#recentlog), which keeps the newest entries of `Plugin.getLogger()` in memory for
+[`RecentLog`](/docs/modules/platform/diagnostics#recentlog), which keeps the newest entries of `Plugin.getLogger()` in memory for
 that file.
 
 These are the differences to know about:

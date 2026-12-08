@@ -9,6 +9,8 @@ import {
 } from 'fumadocs-ui/layouts/docs/page';
 import { notFound } from 'next/navigation';
 import { getMDXComponents } from '@/components/mdx';
+import { MovedAnchors } from '@/components/moved-anchors';
+import { movedAnchors } from '@/lib/moved-anchors';
 import type { Metadata } from 'next';
 import { createRelativeLink } from 'fumadocs-ui/mdx';
 import { basePath, getPageImageUrl, gitConfig } from '@/lib/shared';
@@ -23,6 +25,7 @@ export default async function Page(props: PageProps<'/docs/[[...slug]]'>) {
 
   return (
     <DocsPage toc={page.data.toc} full={page.data.full}>
+      {movedAnchors[page.url] && <MovedAnchors moved={movedAnchors[page.url]} />}
       <DocsTitle>{page.data.title}</DocsTitle>
       <DocsDescription className="mb-0">{page.data.description}</DocsDescription>
       <div className="flex flex-row gap-2 items-center border-b pb-6">
