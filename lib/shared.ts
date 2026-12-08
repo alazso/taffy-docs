@@ -1,7 +1,7 @@
 import { createGetUrl } from 'fumadocs-core/source';
 
 export const appName = 'Taffy';
-export const description = 'The shared library behind the so.alaz Paper plugins.';
+export const description = 'A modular library and Gradle plugins for building Paper and Folia plugins.';
 
 /** The Next.js basePath. Fumadocs does not apply it to fetch URLs, Markdown URLs or llms.txt links. */
 export const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? '';

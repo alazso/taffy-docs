@@ -12,7 +12,11 @@ export function baseOptions(): BaseLayoutProps {
     links: [
       {
         type: 'custom',
-        children: <NavButton href="/docs">Documentation</NavButton>,
+        children: (
+          <NavButton href="/docs" except="/docs/getting-started">
+            Documentation
+          </NavButton>
+        ),
       },
       {
         type: 'custom',

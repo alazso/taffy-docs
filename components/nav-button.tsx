@@ -8,23 +8,26 @@ const base =
   'inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors';
 
 /**
- * A rounded nav link. An internal link is highlighted while its page is open, `brand` renders the
- * Discord call to action, and `external` opens in a new tab.
+ * A rounded nav link. An internal link is highlighted while its page or a page below it is open,
+ * unless that page is under `except`. `brand` renders the Discord call to action, and `external`
+ * opens in a new tab.
  */
 export function NavButton({
   href,
   children,
   external = false,
   brand = false,
+  except,
 }: {
   href: string;
   children: ReactNode;
   external?: boolean;
   brand?: boolean;
+  except?: string;
 }) {
   const pathname = usePathname();
   const active =
-    !external && !brand && (href === '/docs' ? pathname === href : pathname.startsWith(href));
+    !external && !brand && isUnder(pathname, href) && !(except && isUnder(pathname, except));
 
   const variant = brand
     ? 'border border-transparent bg-[#5865F2] text-white shadow-sm hover:bg-[#4752c4]'
@@ -39,6 +42,10 @@ export function NavButton({
       {children}
     </Link>
   );
+}
+
+function isUnder(pathname: string, href: string) {
+  return pathname === href || pathname.startsWith(`${href}/`);
 }
 
 /** The Discord glyph, sized for the nav button. */
