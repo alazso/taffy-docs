@@ -1,0 +1,180 @@
+---
+title: taffy-hooks
+description: Custom items, a Vault economy, PlayerPoints, VaultUnlocked and ExcellentEconomy currencies, LuckPerms, WorldGuard, Bedrock players, placeholders, holograms and NPCs behind Taffy interfaces, detected safely at enable.
+---
+
+`taffy-hooks` connects a plugin to other Paper plugins without making any of them a hard dependency:
+
+- `CustomItems` builds and reads items of ItemsAdder, Nexo, Oraxen and HeadDatabase, and from `0.4.12` of CraftEngine and MMOItems.
+- `EconomyProvider.vault` gives a Vault economy in `BigDecimal` and `UUID`.
+- `EconomyProvider.playerPoints` gives PlayerPoints points behind the same interface (from `0.4.7`).
+- `EconomyProvider.vaultUnlocked` and `EconomyProvider.coinsEngine` give one named currency of a VaultUnlocked economy and of ExcellentEconomy, the renamed CoinsEngine (from `0.4.13`).
+- `PermissionProvider.luckPerms` gives LuckPerms groups and permission writes.
+- `RegionProvider.worldGuard` gives the WorldGuard region ids at a location and, from `0.4.12`, whether WorldGuard lets a player build there.
+- `BedrockProvider.detect` tells which players joined from Bedrock Edition, through Floodgate or Geyser (from `0.4.3`).
+- `PlaceholderExpansionBuilder` registers one set of placeholders with PlaceholderAPI and MiniPlaceholders.
+- `PlaceholderCache` gives a placeholder its last known value at once and refreshes it off the asking thread (from `0.4.7`).
+- `HologramProvider.detect` places temporary text holograms through DecentHolograms, FancyHolograms, Holograms or HologramLib. HologramLib 1.8.5 does not enable on Paper 26.2 and 26.3, so its hook is untested there ([Holograms](/docs/modules/hooks/holograms)).
+- `HologramProvider.displays` places them as display entities, with no hologram plugin (from `0.4.11`).
+- `NpcProvider.detect` gives where an NPC of Citizens, FancyNpcs or ZNPCsPlus stands and the clicks players make on its NPCs (from `0.4.12`).
+- `ConditionRegistry` builds the conditions an owner lists in a config file and tests them for a player (from `0.4.14`).
+- `HookState`, `HookStatus` and `Detected` say what detection found, worded for the server owner. From `0.4.20`, `HookStatus.summary` and `HookStatus.active` turn a group of statuses into a line for the log and into the values of a chart.
+
+No public signature names an integration type. Each integration sits behind an interface of `so.alaz.taffy.hooks`, and the class that calls it loads only after its API classes are found visible to the plugin (and, for every integration but Vault, after its plugin is found installed and enabled). A server without an integration never loads a class that names it.
+
+## Pages
+
+| Page | Covers |
+|---|---|
+| [Wiring and detection](/docs/modules/hooks/wiring) | The arguments every hook entry point takes at enable, and the HookState each detection gives. |
+| [Custom items](/docs/modules/hooks/custom-items) | CustomItems detects every custom item plugin once and resolves item ids through them in a fixed order. |
+| [Economy](/docs/modules/hooks/economy) | EconomyProvider, EconomyResult and EconomyReceipt let a plugin call Vault, VaultUnlocked, PlayerPoints or ExcellentEconomy synchronously, on the thread the provider names. |
+| [Permissions](/docs/modules/hooks/permissions) | PermissionProvider over LuckPerms. Plain permission checks stay with Bukkit. |
+| [Regions](/docs/modules/hooks/regions) | RegionProvider over WorldGuard, with the WorldEdit classes it needs to see. |
+| [Bedrock players](/docs/modules/hooks/bedrock) | BedrockProvider detects Floodgate, then Geyser, and tells which players joined from Minecraft Bedrock Edition. |
+| [Holograms](/docs/modules/hooks/holograms) | HologramProvider detects one supported hologram plugin and gives one interface to its holograms. |
+| [NPCs](/docs/modules/hooks/npcs) | NpcProvider detects one NPC plugin, answers where an NPC stands and passes the clicks players make on NPCs to one listener. |
+| [Placeholders](/docs/modules/hooks/placeholders) | PlaceholderExpansionBuilder registers a plugin's placeholders with PlaceholderAPI and MiniPlaceholders. |
+| [Conditions](/docs/modules/hooks/conditions) | A ConditionRegistry turns a list an owner writes in a config file into one check on a player. |
+| [Failures and threads](/docs/modules/hooks/failures-and-threads) | The detection rule every integration follows, what is warned and what is reported, and the thread rules of the module. |
+
+## Setup
+
+```kotlin title="build.gradle.kts"
+plugins {
+    id("so.alaz.taffy.paper-plugin")
+}
+
+dependencies {
+    compileOnly(alaz.paper.api)
+    implementation(alaz.taffy.hooks)
+}
+```
+
+The module is published as `so.alaz.taffy:taffy-hooks` and is `alaz.taffy.hooks` in the catalog. It brings `taffy-platform` with it as an `api` dependency, so `Scheduler`, `ErrorReports` and `ThreadTag` are on the plugin's compile classpath. `so.alaz.taffy.paper-plugin` shades both and relocates `so.alaz.taffy` to `<group>.libs.taffy`.
+
+### What is not bundled
+
+Taffy compiles against each integration's API with `compileOnly` and ships none of them. They appear in no published dependency of `taffy-hooks`, so the plugin's jar carries none of them, and the plugin needs none of them on its own classpath to call Taffy's types. The server provides each API through the integration plugin itself.
+
+| Integration | API Taffy compiles against | Catalog alias |
+|---|---|---|
+| ItemsAdder | `beer.devs:itemsadder-api` | `alaz.itemsadder.api` |
+| Nexo | `com.nexomc:nexo` | `alaz.nexo` |
+| Oraxen | `io.th0rgal:oraxen` | `alaz.oraxen` |
+| HeadDatabase | `com.github.Arcaniax-Development:HeadDatabase-API` | `alaz.headdatabase.api` |
+| CraftEngine (from `0.4.12`) | `net.momirealms:craft-engine-bukkit`, `net.momirealms:craft-engine-core` | `alaz.craftengine.bukkit`, `alaz.craftengine.core` |
+| MMOItems (from `0.4.12`) | `net.Indyuce:MMOItems-API`, `io.lumine:MythicLib-dist` | `alaz.mmoitems.api`, `alaz.mythiclib` |
+| Vault | `com.github.MilkBowl:VaultAPI` | `alaz.vault.api` |
+| PlayerPoints (from `0.4.7`) | `org.black_ixx:playerpoints` | `alaz.playerpoints` |
+| VaultUnlocked (from `0.4.13`) | `net.milkbowl.vault:VaultUnlockedAPI` | `alaz.vaultunlocked.api` |
+| ExcellentEconomy (from `0.4.13`) | `su.nightexpress.excellenteconomy:ExcellentEconomy`, `su.nightexpress.nightcore:main` | `alaz.excellenteconomy`, `alaz.nightcore.main` |
+| LuckPerms | `net.luckperms:api` | `alaz.luckperms.api` |
+| WorldGuard | `com.sk89q.worldguard:worldguard-core`, `com.sk89q.worldguard:worldguard-bukkit` (from `0.4.12`), `com.sk89q.worldedit:worldedit-core`, `com.sk89q.worldedit:worldedit-bukkit` | `alaz.worldguard.core`, `alaz.worldguard.bukkit`, `alaz.worldedit.core`, `alaz.worldedit.bukkit` |
+| PlaceholderAPI | `me.clip:placeholderapi` | `alaz.placeholderapi` |
+| MiniPlaceholders | `io.github.miniplaceholders:miniplaceholders-api` | `alaz.miniplaceholders.api` |
+| DecentHolograms | `com.github.decentsoftware-eu:decentholograms` | `alaz.decentholograms` |
+| FancyHolograms | `de.oliver:FancyHolograms` | `alaz.fancyholograms` |
+| Holograms | `net.thenextlvl:holograms` | `alaz.holograms` |
+| HologramLib (1.8.5 does not enable on Paper 26.2 and 26.3, see [Holograms](/docs/modules/hooks/holograms)) | `com.github.HologramLib:HologramLib` | `alaz.hologramlib` |
+| Citizens (from `0.4.12`) | `net.citizensnpcs:citizensapi` | `alaz.citizens.api` |
+| FancyNpcs (from `0.4.12`) | `de.oliver:FancyNpcs` | `alaz.fancynpcs` |
+| ZNPCsPlus (from `0.4.12`) | `com.github.Pyrbu:ZNPCsPlus` | `alaz.znpcsplus.api` |
+
+The hologram rows, DecentHolograms, FancyHolograms, Holograms and HologramLib, with their aliases, are available from `0.1.2`.
+
+`0.4.12` is built against CraftEngine `26.10` and against MMOItems-API `6.10.1-SNAPSHOT` with MythicLib `1.7.1-SNAPSHOT`. MMOItems and MythicLib publish only snapshots of their API, so those two catalog versions are snapshot versions. MythicLib is in the catalog because the MMOItems classes extend types of it: a plugin that calls MMOItems itself adds both aliases with `compileOnly`.
+
+`0.4.12` is built against WorldGuard `7.0.20` and WorldEdit `7.4.4`, the WorldEdit version that WorldGuard release is built against. From `0.4.12` Taffy also compiles against `worldguard-bukkit`, which holds `WorldGuardPlugin.wrapPlayer` for the [build check](/docs/modules/hooks/regions#whether-a-player-may-build).
+
+`0.4.12` is built against the Citizens API `2.0.44-SNAPSHOT`, FancyNpcs `2.12.1` and the ZNPCsPlus API `2.0.0`. Citizens publishes only snapshots of its API, so that catalog version is a snapshot version. The ZNPCsPlus alias is the JitPack build of ZNPCsPlus' tag `2.0.0`, which holds the classes ZNPCsPlus publishes as `lol.pyr:znpcsplus-api`.
+
+`0.4.13` is built against VaultUnlockedAPI `2.20`, ExcellentEconomy `2.8.0` and nightcore `2.16.7`. nightcore is in the catalog because the ExcellentEconomy API extends and names types of it: a plugin that calls ExcellentEconomy itself adds both aliases with `compileOnly`. `alaz.nightcore.bridge` holds more of those types and is what Taffy's own tests add. The `alaz.vaultunlocked.api` alias is older than the integration, and from `0.4.13` the `so.alaz.taffy.repositories` settings plugin adds `https://repo.nightexpressdev.com/releases` for the groups `su.nightexpress.excellenteconomy` and `su.nightexpress.nightcore`.
+
+`0.4.19` is built against Oraxen `1.221.0` and CraftEngine `26.11`, where `0.4.18` is built against Oraxen `1.220.1` and CraftEngine `26.10`.
+
+A plugin adds one of these aliases with `compileOnly` only when its own code calls that API directly. It never adds one with `implementation`. The `so.alaz.taffy.repositories` settings plugin, applied by `so.alaz.taffy.settings`, already holds the repositories these resolve from.
+
+Floodgate and Geyser are not in the table. From `0.4.3`, Taffy reads the two through method handles and compiles against neither API, so the catalog holds no alias for them and a plugin that uses [`BedrockProvider`](/docs/modules/hooks/bedrock) declares no dependency and no repository for it. It lists only `floodgate` and `Geyser-Spigot` in `paper-plugin.yml`, as the next section shows.
+
+### Declaring the integrations in paper-plugin.yml
+
+A plugin described by `paper-plugin.yml` sees another plugin's classes only when it lists that plugin under `dependencies.server`. List each integration the plugin uses with `load: BEFORE`, so it is enabled first when installed, and `required: false`, so the plugin still starts without it:
+
+```yaml title="paper-plugin.yml"
+dependencies:
+  server:
+    ItemsAdder:
+      load: BEFORE
+      required: false
+    Nexo:
+      load: BEFORE
+      required: false
+    Oraxen:
+      load: BEFORE
+      required: false
+    HeadDatabase:
+      load: BEFORE
+      required: false
+    CraftEngine:
+      load: BEFORE
+      required: false
+    MMOItems:
+      load: BEFORE
+      required: false
+    Vault:
+      load: BEFORE
+      required: false
+    LuckPerms:
+      load: BEFORE
+      required: false
+    WorldGuard:
+      load: BEFORE
+      required: false
+    WorldEdit:
+      load: BEFORE
+      required: false
+    floodgate:
+      load: BEFORE
+      required: false
+    Geyser-Spigot:
+      load: BEFORE
+      required: false
+    PlaceholderAPI:
+      load: BEFORE
+      required: false
+    MiniPlaceholders:
+      load: BEFORE
+      required: false
+    DecentHolograms:
+      load: BEFORE
+      required: false
+    FancyHolograms:
+      load: BEFORE
+      required: false
+    Holograms:
+      load: BEFORE
+      required: false
+    HologramLib:
+      load: BEFORE
+      required: false
+    Citizens:
+      load: BEFORE
+      required: false
+    FancyNpcs:
+      load: BEFORE
+      required: false
+    ZNPCsPlus:
+      load: BEFORE
+      required: false
+```
+
+Keep only the entries for integrations the plugin uses. The names are exactly `ItemsAdder`, `Nexo`, `Oraxen`, `HeadDatabase`, `CraftEngine` and `MMOItems` (both from `0.4.12`), `Vault`, `PlayerPoints`, `LuckPerms`, `WorldGuard`, `floodgate` (in lower case), `Geyser-Spigot`, `PlaceholderAPI`, `MiniPlaceholders`, `DecentHolograms`, `FancyHolograms`, `Holograms` and `HologramLib`, from `0.4.12` `Citizens`, `FancyNpcs` and `ZNPCsPlus`, and from `0.4.13` `ExcellentEconomy` with `nightcore`. On Folia the Vault API comes from VaultUnlocked, whose plugin is also named `Vault`, so the same entry covers it, and it covers `EconomyProvider.vaultUnlocked` too.
+
+A plugin that uses WorldGuard must also list WorldEdit: every region lookup turns the location into a WorldEdit position through WorldEdit's `BukkitAdapter`, so WorldEdit's classes have to be visible too.
+
+<Callout type="warn" title="An installed integration that is not listed stays off">
+An integration that is installed but missing from `dependencies.server` is `HookState.NOT_VISIBLE`. Detection logs one warning naming the missing entry, and the status's reason tells the server owner the same.
+
+From `0.4.16`, an integration whose class lookup throws is `HookState.FAILED` instead, and the owner is not told to add an entry. Paper closes the class loader of a plugin that failed to enable, and a later lookup that reaches it throws `IllegalStateException: The plugin classloader for <plugin> has thrown a zip file error.` Before `0.4.16` such an integration read `NOT_VISIBLE` or `API_MISSING`, and nothing was reported.
+</Callout>

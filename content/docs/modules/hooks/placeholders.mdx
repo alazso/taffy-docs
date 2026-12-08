@@ -1,0 +1,96 @@
+---
+title: "Placeholders"
+description: "PlaceholderExpansionBuilder registers a plugin's placeholders with PlaceholderAPI and MiniPlaceholders."
+---
+
+`PlaceholderExpansionBuilder` collects the plugin's placeholders and registers them with PlaceholderAPI and MiniPlaceholders, each when it is installed, enabled and its API classes are visible. With the identifier `shop`, the name `balance` is `%shop_balance%` in PlaceholderAPI and `<shop_balance>` in MiniPlaceholders.
+
+```java
+placeholders = new PlaceholderExpansionBuilder()
+    .identifier("shop")
+    .player("balance", this::balanceText)
+    .offline("veteran", offlinePlayer -> offlinePlayer.hasPlayedBefore() ? "yes" : "no")
+    .global("online", () -> String.valueOf(getServer().getOnlinePlayers().size()))
+    .register(this, errors, true);
+```
+
+| Method | Behaviour |
+|---|---|
+| `identifier(String identifier)` | Sets the prefix, kept in lower case. Letters `a` to `z` in either case, digits and `-` only; `_` is refused because PlaceholderAPI reads it as the end of the identifier. |
+| `player(String name, Function<Player, @Nullable String> handler)` | Resolved for an online player. In PlaceholderAPI it gives no value for an offline player. |
+| `offline(String name, Function<OfflinePlayer, @Nullable String> handler)` | Resolved for a player who may be offline. PlaceholderAPI only. |
+| `global(String name, Supplier<@Nullable String> handler)` | No player. |
+| `playerPrefix(String prefix, BiFunction<Player, String, @Nullable String> handler)` | From `0.4.7`. A [prefix placeholder](#prefix-placeholders) for an online player. |
+| `offlinePrefix(String prefix, BiFunction<OfflinePlayer, String, @Nullable String> handler)` | From `0.4.7`. A prefix placeholder for a player who may be offline. PlaceholderAPI only. |
+| `globalPrefix(String prefix, Function<String, @Nullable String> handler)` | From `0.4.7`. A prefix placeholder with no player. |
+| `register(Plugin owner, ErrorReports errors, boolean switchedOn)` | Registers what was added so far, PlaceholderAPI first, and returns the `PlaceholderRegistration`. |
+
+Without `identifier`, the identifier is the owner's name in lower case with only the letters `a` to `z` and digits kept. When that leaves nothing, `register` throws `IllegalStateException`, also when switched off. A name holds only lower case `a` to `z`, digits, `_` and `-`; any other name throws `IllegalArgumentException`. A later placeholder of the same kind and name replaces the earlier one.
+
+Behaviour to know:
+
+- A handler that returns `null` gives no value. One that throws a `RuntimeException` gives no value, and the failure is logged at most once a minute per placeholder and not reported.
+- PlaceholderAPI may call a handler from any thread, so handlers must be thread-safe. The builder itself is not thread-safe.
+- In PlaceholderAPI a global placeholder wins over an offline or player one of the same name, and an offline one over a player one. In MiniPlaceholders a player and a global placeholder of the same name collide, and which answers is unspecified.
+- MiniPlaceholders inserts a value as plain text, so markup in it is shown as written.
+- Registering replaces any PlaceholderAPI expansion that already uses the identifier. MiniPlaceholders refuses an identifier another expansion uses, which makes it `FAILED`. The PlaceholderAPI expansion stays registered across `/papi reload`.
+- A backend that refuses or throws is `FAILED`: logged, reported under `hook.placeholderapi` or `hook.miniplaceholders`, with the warning's text as its reason. The other backend is still registered. A backend that is installed but not enabled, not visible, or lacks the API is skipped with a warning; one that is not installed is skipped silently.
+- Call `register` on the server thread in `onEnable`: PlaceholderAPI fires a synchronous event when it registers. The owner's authors and version describe the expansion.
+
+## Prefix placeholders
+
+From `0.4.7`, a prefix placeholder answers every name that starts with its prefix and a `_`, and its handler takes the rest of the name. With the identifier `shop` and the prefix `keys`, `%shop_keys_vote%` gives the handler `vote`:
+
+```java
+placeholders = new PlaceholderExpansionBuilder()
+    .identifier("shop")
+    .playerPrefix("keys", (player, crate) -> keyCount(player, crate))
+    .offlinePrefix("spent", (offlinePlayer, currency) -> spentText(offlinePlayer.getUniqueId(), currency))
+    .globalPrefix("stock", item -> stockText(item))
+    .register(this, errors, true);
+```
+
+- A prefix holds the same characters as a name, and is written without the `_` that ends it: a prefix that ends with `_`, such as `keys_`, throws `IllegalArgumentException`. A later prefix placeholder of the same kind and prefix replaces the earlier one.
+- In PlaceholderAPI a placeholder registered by its whole name answers first, so `player("keys_vote", ...)` wins over the prefix `keys` for `%shop_keys_vote%`. After the whole names, the longest prefix that fits answers: with the prefixes `keys` and `keys_virtual`, `%shop_keys_virtual_vote%` gives `vote` to `keys_virtual`. No shorter prefix is asked when that handler gives no value.
+- A global prefix wins over an offline or player one of the same prefix, and an offline one over a player one, as with whole names.
+- The rest is passed as written, in the case it was typed in, and is empty for `%shop_keys_%`. `%shop_keys%` alone is not answered by the prefix.
+- In MiniPlaceholders the prefix is the tag and the rest is its argument: `<shop_keys:vote>`. Several arguments are joined with `:`, so `<shop_keys:a:b>` gives `a:b`. The tag without an argument, `<shop_keys>`, goes to the placeholder registered under that whole name, when there is one, and otherwise gives no value. An offline prefix is not registered with MiniPlaceholders.
+- The rest is text whoever wrote the placeholder chose, which can be a player. Check it against what the plugin knows, such as its crate ids, before using it, and return `null` for anything else.
+- A handler that throws gives no value, and the failure is logged as `The prefix placeholder shop_keys_ failed`, at most once a minute per prefix and apart from a placeholder registered under the whole name `keys`.
+
+## PlaceholderCache
+
+PlaceholderAPI asks for a value on whatever thread the requester runs on, often the server thread or a Folia region thread, so a handler must never wait for a database or another thread. From `0.4.7`, `PlaceholderCache<K>` holds the last known value of each key and refreshes it behind the handler:
+
+```java
+PlaceholderCache<UUID> sales = new PlaceholderCache<>(Duration.ofSeconds(30), 1000, getLogger());
+
+private @Nullable String salesText(OfflinePlayer player) {
+    UUID id = player.getUniqueId();
+    String known = sales.get(id, () -> store.countSales(id).thenApply(String::valueOf));
+    return known == null ? "..." : known;
+}
+```
+
+| Method | Behaviour |
+|---|---|
+| `new PlaceholderCache<>(Duration timeToLive, int maximumEntries, Logger logger)` | An empty cache. A `timeToLive` of zero or less, or a `maximumEntries` below one, throws `IllegalArgumentException`. |
+| `get(K key, Supplier<CompletableFuture<@Nullable String>> refresh)` | The last known value, without waiting. Starts a refresh when the key has no value yet or its value is at least `timeToLive` old, unless one is already running for that key. |
+| `forget(K key)` | Drops one key, as for a player who quits. |
+| `clear()` | Drops every key, as in `onDisable`. The cache can be used again afterwards. |
+
+- Before the first refresh of a key completes, `get` returns `null`. A handler passes that on as no value, or returns a text of its own as above. A refresh that gives `null` leaves the key with no value until the next one.
+- The cache owns no thread. `refresh` is called on the thread that called `get`, so it only starts the work and returns its future: a `Scheduler.dispatch`, or a storage call that already returns a `CompletableFuture`. The value is stored on the thread that completes the future.
+- A stale value is still returned while its refresh runs, so a reader sees the old value until the new one arrives.
+- A refresh fails when `refresh` throws or returns `null`, or when its future completes with a failure, such as a `Scheduler.dispatch` to a player who has just quit. The last known value is kept, the next refresh of that key starts no sooner than one `timeToLive` later, and the failure is logged at most once a minute for the whole cache, with its stack the first time. It is not reported to `ErrorReports`.
+- A future that never completes stops further refreshes of its key, and keeps the key in the cache, until `forget` or `clear`.
+- An `Error` other than a `LinkageError` that `refresh` throws leaves `get` and is not logged by the cache. The key is otherwise treated as after a failed refresh.
+- The cache keeps at most `maximumEntries` keys, counting a key whose first refresh still runs. A new key beyond that drops the key asked for longest ago among the keys with no refresh running, so a refresh that runs is never started a second time for its key.
+- While every kept key has a refresh running, a new key is not kept: `get` returns `null` for it and starts no refresh, and a later `get` tries again. Set `maximumEntries` above the number of keys asked for at once, such as the most players a scoreboard or leaderboard shows.
+- A refresh that completes after `forget` or `clear` dropped its key stores nothing.
+- Every method may be called from any thread. Call `forget` from a `PlayerQuitEvent` listener for a cache keyed by player, and `clear` in `onDisable` after `PlaceholderRegistration.unregister`.
+
+## PlaceholderRegistration
+
+- `statuses()` gives PlaceholderAPI's status, then MiniPlaceholders'. It may be called from any thread and is not changed by `unregister()`.
+- `unregister()` removes the placeholders from both backends, leaving an expansion that has since replaced them under the same identifier. A failure is logged as a warning, and a second call does nothing. Call it at the start of `onDisable`, on the server thread, after `ComfiConfConnection.close` when the plugin also uses taffy-comficonf: PlaceholderAPI keeps an expansion registered after the plugin that registered it disables.

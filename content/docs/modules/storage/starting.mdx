@@ -1,0 +1,110 @@
+---
+title: "Starting storage"
+description: "Storage.start and its overloads, and close with a drain at disable."
+---
+
+```java
+public static CompletableFuture<Storage> start(Plugin plugin, ErrorReports errors, StorageSettings settings,
+                                               List<Migration> migrations, Clock clock)
+
+public static CompletableFuture<Storage> start(Plugin plugin, ErrorReports errors, StorageSettings settings,
+                                               List<Migration> migrations, Baseline baseline, Clock clock)
+```
+
+`start` reads the plugin's name, version, data path and logger on the calling thread, then does everything else on a new database thread (on SQLite, the writer thread): it checks the libraries, builds the pools, runs the pending migrations and completes the future.
+
+- `Plugin.getName()` names the threads and pools, and on a server the default [version table](/docs/modules/storage/migrations#the-version-table), and must not be blank.
+- The plugin version is written into the file name of a SQLite backup, with every character other than an ASCII letter, a digit, a dot, an underscore or a hyphen as an underscore.
+- `Plugin.getDataPath()` holds the SQLite file and the `backups` folder; missing folders are created.
+- `Plugin.getLogger()` receives a line for each applied migration and backup, and the warnings.
+- `Plugin.getResource(String)` opens each migration script.
+- `errors` receives the failures storage catches and handles itself, under the source `storage`: an `afterCommit` action that throws, from `0.4.19` a failed rollback of work on a connection that is still open once the rollback has failed, and a task on the database threads that throws while storage closes. A failed rollback of a [migration](/docs/modules/storage/migrations#a-migration-whose-rollback-fails) is not reported.
+- `clock` is the clock of `Tx.now()` and of the times recorded for migrations and backups.
+
+`start` throws `NullPointerException` for a `null` argument and `IllegalArgumentException` when the plugin name is blank or the migration versions are not strictly increasing. Every other failure completes the future exceptionally.
+
+```java title="MyPlugin.java"
+public final class MyPlugin extends JavaPlugin {
+
+    private static final List<Migration> MIGRATIONS = List.of(
+        new Migration(1, "accounts"),
+        new Migration(2, "account_history"));
+
+    private final ErrorReports errors = new ErrorReports();
+    private volatile CompletableFuture<Storage> starting;
+    private volatile Storage storage;
+    private Scheduler scheduler;
+
+    @Override
+    public void onEnable() {
+        scheduler = new Scheduler(this, errors);
+        StorageSettings settings = StorageSettings.sqlite("data.db");
+        CompletableFuture<Storage> start = Storage.start(this, errors, settings, MIGRATIONS, Clock.systemUTC());
+        starting = start;
+        start.whenComplete((started, failure) -> {
+            if (failure == null) {
+                storage = started;
+                return;
+            }
+            if (failure instanceof CancellationException) {
+                return;
+            }
+            if (failure instanceof StorageException owner) {
+                getLogger().severe("Cannot start the database: " + owner.getMessage());
+            } else {
+                getLogger().log(Level.SEVERE, "Cannot start the database", failure);
+            }
+            if (!scheduler.global(() -> getServer().getPluginManager().disablePlugin(this))) {
+                getLogger().info("The plugin is already disabling");
+            }
+        });
+    }
+}
+```
+
+A start cancelled at disable completes with a `CancellationException`, which the handler ignores.
+
+The future fails with:
+
+- a `StorageException` when HikariCP or the driver is missing, a migration script is missing, unreadable, not valid UTF-8, cannot be split into statements or changed after it ran, a SQLite migration leaves a broken foreign key, the database was set up by a newer version of the plugin, the version table exists in another layout that no [`Baseline.takeOverSameName()`](/docs/modules/storage/migrations#an-old-table-named-as-the-version-table) covers, the connection names no current database (on PostgreSQL, no current schema), or another start has held the migration lock for a day (MySQL, MariaDB and PostgreSQL);
+- an `SQLException` when the database refuses a statement; for a statement of a migration script the message names the migration and the statement;
+- whatever HikariCP throws when it cannot connect.
+
+A `StorageException` message is written for the server owner as one sentence without a final full stop, so it reads after a lead-in such as `Cannot start the database: `.
+
+When the start fails, it closes the pools it built and stops its threads. When the future was already completed by the time the start finishes (by `cancel`, `orTimeout` or `completeOnTimeout`), the start closes the storage it built itself, so a plugin that gives up on a start has nothing to close.
+
+The future completes on a database thread. On SQLite it completes on a read thread, never on the writer thread.
+
+## Shutdown
+
+```java
+public boolean close(Duration drain)
+```
+
+`close` refuses new work from the moment it begins, waits on the calling thread up to `drain` for the queued work, then closes the pools. It returns `true` when every queued piece of work finished within the drain. A negative drain waits no time; a drain of `Long.MAX_VALUE` nanoseconds or more, such as `ChronoUnit.FOREVER.getDuration()`, waits with no limit.
+
+- Work submitted from a database thread during the drain, such as from a stage chained onto a future, still runs within the drain on the submitting thread, after the work that submitted it. On SQLite such a write can commit before writes submitted earlier, and fails with an `SQLException` when its wait for the writer connection passes `Pool.connectionTimeout`.
+- During the drain, the futures of SQLite writes complete on the thread that ran them, and a stage chained onto one without an executor runs there.
+- When the drain runs out, the database threads are interrupted. Queued work and work still waiting for a connection fail with `RejectedExecutionException`, and other queued tasks (from `executor()`, write completions) run on the closing thread. A warning names how many queued pieces of work did not run, and `close` returns `false`: some writes may then be missing.
+- Work still running sees the interrupt. On SQLite it keeps its connection until it ends. On MySQL, MariaDB and PostgreSQL the pool aborts the connections in use, so that work fails with an `SQLException`, or a `CommitUnknownException` when the abort meets its commit. `close` does not wait for it: it ends afterwards on its daemon thread, where its future completes.
+- `close` must not be called from a database thread: the drain would wait on its own thread and run out every time.
+
+In the plugin's disable, storage closes after `PendingSettlements.settleAll` and before `DiscordWebhook.close`, in the order [taffy-platform](/docs/modules/platform) gives. A settlement that writes only queues its write, so the drain must cover that write too. A start still pending at disable is cancelled; the storage that start then builds closes itself.
+
+```java
+@Override
+public void onDisable() {
+    // ... the earlier steps of the platform order, ending with Scheduler.close and TaskGate.close
+    Shutdown.closeQuietly("settle pending work",
+        () -> settlements.settleAll(failure -> errors.report("settlement", failure)), getLogger(), errors);
+    CompletableFuture<Storage> start = starting;
+    if (start != null && !start.cancel(false) && !start.isCompletedExceptionally()) {
+        Storage started = start.join();
+        Shutdown.closeQuietly("close storage", () -> started.close(Duration.ofSeconds(10)), getLogger(), errors);
+    }
+    // ... later steps: DiscordWebhook.close, Metrics.shutdown
+}
+```
+
+`cancel(false)` returns `false` when the start already completed; `isCompletedExceptionally()` is then `false` only for a start that succeeded, whose storage `join()` returns at once.

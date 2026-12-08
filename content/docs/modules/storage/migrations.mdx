@@ -1,0 +1,266 @@
+---
+title: "Migrations"
+description: "Migration versions and the scripts a plugin ships for each dialect, and taking over the version table of another migration runner."
+---
+
+A `Migration(int version, String name)` names one schema step. The version is 1 or more; the name is not blank and at most 128 characters. A plugin lists its migrations with strictly increasing versions and ships one script per migration for every dialect it offers, as a resource of its jar at `db/migration/<dialect id>/V<version>__<name>.sql`:
+
+```text title="src/main/resources"
+db/migration/sqlite/V1__accounts.sql
+db/migration/sqlite/V2__account_history.sql
+db/migration/mysql/V1__accounts.sql
+db/migration/mysql/V2__account_history.sql
+db/migration/mariadb/V1__accounts.sql
+db/migration/mariadb/V2__account_history.sql
+db/migration/postgres/V1__accounts.sql
+db/migration/postgres/V2__account_history.sql
+```
+
+Only the scripts of the configured dialect are read. Before a script runs, every `${prefix}` in it is replaced by the table prefix (empty on SQLite).
+
+<Tabs items={['SQLite', 'MariaDB', 'PostgreSQL']}>
+<Tab value="SQLite">
+```sql title="db/migration/sqlite/V1__accounts.sql"
+CREATE TABLE ${prefix}accounts (
+    player BLOB NOT NULL PRIMARY KEY,
+    balance BIGINT NOT NULL,
+    updated_at BIGINT NOT NULL
+);
+```
+</Tab>
+<Tab value="MariaDB">
+```sql title="db/migration/mariadb/V1__accounts.sql"
+CREATE TABLE IF NOT EXISTS ${prefix}accounts (
+    player BINARY(16) NOT NULL PRIMARY KEY,
+    balance BIGINT NOT NULL,
+    updated_at BIGINT NOT NULL
+) ENGINE = InnoDB;
+```
+</Tab>
+<Tab value="PostgreSQL">
+```sql title="db/migration/postgres/V1__accounts.sql"
+CREATE TABLE ${prefix}accounts (
+    player UUID NOT NULL PRIMARY KEY,
+    balance BIGINT NOT NULL,
+    updated_at BIGINT NOT NULL
+);
+```
+</Tab>
+</Tabs>
+
+## Script rules
+
+- A script is read as UTF-8; one that is not valid UTF-8 stops the start.
+- A statement ends at a semicolon that ends its line, and a line holds at most one statement. A semicolon outside a quoted string that does not end its line stops the start.
+- Blank lines, lines holding only a `--` comment, and a `--` comment at the end of a line are dropped. A final statement without a semicolon is kept.
+- Only single-quoted strings are recognised, so a semicolon or `--` inside one is kept. A string ends on the line it starts, and a quote inside a string is written as two quotes.
+- A block comment (`/* ... */`) outside a quoted string is kept and sent with its statement, over as many lines as it has, a MySQL `/*! ... */` comment included. From `0.4.0` nothing inside it is read: no semicolon, quote, `--` or `$$`. A block comment after the semicolon that ends a statement is a second thing on that line and stops the start.
+- From `0.4.0`, a pending script stops the start with a `StorageException` that names the file and the line when it holds what these rules cannot read: a single-quoted string that does not end on its line, a block comment that never closes or holds another block comment (PostgreSQL nests them and the other databases do not), dollar quoting (`$$`) outside a quoted string and outside a block comment, or, on MySQL and MariaDB, a quote directly after a backslash, which those two read as part of the string. On SQLite and PostgreSQL a backslash is a plain character, so `ESCAPE '\'` ends its string there. Before `0.4.0` such a script was split wrongly or ran by accident. A script that already ran is only compared by its checksum.
+- A script that already ran on any database is never edited, not even to follow these rules: its checksum would no longer match there, and the start would stop with `changed after it ran on this database`. The corrected statement goes into a new migration.
+- Double-quoted or backquoted identifiers that hold a semicolon, a quote or `--`, a PostgreSQL escape string (`E'...'`) that holds `\'`, and a body of statements between `BEGIN` and `END` (a trigger or a procedure), are not supported and not recognised.
+- A script may hold nothing but `SELECT 1;`, for a version that changes nothing on one dialect, and the scripts of one migration may differ in shape from dialect to dialect: each is recorded with its own checksum and statement count.
+- Every script is read, and every pending one is split, before the SQLite backup and before the first migration runs, so a broken script stops the start before anything changes.
+
+## Checksums
+
+The SHA-256 checksum of each script is taken before `${prefix}` is replaced and stored with its version. A script that differs from the one that ran stops the start.
+
+From `0.4.0`, the checksum ignores line endings and a leading byte order mark: it is taken over the text with every line ending as a line feed and without the mark. A build whose scripts were checked out with CRLF starts on a database that ran the LF scripts, and a script with a byte order mark runs. A row written by `0.1.0` to `0.3.2` holds the checksum of the script's exact bytes and is accepted when the script has the same text, whatever line endings (LF or CRLF) or byte order mark either build shipped it with; for a script that shipped with LF and no mark the two checksums are the same. A build pinned to LF so starts on a database an earlier CRLF build recorded. Only a row recorded from a script with lone carriage returns or mixed line endings is accepted just while the script still has those exact bytes. Before `0.4.0` a script that differed only in its line endings stopped the start with `changed after it ran on this database`. A new row for a script with CRLF or a mark does not hold the SHA-256 of the script's bytes, so a build on `0.3.2` that reads the same version table refuses it. Pinning scripts to LF still keeps a jar the same on every build machine:
+
+```text title=".gitattributes"
+*.sql text eol=lf
+```
+
+## The version table
+
+Storage records applied migrations in the version table (columns `version`, `name`, `checksum`, `statements_done`, `applied_at`) and creates it itself, so no script creates it. A script that creates it with `CREATE TABLE IF NOT EXISTS` still runs.
+
+| Database | Name of the version table |
+|---|---|
+| SQLite | `schema_version`. The file holds the tables of one plugin. |
+| MySQL, MariaDB, PostgreSQL | From `0.4.0`, `<prefix><plugin>_schema_version`, where `<plugin>` is `Plugin.getName()` in lowercase with every character other than a lowercase letter, a digit or an underscore replaced by an underscore: `myplugin_my_plugin_schema_version` for the plugin `My-Plugin` under the prefix `myplugin_`. A name that would pass 54 characters has the plugin part cut at its end, and one that would start with a digit gets an underscore first. Two plugin names that differ only in replaced characters (`My-Plugin` and `My_Plugin`), or only after the cut, give the same name, so one of the two plugins sets a name. |
+| Any, with `StorageSettings.versionTable(String)` | The name given, as it is, with no prefix added. |
+
+Two plugins that share a database and a table prefix so keep a migration history and a [migration lock](#per-dialect-behaviour) each. Before `0.4.0` the table was `<prefix>schema_version` for every plugin, and the second plugin to start under one prefix stopped with `set up by a newer version of the plugin` or `changed after it ran on this database`.
+
+A plugin whose tables have fixed names, with no prefix setting, names the version table itself:
+
+```java
+StorageSettings settings = StorageSettings.server(Dialect.MYSQL, server).versionTable("myplugin_migrations");
+```
+
+A name set this way does not follow the table prefix. A plugin that lets the owner set a prefix either leaves the default or puts the prefix into the name, since two servers that share a database under different prefixes otherwise share one history.
+
+- **The name stays.** The name of the version table, and the plugin name the default is built from, must not change once a release has started on a database. Storage finds its history only under that name: a start under a new name finds none and runs every migration again. A plugin that is renamed sets the name it had with `versionTable`. When the earlier table of `0.1.0` to `0.3.2` was already copied into a table that has recorded more since, a start under another name, the earlier name included, stops with a `StorageException` that names that table: `the table <table> continues the migrations <earlier> records and holds newer ones, so this database was started with <table> as the version table; set the version table to <table> with StorageSettings.versionTable, or restore the plugin name it was derived from`.
+- A table of the version table's name in another layout stops the start before anything changes, unless a baseline [takes it over](#an-old-table-named-as-the-version-table).
+- A database whose version table records a version higher than the plugin's highest migration stops the start as set up by a newer version of the plugin.
+- **The table of `0.1.0` to `0.3.2`.** When the version table does not exist and `<prefix>schema_version` does, in storage's layout and with at least one migration recorded under the checksum of one of this plugin's scripts, it is this plugin's earlier version table. The start copies its rows into the new table before the first pending migration runs and logs `Copied the migrations <earlier> records into <new>, which records them from now on. <earlier> stays as it was and is no longer read.` The earlier table stays as it was and is not read again, so a server that still runs a build on `0.3.2` against the same database keeps starting. On a server a start that finds no version table holds the migration lock of the earlier table too until it ends. A `<prefix>schema_version` that records this plugin's migrations by version and name, but none under the checksum of the current script, is taken as this plugin's table whose scripts changed: the start stops before anything is copied or run, with `the table <earlier> records migration <id> with another checksum (stored ..., now ...) and no migration with a checksum of this plugin's scripts; if this plugin recorded it, the migration changed after it ran on this database: ...`. Another plugin under the same prefix whose migrations carry the same versions and names gives the same rows, so the message names that case too; such a plugin starts once the plugin that owns the table has started on `0.4.0` and copied it, since a version table under the prefix that holds every row of the earlier table marks it as claimed. A `<prefix>schema_version` that matches neither by checksum nor by version and name is read as another plugin's table and is left alone: the start logs one warning that names it, and every migration of this plugin runs under the new table. An applied script is therefore never edited. A migration applied under `0.4.0` is recorded only in the new table: a build on `0.3.2` that holds the same migration would run it again, so every server that shares the database is updated before the plugin ships a new migration.
+- When the database holds neither table but holds a version table with this plugin's checksums under another prefix, storage logs a warning naming that prefix. From `0.4.0` a version table of another plugin raises no such warning.
+
+## Per-dialect behaviour
+
+| Dialect | Transaction | Notes |
+|---|---|---|
+| SQLite | One transaction per migration. | Runs with foreign keys off, so the table rebuild SQLite documents for changes `ALTER TABLE` cannot make neither cascades nor deletes child rows. A `PRAGMA foreign_keys` line in a script has no effect. `PRAGMA foreign_key_check` runs before the migration and again before the commit, and a row that breaks a foreign key only in the second check rolls the migration back and stops the start. From `0.4.0`, rows that already broke one before the migration no longer stop it: one warning per start names their tables. The check gives the rows of a `WITHOUT ROWID` table no row id, so those are counted per table, parent and foreign key, and a higher count in the second check rolls the migration back. |
+| PostgreSQL | One transaction per migration. | |
+| MySQL, MariaDB | DDL commits on its own. | Progress is recorded after each statement. From `0.4.0` a statement and its record run in one transaction, so a statement that changes rows of an InnoDB table, such as `UPDATE ${prefix}accounts SET balance = balance * 10000`, commits together with its record and never runs twice. A DDL statement commits before its record, and a start interrupted between the two runs it again, so every DDL statement must succeed a second time (`CREATE TABLE IF NOT EXISTS` and similar), as must a statement that changes rows of a table that is not transactional. Before `0.4.0` every statement could run twice. A resumed migration runs on a new connection, so no statement may depend on session state set earlier, such as a user variable, a prepared statement or `SET FOREIGN_KEY_CHECKS`. A resumed migration whose script changed stops the start. |
+
+MariaDB has `CREATE INDEX IF NOT EXISTS` and `ADD COLUMN IF NOT EXISTS`. MySQL has neither, so on MySQL an index belongs inline in its `CREATE TABLE IF NOT EXISTS`.
+
+On MySQL, MariaDB and PostgreSQL, starts that share a database and a version table migrate one at a time: a start holds a lock keyed by the database (on PostgreSQL the schema) and the version table while it reads the applied migrations and runs the pending ones. Starts on another database of the same server, in another PostgreSQL schema, or of another plugin with a version table of its own do not wait for it. A start that waits a day for the lock fails with a `StorageException` whose message is `another start has held the migration lock of <version table> in database <database> for a day; restart once the other server has started` (on PostgreSQL the schema stands in for the database). From `0.4.0` that limit holds on PostgreSQL too, where a start waited with no limit.
+
+## A migration whose rollback fails
+
+A migration transaction that fails is rolled back. On SQLite and PostgreSQL that transaction holds the whole migration, and on MySQL and MariaDB one statement with its progress record. The same holds on SQLite and PostgreSQL for the transaction that copies the [table of `0.1.0` to `0.3.2`](#the-version-table) or [takes over](#taking-over-another-runners-version-table) another runner's version table.
+
+From `0.4.20`, when that rollback fails too, the transaction is not committed. Storage leaves it as it is, closes the connection beneath its connection pool at once and has the pool drop it, as for [work whose rollback fails](/docs/modules/storage/running-work#failures), so the transaction ends without being written. The future of `start` fails with the failure of the migration, and the failure of the rollback is one of its suppressed exceptions. Storage logs no warning and reports nothing to `errors` for it.
+
+Before `0.4.20`, storage switched the connection back to autocommit mode after the failed rollback, which commits a transaction that is still open. On MySQL and MariaDB that could write a statement without its progress record, a statement that changes rows of an InnoDB table included, and the next start ran it again. On SQLite a failed `ROLLBACK` leaves no transaction open, and PostgreSQL turns the commit of a transaction in which a statement failed into a rollback, so on those two the earlier behaviour wrote nothing.
+
+## SQLite backups
+
+When a SQLite database already holds a table and has a pending migration, `start` first copies it with `VACUUM INTO` to `backups/data-<version>-<yyyyMMdd-HHmmss>.db` under the plugin's data path, with the plugin version and the UTC time. From `0.4.0`, every character of the version other than an ASCII letter, a digit, a dot, an underscore or a hyphen is written as an underscore, so `1.4.0+build.7` gives `data-1.4.0_build.7-<time>.db`. It then keeps the newest `backupKeep` files of that pattern by modification time and leaves other files in the folder alone. With `backupKeep` at 0 no copy is taken.
+
+### Backups on demand
+
+```java
+public CompletableFuture<Path> backup(String label, int keep)
+```
+
+From `0.4.9`, `Storage.backup` copies the SQLite database while the plugin runs, for a backup command or before an import. It returns at once, and its future completes with the file of the copy, `backups/manual-<label>-<yyyyMMdd-HHmmss>.db` under the plugin's data path, with the UTC time of the storage clock.
+
+```java
+storage.backup("before-import", 5).whenComplete((copy, failure) -> scheduler.global(() -> {
+    if (failure == null) {
+        sender.sendMessage(Component.text("Saved " + copy.getFileName()));
+    } else if (failure instanceof StorageException owner) {
+        sender.sendMessage(Component.text("No backup: " + owner.getMessage()));
+    } else {
+        getLogger().log(Level.SEVERE, "The backup failed", failure);
+    }
+}));
+```
+
+- **The copy is consistent while writers run.** It is taken with `VACUUM INTO` on the writer thread, behind the writes submitted before it, so it holds each of those in full and nothing of a write submitted after it. Reads keep running while it is taken; writes queue behind it.
+- **A file named `manual-...db` is always a complete database.** The copy is written as `<name>.tmp` and moved into place in one step. A `.tmp` file an interrupted copy left is removed by the next backup. A copy taken in the same second under the same label replaces the earlier one.
+- **`label`** is 1 to 64 ASCII letters, digits, dots, underscores and hyphens, and **`keep`** is 1 or more. Anything else throws `IllegalArgumentException` on the calling thread, and a `null` label throws `NullPointerException`.
+- **Retention is its own.** After the copy, the newest `keep` files named `manual-<label>-<time>.db` with that label are kept by modification time, the new copy among them. Copies under another label, the `data-<version>-<time>.db` copies a start takes, files of any other name, and `backupKeep` are untouched, so each label keeps its own count.
+- **Other databases are refused.** On MySQL, MariaDB and PostgreSQL the future fails with a `StorageException` whose message is `a backup copies a SQLite database file, and this storage runs on mysql; back the database up with the tools of the database server` (with the dialect's id), and storage from `Storage.over` fails with one too, since it owns no database file. Once `close` has begun the future fails with `RejectedExecutionException`.
+- The future completes on a read thread, like the future of a write, and work on the writer thread must not wait for it.
+
+<Callout type="warn" title="Copying the file of a running database loses commits">
+Storage opens SQLite in WAL mode, so the newest commits of a running database are in `data.db-wal`, not in `data.db`. A file copy of `data.db` taken while the server runs misses them, and the copy can be older than it looks. A backup of a running server therefore uses `Storage.backup`, or the owner stops the server first. This holds for a plugin that moves to Taffy from its own SQLite connection with SQLite's default rollback journal, where copying the file of a quiet server used to give every commit.
+</Callout>
+
+### Restoring a backup
+
+A copy is one complete database file: `VACUUM INTO` writes no `-wal` or `-shm` file beside it. A `data-` copy holds the database as it was when that start began, before any of its pending migrations ran, and the version in its name is the plugin version that took the copy, not the one that last wrote the data in it. A `manual-` copy holds the database as it was when `Storage.backup` reached the front of the write queue. Whatever was written after the copy is not in it. Storage has no restore call, because the database file cannot be replaced while a pool holds it open: the owner restores with the server stopped.
+
+<Steps>
+<Step>
+Stop the server. Storage holds the database file open while the plugin runs.
+</Step>
+<Step>
+In the plugin's data folder, move the database file out of the way, together with the two files SQLite keeps beside it in WAL mode when they exist. The file has the name the plugin passed to `StorageSettings.sqlite`, so for `data.db` these are `data.db`, `data.db-wal` and `data.db-shm`. A `-wal` file left beside a restored database belongs to the database it replaced.
+</Step>
+<Step>
+Copy the chosen `backups/data-<version>-<yyyyMMdd-HHmmss>.db` or `backups/manual-<label>-<yyyyMMdd-HHmmss>.db` to the name of the database file. The time in the name is UTC. Copy it instead of moving it, so the backup stays in the folder.
+</Step>
+<Step>
+Install the plugin version to run on it. A version that has migrations the copy does not record, such as the version in the file name, takes a new copy and runs those migrations at the start. A version whose newest migration is the newest the copy records, usually the one that ran before the version in the file name, starts on the copy as it is. A version whose newest migration is older than that stops the start with `the database is at schema version <n>, set up by a newer version of the plugin`.
+</Step>
+<Step>
+Start the server.
+</Step>
+</Steps>
+
+A plugin that offers a restore command follows the same sequence in code, from `0.4.9` as the package documentation of `so.alaz.taffy.storage` states it: close storage with `Storage.close` and wait for it to return, replace the database file and delete its `-wal` and `-shm` files, then call `Storage.start` again. Nothing may use the old `Storage` object afterwards, and the steps run off the server thread and off the database threads, since `close` waits for the queued work.
+
+## Taking over another runner's version table
+
+A plugin that kept its schema with its own migration runner passes a `Baseline` naming that runner's version table to the second `start` overload. On a database that has no [version table](#the-version-table) yet, and none `0.1.0` to `0.3.2` wrote for this plugin, storage takes the database over before any migration runs; once its version table exists, the baseline is ignored, so it can stay in the plugin's start for good.
+
+```java
+Storage.start(this, errors, settings, MIGRATIONS, Baseline.versionTable("db_version"), Clock.systemUTC());
+```
+
+`Baseline.versionTable(String table)` takes the full name of the old table with no prefix added: 1 to 32 lowercase letters, digits and underscores, starting with a letter or underscore. It is written into SQL unquoted, so it must not be a reserved word such as `order` or `user`.
+
+The old table has a column named `version`, with one row or one row per applied step, each a whole number from 0 to 2147483647 or `NULL` (skipped). Its other columns are not read. Its highest version N is the version the database is at, and a table with no version is at 0.
+
+<Steps>
+<Step>
+Storage reads N from the old table. When the old table does not exist the database is new and every migration runs. On SQLite the old table is found whatever the case of its declared name; on MySQL, MariaDB and PostgreSQL its stored name must be the lowercase name given.
+</Step>
+<Step>
+It stops the start when N is higher than the highest migration version, or N is 1 or more and no migration has version N. It reads and checks every migration script before it changes anything.
+</Step>
+<Step>
+On SQLite it copies the database file into the backups folder.
+</Step>
+<Step>
+It creates its version table and records every migration up to N as applied, with the checksum of its current script, without running it.
+</Step>
+<Step>
+It renames the old table to `<table>_baseline`, or, when that name is taken, to the first free name of `<table>_baseline2`, `<table>_baseline3` and so on. The old table is never dropped.
+</Step>
+<Step>
+It runs the migrations above N.
+</Step>
+</Steps>
+
+Creating the version table, recording the versions and renaming the old table take effect together: in one transaction on SQLite and PostgreSQL, and on MySQL and MariaDB through `<version table>_takeover` and one statement that renames it and the old table. An interrupted takeover leaves either no version table of storage's, and the next start takes over again, or a complete one. On the server dialects the takeover runs under the migration lock.
+
+The future of this `start` also fails with a `StorageException` when the old table records a version higher than the highest migration, has no `version` column, holds a version that is not a whole number of 0 or more, or records a version of 1 or more that no migration has, and from `0.4.9` when a baseline that [checks the schema](#checking-the-schema-before-a-takeover) finds a table or a column missing.
+
+<Callout type="warn" title="Recorded on the plugin's word">
+Unless the baseline [checks the schema](#checking-the-schema-before-a-takeover), storage does not check that the database matches the scripts up to N. A plugin's scripts up to N describe the layout the old runner produced. An old table under a name other than storage's version table is not noticed without a `Baseline`, so a plugin whose database may hold one passes it.
+</Callout>
+
+### An old table named as the version table
+
+An old table that has the name of storage's own version table is not a baseline by default: storage refuses a version table in another layout and stops the start with `the database holds a table named <table> that storage did not create`. That is the case for a hand-rolled `schema_version` on SQLite, where the version table has that name unless the plugin sets another, and on a server for a runner that wrote the name storage uses there.
+
+One way out gives storage another name with `StorageSettings.versionTable` and passes the old table as the baseline. From `0.4.9`, the other keeps the name: `takeOverSameName()` returns a baseline that takes such a table over.
+
+```java
+Baseline baseline = Baseline.versionTable("provouchers_schema_version").takeOverSameName();
+Storage.start(this, errors, settings, MIGRATIONS, baseline, Clock.systemUTC());
+```
+
+- It applies when a table of the version table's name exists in another layout than storage's and the baseline names exactly that table. The start reads N from it and takes over as the steps above describe, in another order: it renames the old table to `<table>_baseline` first and then creates its version table under the freed name.
+- On SQLite and PostgreSQL the rename, the new table and the recorded versions are one transaction. On MySQL and MariaDB the versions go into `<version table>_takeover`, and one `RENAME TABLE` then moves the old table away and the filled table into place.
+- The old table is renamed, never dropped or rewritten, and its rows stay in `<table>_baseline`. A takeover that fails or is interrupted leaves the old table under its name with its rows, so the next start takes over again.
+- On SQLite the old table is found whatever the case of its declared name, so `Schema_Version` is taken over too.
+- A table of that name in storage's layout is storage's own version table, and the baseline is ignored. `Baseline.versionTable` without `takeOverSameName()` stops the start as before, so a plugin on `0.4.8` sees no change.
+- When a version table `0.1.0` to `0.3.2` wrote for this plugin exists as well, the start stops as it does without the call.
+
+The names meet on a server more often than they look. The default version table is `<prefix><plugin>_schema_version`, so for the plugin `Slate` with an empty table prefix it is `slate_schema_version`, the very table Slate's own runner wrote, and the same holds for `provouchers_schema_version` of ProVouchers. With `Baseline.versionTable("slate_schema_version").takeOverSameName()` that start takes the table over. Under the prefix `slate_` the default is `slate_slate_schema_version`, the names differ, and the plain baseline is enough.
+
+### Checking the schema before a takeover
+
+A takeover trusts the number in the old table. A database that was restored halfway, edited by hand, or left behind by a failed upgrade of the old runner can record version 5 and lack a table version 4 created, and the plugin then fails later on a missing column. From `0.4.9`, `checkSchema()` returns a baseline that compares the database with the scripts before it changes anything:
+
+```java
+Baseline baseline = Baseline.versionTable("db_version").checkSchema();
+```
+
+`checkSchema()` and `takeOverSameName()` each return a new `Baseline`, so the two combine in either order.
+
+The expected tables and columns are read from the statements of the scripts up to N, in order, after `${prefix}` is replaced:
+
+| Statement | Read as |
+|---|---|
+| `CREATE TABLE name (...)` | A table with the columns of its list. Constraints and index definitions in the list are skipped. With `IF NOT EXISTS`, a table an earlier statement created keeps its columns. |
+| `CREATE TABLE name AS SELECT ...`, or any `CREATE TABLE` without a column list | A table that must exist, with any columns. |
+| `ALTER TABLE name ADD`, `DROP`, `RENAME COLUMN`, and `CHANGE` on MySQL and MariaDB | A column added, removed or renamed. A table the scripts alter without creating is expected to exist with the columns they add. |
+| `ALTER TABLE name RENAME TO`, `RENAME TABLE` | The table under its new name. |
+| `DROP TABLE` | The table is no longer expected, so SQLite's rebuild of a table (create, copy, drop, rename) ends with the new layout. |
+| `CREATE TEMPORARY TABLE`, and every other statement (`CREATE INDEX`, `INSERT`, `UPDATE`, `CREATE VIEW`) | Not read. |
+
+- Names are compared without regard to case and without their quotes.
+- Column types, constraints, indexes and rows are not compared, and the database may hold tables and columns the scripts do not create, such as the tables of another plugin or a column an owner added.
+- With N at 0 no script is recorded as applied, and nothing is compared.
+- A mismatch fails the future of `start` with a `StorageException` that lists what is missing, a table as its name and a column as `table.column`: `the table db_version records schema version 5, but the database lacks provouchers_stash.arg, provouchers_use_totals, which the migrations up to that version create; restore a backup of the database, or install the plugin version that set it up and let it finish its own upgrade`. Nothing has changed at that point: no SQLite backup is taken and the old table keeps its name.
+- In a column list, and after `ADD`, the first word of an element names a column unless it starts a constraint (`CONSTRAINT`, `PRIMARY`, `UNIQUE`, `FOREIGN`, `CHECK`, and `EXCLUDE` on PostgreSQL), an index or a partition on MySQL and MariaDB (`KEY`, `INDEX`, `FULLTEXT`, `SPATIAL`, `PARTITION`) or a `PERIOD FOR` on MariaDB. Any other table element is read as a column of that name, which the database does not have, so the start stops. Comments are skipped: `--` and `/* */` everywhere, and `#` on MySQL and MariaDB.
+- The check reads the scripts as text, so a script that builds its tables in a way the table above does not list, such as a stored procedure, is covered only as far as its statements are read. A plugin turns the check on once its own tests take over a database of every old version with it.

@@ -1,0 +1,230 @@
+---
+title: "Wiring and detection"
+description: "The arguments every hook entry point takes at enable, and the HookState each detection gives."
+---
+
+## Wiring it up at enable
+
+Every entry point takes the same arguments in the same order: the owner `Plugin` (whose plugin manager is searched and whose logger receives every warning), the plugin's `ErrorReports`, the owner's switch, then that integration's own options. The switch is a `boolean`, or a `Set<CustomItemPlugin>` for custom items. An integration that is switched off is `HookState.SWITCHED_OFF` and looks at nothing.
+
+```java title="ShopPlugin.java"
+import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.jetbrains.annotations.Nullable;
+import so.alaz.taffy.hooks.CustomItemPlugin;
+import so.alaz.taffy.hooks.CustomItems;
+import so.alaz.taffy.hooks.Detected;
+import so.alaz.taffy.hooks.EconomyProvider;
+import so.alaz.taffy.hooks.EconomyWatcher;
+import so.alaz.taffy.hooks.HookStatus;
+import so.alaz.taffy.hooks.PermissionProvider;
+import so.alaz.taffy.hooks.PlaceholderCache;
+import so.alaz.taffy.hooks.PlaceholderExpansionBuilder;
+import so.alaz.taffy.hooks.PlaceholderRegistration;
+import so.alaz.taffy.hooks.RegionProvider;
+import so.alaz.taffy.platform.ErrorReports;
+import so.alaz.taffy.platform.Scheduler;
+
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.UUID;
+
+public final class ShopPlugin extends JavaPlugin implements Listener {
+
+    private final ErrorReports errors = new ErrorReports();
+    private Scheduler scheduler;
+    private CustomItems items;
+    private Detected<PermissionProvider> permissions;
+    private Detected<RegionProvider> regions;
+    private volatile Detected<EconomyProvider> economy;
+    private PlaceholderRegistration placeholders;
+    private PlaceholderCache<UUID> balances;
+
+    @Override
+    public void onEnable() {
+        scheduler = new Scheduler(this, errors);
+        balances = new PlaceholderCache<>(Duration.ofSeconds(5), 1000, getLogger());
+        getServer().getPluginManager().registerEvents(this, this);
+        items = CustomItems.detect(this, errors, EnumSet.allOf(CustomItemPlugin.class));
+        permissions = PermissionProvider.luckPerms(this, errors, true);
+        regions = RegionProvider.worldGuard(this, errors, true);
+
+        economy = lookUpEconomy();
+        getServer().getPluginManager().registerEvents(
+            new EconomyWatcher(() -> economy = lookUpEconomy(), getServer()::isStopping), this);
+        if (!scheduler.global(() -> economy = lookUpEconomy())) {
+            getLogger().warning("The economy is not looked up again on the first tick");
+        }
+
+        placeholders = new PlaceholderExpansionBuilder()
+            .identifier("shop")
+            .player("balance", this::balanceText)
+            .register(this, errors, true);
+    }
+
+    private Detected<EconomyProvider> lookUpEconomy() {
+        return EconomyProvider.vault(this, errors, true, scheduler.mode() == Scheduler.Mode.FOLIA, null);
+    }
+
+    private @Nullable String balanceText(Player player) {
+        EconomyProvider money = economy.provider();
+        if (money == null) {
+            return null;
+        }
+        UUID id = player.getUniqueId();
+        return balances.get(id,
+            () -> scheduler.dispatch(money.thread(id), () -> money.balance(id).toPlainString()));
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        balances.forget(event.getPlayer().getUniqueId());
+    }
+
+    void showHooks(CommandSender sender) {
+        List<HookStatus> all = new ArrayList<>(items.statuses());
+        all.add(economy.status());
+        all.add(permissions.status());
+        all.add(regions.status());
+        all.addAll(placeholders.statuses());
+        for (HookStatus status : all) {
+            sender.sendPlainMessage(status.line());
+        }
+    }
+
+    @Override
+    public void onDisable() {
+        if (placeholders != null) {
+            placeholders.unregister();
+        }
+        if (balances != null) {
+            balances.clear();
+        }
+        if (scheduler != null) {
+            scheduler.close();
+        }
+    }
+}
+```
+
+PlaceholderAPI may call `balanceText` from any thread, so it reads the last known balance from a [`PlaceholderCache`](/docs/modules/hooks/placeholders#placeholdercache), which asks for a fresh one on the thread `thread(UUID)` names through `Scheduler.dispatch` once the value is five seconds old, with at most one refresh per player in flight. The first request for a player gives no value. Before `0.4.7` the example kept the balances in a map of its own, which never dropped a player.
+
+In a real plugin each `true` comes from the plugin's own config, so the owner can switch an integration off. Register the `EconomyWatcher` and the first-tick lookup only while the economy is switched on. Detection runs once, on the server thread, in `onEnable`. An integration plugin that is not enabled by then stays off until the plugin detects again. There is no listener for an integration enabled later, except the Vault economy through `EconomyWatcher`. [Detecting again](/docs/modules/hooks/custom-items#detecting-again) shows a second detection of the custom item plugins.
+
+At disable, call `PlaceholderRegistration.unregister()` before `Scheduler.close()`, so no placeholder request reaches the plugin while it shuts down. It is the first step of `onDisable`, or the second, after `ComfiConfConnection.close`, when the plugin also uses [taffy-comficonf](/docs/modules/comficonf). The full order is in [taffy-platform](/docs/modules/platform).
+
+## Detection and status
+
+### HookState
+
+Detection stops at the first check that fails and gives its state. The checks run in the order of the constants, except for the Vault economy, which never checks that Vault is enabled: it checks the switch, that the economy API is visible, then that an economy is registered, and gives `NOT_INSTALLED` at either of the last two when no Vault plugin is installed. From `0.4.16`, a class lookup that throws stops detection with `FAILED` at the check that made it.
+
+| State | `describe()` text | Meaning |
+|---|---|---|
+| `SWITCHED_OFF` | `<plugin> switched off` | The owner switched the integration off, so its plugin was not looked at. |
+| `NOT_INSTALLED` | `<plugin> not installed` | The integration plugin is not installed, or was no longer installed by the time the integration was built. |
+| `NOT_ENABLED` | `<plugin> installed but not enabled` | Installed but not enabled at detection, or disabled since. Also read while the plugin runs as another instance than the one detected, with a reason from `0.3.1`. |
+| `NOT_VISIBLE` | `<plugin> <version> not visible to this plugin` | Installed with the API, but missing from `dependencies.server`. From `0.3.1`, also WorldGuard while `WorldEdit` is missing from it. |
+| `API_MISSING` | `<plugin> <version> lacks the API that is read` | The installed version does not hold the API class that is read. |
+| `NOT_REGISTERED` | `<plugin> <version> has nothing registered with it` | Vault is there, but no economy has registered with it. A later registration can turn it on. |
+| `FAILED` | `<plugin> <version> could not be hooked` | The API is present, but building or registering the integration threw or a method it calls is missing. From `0.4.16`, also a class lookup that threw, as it does while another plugin on the server is broken, with the reason `A class lookup failed because another plugin on this server is broken (<exception>). Fix or remove that plugin, then restart the server.` It is logged once with the stack and reported under `hook.<plugin in lower case>`. |
+| `ON` | `<plugin> on` | The integration is on. |
+| `LOADING` | `<plugin> on, waiting for its items to load` | On, and the plugin is still loading its items. |
+
+A version that was not read shows as `unknown`.
+
+### HookStatus
+
+`HookStatus` is a record: `HookStatus(String plugin, HookState state, @Nullable String version, @Nullable String reason)`.
+
+- `plugin()` is the integration plugin's name, such as `Vault`.
+- `version()` is `null` for `SWITCHED_OFF`, `NOT_INSTALLED` and `NOT_ENABLED`, and set (possibly to `unknown`) for every other state.
+- `reason()` is one or more full sentences for the owner on what is missing and what to do, or `null` when `describe()` says enough. It is set for every `NOT_VISIBLE` status, from `0.4.16` for every `FAILED` of a class lookup that threw, for the Vault economy's `NOT_INSTALLED`, `NOT_REGISTERED`, `API_MISSING` and `FAILED`, for a placeholder backend's `FAILED`, and from `0.3.1` for a `NOT_ENABLED` read while the plugin runs as another instance than the one detected.
+- `describe()` never includes the reason. `describe()` plus `reason()` is the owner's line.
+- From `0.4.10`, `line()` returns that line: `describe()` alone when there is no reason, and otherwise `describe()`, a full stop, one space and `reason()`. Before `0.4.10` a plugin joins the two itself, as `status.reason() == null ? status.describe() : status.describe() + ". " + status.reason()`. A [`DiagnosticReport`](/docs/modules/platform/diagnostics) takes it as a line without a label, `DiagnosticReport.Line.redacted("", status.line())`: the reason of a `FAILED` status quotes the class and message of an exception another plugin threw, and `Line.redacted` passes the line through [`Redaction.hide`](/docs/modules/platform/diagnostics#redaction).
+- From `0.4.20`, the static `HookStatus.summary(String label, List<HookStatus> statuses)` joins the `describe()` of each status of a group into one line for the log, and the static `HookStatus.active(Collection<HookStatus> statuses)` names the integrations that are on or still loading their items, for a chart. [Logging and charting the integrations](#logging-and-charting-the-integrations) shows both.
+
+The constructor throws `NullPointerException` for a `null` plugin or state, and `IllegalArgumentException` for a blank reason.
+
+### Detected
+
+`Detected<T>` holds one integration's result: `status()` and `provider()`. `provider()` is non-null exactly when detection turned the integration on (`ON` or `LOADING`).
+
+Every status is read when asked. An integration bound to its plugin reads `NOT_ENABLED` (no version) while that plugin is disabled, and the status found at detection again once it is enabled. `provider()` stays set after the plugin disables; its calls then give their empty answers. The Vault economy and a VaultUnlocked currency are the exception: their status is fixed and changes only through a new lookup.
+
+An integration stays bound to the plugin instance found at detection. When a plugin manager unloads an integration plugin and loads it again, the server holds a new instance under the same name, and the integration keeps the old, disabled one: it stays off and its status stays `NOT_ENABLED` until the plugin detects again. From `0.3.1`, that `NOT_ENABLED` status carries a reason, which `describe()` plus `reason()` (from `0.4.10`, `line()`) shows to the owner:
+
+```text
+ItemsAdder installed but not enabled. ItemsAdder was loaded again as a new plugin instance after this plugin detected it, and this plugin still holds the old one. Restart the server to use ItemsAdder again, or run this plugin's reload command if it detects ItemsAdder again.
+```
+
+`CustomItems.statuses()` gives the same reason. Before `0.3.1` the status has no reason in this case. A `NOT_ENABLED` whose plugin is simply disabled has no reason in any version.
+
+`Detected` is immutable and safe to read from any thread. Its public constructor `Detected(HookStatus status, @Nullable T provider)` gives a fixed status, which suits tests:
+
+```java
+EconomyProvider testEconomy = Mockito.mock(EconomyProvider.class);
+Detected<EconomyProvider> fake = new Detected<>(
+    new HookStatus("Vault", HookState.ON, "1.7.3", null), testEconomy);
+```
+
+The constructor throws `IllegalArgumentException` when the state is `ON` or `LOADING` and the provider is `null`, or any other state is given a provider.
+
+### Logging and charting the integrations
+
+From `0.4.20`, two static methods of `HookStatus` turn the statuses of a group of integrations into a line for the log and into the values of a chart:
+
+| Method | Returns |
+|---|---|
+| `summary(String label, List<HookStatus> statuses)` | One line: the label, a colon and one space, then the `describe()` of each status in the order of the list, joined with a semicolon and one space, then a full stop, as in `Economy: Vault on; PlayerPoints not installed.` An empty list gives `<label>: none.` |
+| `active(Collection<HookStatus> statuses)` | The `plugin()` of each status whose state is `ON` or `LOADING`, in the order of the collection. A name that occurs more than once is kept once, where it first occurs. The list is unmodifiable, and empty when no integration works. |
+
+The line of `summary` is built from `describe()` alone and never includes a `reason()`, which can quote an exception another plugin threw. It holds only the label, the plugin names, the versions the integration plugins declare and the words of each state, so a plugin logs it as it is. `CustomItems.detect` builds its `Custom item plugins:` line with `summary`, and the line is the same as before `0.4.20`. A `null` label, list, collection or element throws `NullPointerException`. Both methods may be called from any thread, with a list or collection that no other thread changes during the call.
+
+The plugin of [Wiring it up at enable](#wiring-it-up-at-enable) gathers its statuses in two methods that read each status again on every call. `CustomItems.detect` already logs a line that names every custom item plugin, so the line at enable names the other integrations, and the chart takes all of them:
+
+```java
+private List<HookStatus> hookStatuses() {
+    List<HookStatus> all = new ArrayList<>();
+    all.add(economy.status());
+    all.add(permissions.status());
+    all.add(regions.status());
+    all.addAll(placeholders.statuses());
+    return all;
+}
+
+private List<HookStatus> statuses() {
+    List<HookStatus> all = new ArrayList<>(items.statuses());
+    all.addAll(hookStatuses());
+    return all;
+}
+```
+
+At the end of `onEnable`, once every integration is detected, the plugin logs one line and adds one chart to the `MetricsBuilder` of [taffy-metrics](/docs/modules/metrics#starting-metrics) before it starts metrics:
+
+```java
+getLogger().info(HookStatus.summary("Integrations", hookStatuses()));
+metrics = metricsBuilder
+    .addChart(MetricChart.stringList("integrations_active", () -> HookStatus.active(statuses())))
+    .start();
+```
+
+```text
+Integrations: Vault on; LuckPerms on; WorldGuard not installed; PlaceholderAPI on; MiniPlaceholders not installed.
+```
+
+bStats shows the chart as an advanced pie of how many servers run each integration, and FastStats receives it as a string array metric. Each name is kept once, so no server counts twice. In the statuses `taffy-hooks` gives, each name is a constant of the module that names the integration, such as `Vault`, `VaultUnlocked` or `ItemsAdder`, so the values hold no personal data, as [What a chart may report](/docs/modules/metrics#what-a-chart-may-report) requires. `taffy-hooks` does not depend on `taffy-metrics`, so a plugin that charts its integrations adds both modules.
+
+The supplier calls `statuses()` on every read, and every status is read when asked, as under [Detected](#detected), so each report shows the integrations as they are at that read:
+
+- An integration that was on at detection drops out of the chart while its plugin is disabled, and is back once the same plugin instance is enabled again. The Vault economy and a VaultUnlocked currency are the exception: their status is fixed, so they stay in the chart while Vault is disabled, until they are looked up again.
+- An integration whose plugin was not enabled at detection stays `NOT_ENABLED` until the plugin detects again.
+- An economy that registers with Vault after enable shows once the economy is looked up again, as from the `EconomyWatcher` of the example or in a [`VaultWatch`](/docs/modules/hooks/economy#vaultwatch), since the supplier reads the latest result.
+
+`Detected`, `CustomItems` and `PlaceholderRegistration.statuses()` may be read from any thread, so the supplier keeps the [supplier contract](/docs/modules/metrics#the-supplier-contract) of `taffy-metrics`. The versions of the integrations that work go into a [drilldown chart](/docs/modules/metrics#drilldown-charts) the same way.

@@ -1,0 +1,72 @@
+---
+title: "NPCs"
+description: "NpcProvider detects one NPC plugin, answers where an NPC stands and passes the clicks players make on NPCs to one listener."
+---
+
+<Callout type="info" title="From 0.4.12">
+`NpcProvider`, `NpcPlugin` and the NPC catalog aliases are available from Taffy `0.4.12`. Earlier versions have no NPC hooks.
+</Callout>
+
+`NpcProvider.detect(Plugin owner, ErrorReports errors, boolean switchedOn, NpcPlugin plugin)` detects one NPC plugin the way [`PermissionProvider`](/docs/modules/hooks/permissions) detects LuckPerms, reporting a detection failure under `hook.<plugin key>`. The provider answers where an NPC stands and passes the clicks players make on NPCs to one listener. It makes, changes and removes no NPC. Call `detect` on the server thread while the plugin is enabled, normally in `onEnable`. To detect again, such as when the plugin reloads its settings, close the held provider, then detect again. `NpcPlugin.byKey` reads the plugin from a config value such as `fancynpcs`. A later version may add `NpcPlugin` constants, so a `switch` over `NpcPlugin` keeps a `default` branch.
+
+```java
+Detected<NpcProvider> detected = NpcProvider.detect(this, errors, true, NpcPlugin.CITIZENS);
+NpcProvider npcs = detected.provider();
+if (npcs != null) {
+    npcs.onClick((player, id) -> {
+        if (id.equals(settings.crateNpc())) {
+            crates.open(player);
+        }
+    });
+}
+```
+
+An NPC is named by its id, which is text in one form for each NPC plugin:
+
+| `NpcPlugin` | Installed as | Built against | An NPC id is |
+|---|---|---|---|
+| `CITIZENS` | `Citizens` | `citizensapi` `2.0.44-SNAPSHOT` | The number Citizens gives the NPC and shows in `/npc list`, in decimal with no sign and no leading zero, as in `12`. Only the NPCs of Citizens' default registry are read, the ones made with `/npc create`. An NPC another plugin keeps in a registry of its own is neither found nor passed on. |
+| `FANCYNPCS` | `FancyNpcs` | FancyNpcs `2.12.1` | The name given in `/npc create`, as in `shopkeeper`. FancyNpcs finds a name in any case, and a click passes the name as FancyNpcs holds it. While FancyNpcs' `player-npcs` feature is on, two players may each hold an NPC of one name: the lookup gives the first FancyNpcs finds, and a click on either passes the same name. |
+| `ZNPCSPLUS` | `ZNPCsPlus` | ZNPCsPlus API `2.0.0` | The id given in `/npc create`, as in `shopkeeper`. ZNPCsPlus keeps an id in lower case and finds it in any case, and a click passes it in lower case. |
+
+| Method | Behaviour |
+|---|---|
+| `NpcPlugin plugin()` | The NPC plugin the provider reads. |
+| `boolean available()` | The provider is not closed and its NPC plugin is enabled. |
+| `@Nullable Location location(String id)` | A copy of where the NPC stands now, or `null`. |
+| `void onClick(BiConsumer<Player, String> listener)` | Sets the listener that receives the player and the NPC id of every click, in place of the one set before. |
+| `void close()` | Unregisters the provider's listener and drops the click listener. `available()` then answers `false` and `location` answers `null`. A second call does nothing. |
+
+## Where an NPC stands
+
+`location(String id)` answers `null` when:
+
+- the provider is not available;
+- the id is not of the NPC plugin's form, or names no NPC;
+- the NPC is not spawned: a despawned Citizens NPC, a FancyNpcs NPC whose `spawnEntity` setting is off, or a ZNPCsPlus NPC that is not enabled;
+- the world the NPC stands in is not loaded;
+- the lookup failed, which is logged at most once a minute and reported under `hook.<plugin key>`.
+
+FancyNpcs loads its NPCs five seconds after it is enabled, so a lookup from `onEnable` finds none of them. Look an NPC up when it is needed, or on a later tick.
+
+Call `location` on the main thread on Paper. On Folia call it on the global region thread, and for Citizens, whose NPC is an entity, on the region thread that owns the NPC.
+
+## Clicks
+
+`detect` registers one listener of the NPC plugin's click events for the plugin, whether or not `onClick` was called. `close()` unregisters it, and the server unregisters it with the plugin's other listeners when the plugin disables, so `onDisable` needs no call. `onClick` only sets which listener receives the clicks: a second call replaces the first listener, and no listener is called after `close()`.
+
+The listener receives a click on any NPC of the NPC plugin, also one the plugin does not use, so it compares the id first. It is not told a left click from a right click.
+
+| | Citizens | FancyNpcs | ZNPCsPlus |
+|---|---|---|---|
+| Event read | `NPCRightClickEvent`, `NPCLeftClickEvent` | `NpcInteractEvent` with the trigger `LEFT_CLICK` or `RIGHT_CLICK` | `NpcInteractEvent` |
+| Right click | Passed once: Citizens fires for the main hand only. | Passed once: FancyNpcs fires for the main hand only. | Passed once: ZNPCsPlus lets one interaction of a player through in 100 milliseconds, which leaves out the off hand. |
+| Left click | Passed only for a hit that did no damage, as on a protected NPC, which a Citizens NPC is unless its owner changed that. | Passed. | Passed. |
+| Not passed | A click on an NPC outside the default registry. | A click inside the NPC's own interaction cooldown, and an interaction another plugin starts through FancyNpcs' API. | |
+| Thread of the event | The thread that owns the player. | The thread that owns the player. | A network thread. |
+
+A click another plugin cancelled in the NPC plugin's event is not passed.
+
+The listener always runs on the thread that owns the player: the main thread on Paper, and on Folia the player's region thread. For Citizens and FancyNpcs it runs inside the NPC plugin's event. ZNPCsPlus fires its event off that thread, so Taffy hands the click to the player's scheduler for the plugin and the listener runs on the player's next tick. A click of a player who left before that tick is dropped, and so is one that arrives while the plugin is disabled.
+
+A listener that throws is logged at most once a minute, reported under `hook.<plugin key>`, and goes on receiving clicks. A click event that could not be read, and a click that could not be handed to the player's thread, are logged and reported the same way.

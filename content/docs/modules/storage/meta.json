@@ -1,0 +1,11 @@
+{
+  "title": "taffy-storage",
+  "pages": [
+    "settings",
+    "starting",
+    "running-work",
+    "threads",
+    "migrations",
+    "diagnostics"
+  ]
+}

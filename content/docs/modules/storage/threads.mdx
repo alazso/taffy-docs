@@ -1,0 +1,41 @@
+---
+title: "Threads"
+description: "The threads and pools Storage owns for each dialect, and which methods may be called from which thread."
+---
+
+`Storage` owns its threads. `start` creates `asyncThreads` daemon threads named `<name>-db-1`, `<name>-db-2` and so on, where `<name>` is the plugin name, and `close` stops them.
+
+| Dialect | Writes | Reads | Pools |
+|---|---|---|---|
+| SQLite | One extra thread `<name>-db-writer`, one write at a time in submission order, through a pool of one connection named `<name>-writer`. | The `<name>-db-N` threads, through read-only connections from the pool `<name>-reader` (`Pool.maxSize` connections). | Two |
+| MySQL, MariaDB, PostgreSQL | The `<name>-db-N` threads. | The same threads. | One, named `<name>` |
+
+Every SQLite connection opens with `journal_mode=WAL`, `synchronous=FULL`, `busy_timeout=5000` and `foreign_keys=true`, so foreign keys are enforced. Read connections also run `PRAGMA query_only = ON`, and from `0.4.0` the writer connection opens with `transaction_mode=IMMEDIATE`. On a server, every connection has [the socket timeout](/docs/modules/storage/settings#the-socket-timeout) of its `Server` during normal work, 30 seconds unless set: a statement that waits longer for the server, a lock wait included, fails and its connection is closed. Migrations run without that timeout.
+
+<Callout type="warn" title="Writes run at the same time on a server">
+On SQLite every write runs one at a time on the writer thread, so work that reads a row and then writes a value computed from it is correct there. On MySQL, MariaDB and PostgreSQL writes run in parallel on up to `asyncThreads` threads, each in a transaction on a connection of its own, in no order relative to each other, and the same work loses an update. Such work writes with a single conditional or relative `UPDATE` (`SET balance = balance + ?`, `WHERE id = ? AND state = ?`), or selects the row with [`Dialect.forUpdate()`](/docs/modules/storage/running-work#dialect-sql).
+
+On MySQL and MariaDB a transaction reads from the snapshot its first select took (`REPEATABLE READ`). A select without `forUpdate()` that runs again inside one `TxWork` sees the same rows however often it runs, whatever other transactions committed meanwhile. A loop that reads, computes and writes with a condition until its write counts a row therefore runs one `TxWork` per attempt, or reads with `forUpdate()`, which reads the newest committed row.
+</Callout>
+
+## Where stages run
+
+- The future of work completes on a database thread after the transaction has ended and the connection is back in the pool, so a stage chained onto it never holds the connection or sees an open transaction.
+- The future of `read` and `readRetrying` completes on the thread that ran the work.
+- On SQLite, the futures of `async`, `asyncRetrying` and `start` complete on a read thread, not on the writer thread. With more than one read thread, the futures of two writes may complete in another order than the writes, which still commit in submission order.
+- A stage chained without an executor runs on that database thread and holds it. The `Executor` from `executor()` runs tasks that use no connection on the database threads (the read threads on SQLite); it refuses new tasks with `RejectedExecutionException` once `close` has begun.
+- A `Tx` is confined to the thread that opened it. Bukkit and Paper API calls do not belong on a database thread: hop to the right thread with the [Scheduler](/docs/modules/platform).
+
+```java
+deposit(player.getUniqueId(), amount).whenComplete((done, failure) ->
+    scheduler.entity(player, () -> player.sendMessage(Component.text(
+        failure == null && done ? "Deposited." : "The deposit failed."))));
+```
+
+<Callout type="error" title="Waiting on a database thread">
+Work, a task from `executor()`, or a stage on a database thread that blocks on the future of other database work holds its thread while it waits. That wait ends only once another `<name>-db-N` thread is free. With `asyncThreads` at 1, or storage from `Storage.over`, such a wait never ends. On SQLite, work must never wait for another write at all: that write queues behind it on the one writer thread and never runs.
+</Callout>
+
+## Thread safety
+
+Every `Storage` method may be called from any thread, `backup` included, except `close`, which must not be called from a database thread. `Params` and `Row` belong to one statement or result and are not thread-safe. A `Tx` is usable only on its own thread while its work runs.

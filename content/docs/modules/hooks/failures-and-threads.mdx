@@ -1,0 +1,61 @@
+---
+title: "Failures and threads"
+description: "The detection rule every integration follows, what is warned and what is reported, and the thread rules of the module."
+---
+
+Detection follows one rule for every integration:
+
+- Not visible, or lacking the API: one warning, not reported.
+- Could not be hooked (threw, or a method it calls is missing): `FAILED`, one warning, and a report to `ErrorReports` under `hook.<name>`, the integration plugin's name in lower case.
+- An `Error` other than a `LinkageError` propagates.
+
+Beyond these, `CustomItems.detect` logs one line naming every custom item plugin's state, and `register` warns about a placeholder backend that is installed but not enabled. No other state is logged.
+
+A failure inside a later call is logged at most once a minute per kind of call, with its stack the first time. These sources reach `ErrorReports`:
+
+| Source | Reported for |
+|---|---|
+| `hook.itemsadder`, `hook.nexo`, `hook.oraxen`, `hook.headdatabase`, and from `0.4.12` `hook.craftengine` and `hook.mmoitems` | A failed detection, an item that could not be built, and from `0.4.7` an items-loaded callback that threw. |
+| `hook.vault` | A lookup that failed, once per lookup. From `0.4.7`, once per change of status when the lookup is given the previous result or runs in a `VaultWatch`. |
+| `hook.playerpoints` | From `0.4.7`. A failed detection. |
+| `hook.luckperms` | A failed detection, every failed call, and from `0.3.2` a push of a saved write that threw. |
+| `hook.worldguard` | A failed detection, and every failed lookup. From `0.4.12`, also every failed build check. |
+| `hook.floodgate`, `hook.geyser-spigot` | From `0.4.3`, a failed detection, and every failed check of a player. |
+| `hook.decentholograms`, `hook.fancyholograms`, `hook.holograms`, `hook.hologramlib` | A failed detection, and every failed hologram call. |
+| `hook.displays` | From `0.4.11`, a failed spawn, text change or removal of a display hologram, and a line MiniMessage refuses. |
+| `hook.citizens`, `hook.fancynpcs`, `hook.znpcsplus` | From `0.4.12`, a failed detection, a failed lookup of an NPC's location, a click that could not be read or handed to the player's thread, and a click listener that threw. |
+| `hook.placeholderapi`, `hook.miniplaceholders` | A backend that refused the placeholders or threw while registering them. |
+| `condition.<type>` | From `0.4.14`, a condition type that threw while a `ConditionRegistry` built or tested a condition. |
+
+Reading an item's id, resolving a placeholder and, from `0.4.7`, a refresh of a `PlaceholderCache` log a failure and do not report it. Install a target on `ErrorReports` to send these reports somewhere; see [taffy-platform](/docs/modules/platform) and [taffy-metrics](/docs/modules/metrics).
+
+A `null` argument throws `NullPointerException`, except where a parameter is marked `@Nullable`, and except a reference given to `CustomItemRef.parse`, `CustomItems.create` or `CustomItems.build`, which throws `IllegalArgumentException`.
+
+| Type | Thread |
+|---|---|
+| `CustomItems.detect`, `PermissionProvider.luckPerms`, `RegionProvider.worldGuard`, `PlaceholderExpansionBuilder.register` | The server thread, in `onEnable`. |
+| `BedrockProvider.detect` | The server thread, in `onEnable`. |
+| `HologramProvider.detect` | The server thread while the plugin is enabled, normally in `onEnable`, and again after the held provider is closed. |
+| `HologramProvider.displays` | From `0.4.11`. The server thread while the plugin is enabled, normally in `onEnable`, and again after the held provider is closed. |
+| `EconomyProvider.vault` | In `onEnable`, on the first tick, and from `EconomyWatcher` on the thread that fires the service event. |
+| `PlaceholderRegistration.unregister` | The server thread, at the start of `onDisable`, after `ComfiConfConnection.close` when the plugin uses taffy-comficonf. |
+| `CustomItems` calls | The thread that owns the item. |
+| `CustomItems.close` | The server thread, before the plugin detects again. |
+| The items-loaded callback of `CustomItems.detect` | From `0.4.7`. Called by Taffy on the thread the item plugin fires its event on: the server thread on Paper, a ticking thread on Folia. |
+| `EconomyProvider` calls | The thread `thread(UUID)` names. From `0.3.2` `balance`, `has`, `withdraw` and `deposit` of the Vault provider throw `IllegalStateException` on any other thread. From `0.4.7` the PlayerPoints provider names `ThreadTag.ASYNC` for every player and throws `IllegalStateException` on the main thread on Paper and on every region thread and the global region thread on Folia. From `0.4.13` the VaultUnlocked provider names `ThreadTag.GLOBAL` and the ExcellentEconomy provider `ThreadTag.ASYNC`, and each throws `IllegalStateException` on any other kind of thread. |
+| `PermissionProvider` writes | Off the server thread; they block until saved. From `0.3.2` a write on a server thread throws `IllegalStateException`, in `onDisable` too. |
+| `RegionProvider.regionsAt` | Any thread. |
+| `RegionProvider.canBuild` | From `0.4.12`. The thread that owns the player: the main thread on Paper, the player's region thread on Folia. |
+| `BedrockProvider.bedrock` | The thread that asks. `Prompts` asks on the player's entity thread. |
+| `HologramProvider` calls | The server's global thread: the main thread on Paper, the global region thread on Folia. |
+| `DisplayHolograms` calls | From `0.4.11`. Any thread. The entities change on the region thread of the hologram's location. |
+| `HologramProvider.close` | The thread that disables the plugin, in `onDisable`, after `PlaceholderRegistration.unregister` and `Menus.shutdown` and before `Scheduler.close()`. On Folia that is the global region thread only when the plugin disables itself from there. Before detecting again, the server's global thread. |
+| `NpcProvider.detect` | From `0.4.12`. The server thread while the plugin is enabled, normally in `onEnable`, and again after the held provider is closed. |
+| `NpcProvider.location` | From `0.4.12`. The main thread on Paper. On Folia the global region thread, and for Citizens the region thread that owns the NPC. |
+| `NpcProvider.onClick` | From `0.4.12`. Any thread. |
+| The click listener of `NpcProvider.onClick` | From `0.4.12`. Called by Taffy on the thread that owns the player. |
+| `Detected`, `HookStatus`, `PlaceholderRegistration.statuses()` | Any thread. From `0.4.20`, `HookStatus.summary` and `HookStatus.active` with a list or collection that no other thread changes during the call. |
+| Placeholder handlers | Called from any thread by PlaceholderAPI. |
+| `PlaceholderCache` | Any thread. `refresh` runs on the thread that called `get`. |
+| `ConditionRegistry.register`, `isRegistered`, `types`, `build` | From `0.4.14`. Any thread. A plugin's own `ConditionType` runs on the thread that called `build`. |
+| `Condition.test`, `ConditionDenial.result` | From `0.4.14`. The thread that owns the player: the main thread on Paper, the player's region thread on Folia. |

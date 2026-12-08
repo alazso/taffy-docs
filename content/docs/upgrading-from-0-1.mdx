@@ -332,7 +332,7 @@ Two additions are there for a plugin that wants them:
 The docs of this release also describe a move that needs no new Taffy version and has no changelog entry: a
 plugin that still reads `JavaPlugin.getConfig()` beside a `ConfigHolder` keeps old values after a reload and after
 a save in the editor.
-[Moving a plugin off getConfig()](/docs/modules/config#moving-a-plugin-off-getconfig) describes the move and what
+[Moving a plugin off getConfig()](/docs/modules/config/moving-off-getconfig) describes the move and what
 the server owner sees after it.
 
 ## 0.3.0
@@ -370,7 +370,7 @@ stack trace.
 
 **Migration:** give each of these an item material. A plugin that reads layouts or settings from a file catches
 the `IllegalArgumentException` of `register` and `reload` and shows its message to the owner, as
-[Reload](/docs/modules/gui#reload) shows; a refused `reload` leaves the layouts as they were.
+[Reload](/docs/modules/gui/lifecycle#reload) shows; a refused `reload` leaves the layouts as they were.
 
 ```java title="0.2"
 // MenuLayouts.shop() holds ItemLayout.of("buy", List.of(13), Material.WALL_TORCH).action("buy")
@@ -421,8 +421,8 @@ ItemLayout close = ItemLayout.of("close", List.of(26), Material.BARRIER).action(
 ```
 
 `ItemLayout.of(id, slots, material)` and the `ItemLayout` methods that replace a value are there in `0.2` too, so
-an item built through them needs no change. [Building a layout in code](/docs/modules/gui#building-a-layout-in-code)
-and [Enable and disable](/docs/modules/gui#enable-and-disable) show each type in a plugin.
+an item built through them needs no change. [Building a layout in code](/docs/modules/gui/layouts#building-a-layout-in-code)
+and [Enable and disable](/docs/modules/gui/lifecycle#enable-and-disable) show each type in a plugin.
 
 ### MenuLayout takes its items as a collection
 
@@ -544,7 +544,7 @@ component.
 **Migration:** give each clickable row a key that stays the same while the row shows the same thing, as in
 `Frame.Entry.click(icon, handler).key(listing.id().toString())`. A row with no key whose icon changes on every
 redraw, such as an animated one, otherwise drops the clicks of the window after each redraw.
-[Frame](/docs/modules/gui#frame) shows a keyed list.
+[Frame](/docs/modules/gui/writing-a-menu#frame) shows a keyed list.
 
 ```java title="0.2"
 Frame.Entry row = Frame.Entry.click(icon(listing), click -> buy(click, listing));
@@ -572,7 +572,7 @@ held the session with `busy(true)` let the same claim run a second time. A handl
 
 **Migration:** a handler that takes `busy(true)` for work outside `Menus.load`, and relied on a later load or a
 failing handler to release it, calls `session.busy(false)` on the viewer's entity thread when its work ends, on
-success and on failure. [Exclusive buttons](/docs/modules/gui#exclusive-buttons) shows such a handler.
+success and on failure. [Exclusive buttons](/docs/modules/gui/click-safety#exclusive-buttons) shows such a handler.
 
 ```java title="0.2"
 frame.action("claim", Frame.Spec.click(click -> {
@@ -595,7 +595,7 @@ frame.action("claim", Frame.Spec.click(click -> {
 
 `PromptRequest` has `abandoned` as a fifth record component: a `Consumer<PromptEnd>` that runs once when an ask
 ended and the prompts opened no menu for it, as
-[When an ask opens no menu](/docs/modules/gui#when-an-ask-opens-no-menu) describes. Every
+[When an ask opens no menu](/docs/modules/gui/prompts#when-an-ask-opens-no-menu) describes. Every
 `new PromptRequest(question, initial, origin, answer)` compiles and behaves as in `0.2`, with a step that does
 nothing, and `request.abandoned(step)` gives a copy with a step. `PromptEnd` and `PromptMode` may gain constants
 in a later release.
@@ -619,7 +619,7 @@ if (request instanceof PromptRequest(var question, var initial, var origin, var 
 
 ### Menus read their text through a TextSource
 
-The menus and prompts hold a [`TextSource`](/docs/modules/gui#text-source), a function from a locale, a lang key
+The menus and prompts hold a [`TextSource`](/docs/modules/gui/text#text-source), a function from a locale, a lang key
 and its placeholders to a `Component`, and no longer the `Messages`. `Menus.Parts.of` still takes the plugin's
 `Messages` and reads them as before, so a plugin that passes them changes nothing there. `Menus.Parts.messages()`
 and `MenuText.messages()` are gone; `Menus.Parts.text()` and `MenuText.source()` give the `TextSource`, whose
@@ -640,7 +640,7 @@ Component note = menus.text().source().render(locale, "gui.shop.note");
 ### Answer has a third result
 
 `Answer.Later(CompletableFuture<Answer>)` is a third result of a `PromptRequest` answer function, as
-[Text prompts](/docs/modules/gui#text-prompts) describes. `Answer` is sealed, so a `switch` over it that names
+[Text prompts](/docs/modules/gui/prompts) describes. `Answer` is sealed, so a `switch` over it that names
 `Accept` and `Retry` and has no `default` branch no longer compiles, and one compiled against `0.2.2` throws a
 `MatchException` when it is given a `Later`. An answer function that returns an `Accept` or a `Retry` needs no
 change.
@@ -698,10 +698,10 @@ A plugin that uses `CustomItems`, `Detected` or `RegionProvider` reads four thin
 
 | Change | What the plugin reads |
 |---|---|
-| [Nexo, Oraxen and HeadDatabase have a loading state](/docs/modules/hooks#per-plugin) | Each of the three is `LOADING` in `statuses()` and makes `ready()` `false` until it has loaded its items, where it read `ON` and `ready()` read `true` during the load. `create` returns `null` for their ids during the load, as before. `resolve` and `idOrNull` read Nexo and Oraxen ids during the load, as before. |
-| [A reference whose hint names no plugin is offered to each plugin](/docs/modules/hooks#ids-and-references) | `create("gems:ruby")` builds the ItemsAdder item `gems:ruby`, where it returned `null` without asking any plugin. A reference that starts with a plugin's key or alias goes only to that plugin, as before. |
-| [A replaced plugin instance has a reason](/docs/modules/hooks#detected) | The `NOT_ENABLED` status of an integration whose plugin was loaded again as a new instance carries a reason for the owner, where it had none. The state and the provider are unchanged. |
-| [WorldGuard without WorldEdit is not visible](/docs/modules/hooks#regions) | `RegionProvider.worldGuard` gives `NOT_VISIBLE` with a reason that names the missing `WorldEdit` entry and reports nothing, where it gave `FAILED` with a report under `hook.worldguard`. The integration was off in both versions, and a plugin that lists `WorldEdit` beside `WorldGuard` under `dependencies.server` reads `ON`. |
+| [Nexo, Oraxen and HeadDatabase have a loading state](/docs/modules/hooks/custom-items#per-plugin) | Each of the three is `LOADING` in `statuses()` and makes `ready()` `false` until it has loaded its items, where it read `ON` and `ready()` read `true` during the load. `create` returns `null` for their ids during the load, as before. `resolve` and `idOrNull` read Nexo and Oraxen ids during the load, as before. |
+| [A reference whose hint names no plugin is offered to each plugin](/docs/modules/hooks/custom-items#ids-and-references) | `create("gems:ruby")` builds the ItemsAdder item `gems:ruby`, where it returned `null` without asking any plugin. A reference that starts with a plugin's key or alias goes only to that plugin, as before. |
+| [A replaced plugin instance has a reason](/docs/modules/hooks/wiring#detected) | The `NOT_ENABLED` status of an integration whose plugin was loaded again as a new instance carries a reason for the owner, where it had none. The state and the provider are unchanged. |
+| [WorldGuard without WorldEdit is not visible](/docs/modules/hooks/regions) | `RegionProvider.worldGuard` gives `NOT_VISIBLE` with a reason that names the missing `WorldEdit` entry and reports nothing, where it gave `FAILED` with a report under `hook.worldguard`. The integration was off in both versions, and a plugin that lists `WorldEdit` beside `WorldGuard` under `dependencies.server` reads `ON`. |
 
 The Nexo, Oraxen and HeadDatabase integrations each register a listener for the plugin, as the ItemsAdder one
 already did, so `CustomItems.detect` still runs while the plugin is enabled, normally in `onEnable`.
@@ -711,20 +711,20 @@ nothing to tell a finished load from one still running. When `detect` runs after
 of the plugin heard that load end in this server run, the integration reads `LOADING` and `ready()` reads `false`
 until their next items-loaded event, where `0.3.0` read `ON` and `true`. A plugin that waits for `ready()` before it
 builds bounds the wait, and builds what it can once the wait ends.
-[Per plugin](/docs/modules/hooks#per-plugin) describes each of the three.
+[Per plugin](/docs/modules/hooks/custom-items#per-plugin) describes each of the three.
 
 Three additions let a plugin deliver custom items it could only guess at before:
 
 - **Wait for item plugins to load.** `ready()` is `true` only once ItemsAdder, Nexo, Oraxen and HeadDatabase have
   each loaded their items, so a plugin that builds its menus or rewards once `ready()` is `true` no longer builds
-  them while one of the four knows no item. [Per plugin](/docs/modules/hooks#per-plugin) names the event that ends
+  them while one of the four knows no item. [Per plugin](/docs/modules/hooks/custom-items#per-plugin) names the event that ends
   each load.
 - **Read why an item did not build.** `CustomItems.build(String reference)` returns the item or a `Built.Reason`:
   `UNKNOWN_PLUGIN`, `PLUGIN_OFF`, `NOT_READY`, `UNKNOWN_ID` or `FAILED`. `create` still returns `null` for each of
-  them. [Why no item was built](/docs/modules/hooks#why-no-item-was-built) lists the reasons.
+  them. [Why no item was built](/docs/modules/hooks/custom-items#why-no-item-was-built) lists the reasons.
 - **Close `CustomItems` on reload.** `CustomItems.close()` unregisters every listener `detect` registered, so a
   reload command that detects again calls it first on the `CustomItems` it holds, as
-  [Detecting again](/docs/modules/hooks#detecting-again) shows. A plugin that detects once needs no `close()`.
+  [Detecting again](/docs/modules/hooks/custom-items#detecting-again) shows. A plugin that detects once needs no `close()`.
 
 One addition is in [taffy-platform](/docs/modules/platform/items#itembuilder):
 `ItemBuilder.deserializeOrThrow(String reference)` rebuilds the item of a `serialized:<base64>` reference or throws
@@ -760,7 +760,7 @@ thread is not the one `EconomyProvider.thread(player)` names. The message names 
 `Scheduler.dispatch`. The rule itself is not new: the `EconomyProvider` Javadoc states that every call runs on
 that thread. Until `0.3.1` nothing enforced it, so a call from a Folia region thread or an async thread ran
 unordered against the other callers of the economy. The check comes before anything in the economy is called, so
-a refused call moves no money. [The thread rule](/docs/modules/hooks#the-thread-rule) names the server check
+a refused call moves no money. [The thread rule](/docs/modules/hooks/economy#the-thread-rule) names the server check
 behind each tag.
 
 A call made on the main thread of a Paper server, or through `Scheduler.dispatch` on the thread `thread(player)`
@@ -832,20 +832,20 @@ Each addition is unused until a plugin calls it:
 
 - **Ask whether the money moved.** `EconomyResult.moved()` is `true` for `OK` and `OVERDRAWN`. A plugin that
   refuses a purchase on `status() != Status.OK` keeps the money of an `OVERDRAWN` withdraw and delivers nothing, so
-  branch on `moved()`, as [Charging a player](/docs/modules/hooks#charging-a-player-on-paper-and-folia) does.
+  branch on `moved()`, as [Charging a player](/docs/modules/hooks/economy#charging-a-player-on-paper-and-folia) does.
 - **Look the economy up with options.** `EconomyProvider.vault(VaultOptions options)` takes the owner, the error
   reports, the switch, the server kind and the scale as one object, with the two options below. The entry point of
   `0.3.0` is unchanged and gives the same result.
 - **Call the economy inline on the player's thread.** `VaultOptions.ThreadRule.ENTITY` makes `thread(player)`
   name the player's own thread while the player is online, for an economy plugin that is safe on region threads.
-  [The thread rule](/docs/modules/hooks#the-thread-rule) states what is no longer ordered under it.
+  [The thread rule](/docs/modules/hooks/economy#the-thread-rule) states what is no longer ordered under it.
 - **Let the economy decide an overdraft or a loan.** `VaultOptions.FundsCheck.NATIVE` answers `has` through Vault's
   `Economy.has` and lets `withdrawPlayer` decide a withdraw. A withdraw the economy refuses then gives `FAILED`,
   for a short balance too, and never `INSUFFICIENT` or `OVERDRAWN`, as
-  [The funds check](/docs/modules/hooks#the-funds-check) describes.
+  [The funds check](/docs/modules/hooks/economy#the-funds-check) describes.
 - **Store a balance above the money ceiling.** `Params.decimal(BigDecimal)` and `Row.decimal(String)` bind and
   read a decimal number of any magnitude, for a balance that passes `MoneyColumn.MAX` (about 9.22e14).
-  [Amounts above the money ceiling](/docs/modules/storage#amounts-above-the-money-ceiling) gives the column of each
+  [Amounts above the money ceiling](/docs/modules/storage/running-work#amounts-above-the-money-ceiling) gives the column of each
   dialect and the limits on SQLite.
 - **Refuse a signed amount that is out of range.** `Params.signedMoney(BigDecimal)` binds like `moneyOrNull` and
   throws `MoneyOutOfRangeException` above `MoneyColumn.MAX` in magnitude, where `moneyOrNull` stores `NULL`.
@@ -872,7 +872,7 @@ them can drop the workaround:
   `the economy plugin <name> is disabled` while the plugin that registered the economy is disabled, where the call
   reached that plugin. No money moves.
 
-[Economy](/docs/modules/hooks#economy) and [Permissions](/docs/modules/hooks#permissions) describe each of them.
+[Economy](/docs/modules/hooks/economy) and [Permissions](/docs/modules/hooks/permissions) describe each of them.
 
 ## 0.4.0
 
@@ -944,7 +944,7 @@ StorageSettings settings = StorageSettings.server(Dialect.MARIADB, server)
     .asyncThreads(4);
 ```
 
-[Settings](/docs/modules/storage#settings) lists every value with its default and its rule.
+[Settings](/docs/modules/storage/settings) lists every value with its default and its rule.
 
 ### SslMode has a fourth constant
 
@@ -976,8 +976,8 @@ String label = switch (server.sslMode()) {
 
 A plugin that built its JDBC URL itself, with no SSL setting, moves its owners to `PREFER` and they keep the
 encryption they have. `StorageSettings.Server` also takes a socket timeout and driver properties from `0.4.0`:
-[SSL modes](/docs/modules/storage#ssl-modes), [The socket timeout](/docs/modules/storage#the-socket-timeout) and
-[Driver properties](/docs/modules/storage#driver-properties) describe them.
+[SSL modes](/docs/modules/storage/settings#ssl-modes), [The socket timeout](/docs/modules/storage/settings#the-socket-timeout) and
+[Driver properties](/docs/modules/storage/settings#driver-properties) describe them.
 
 ### The version table is named after the plugin
 
@@ -1031,7 +1031,7 @@ StorageSettings pinned = settings.versionTable(settings.tablePrefix() + "schema_
 ```
 
 `StorageSettings.versionTable(String)` also gives a plugin whose tables have fixed names a version table beside
-them, as [The version table](/docs/modules/storage#the-version-table) describes.
+them, as [The version table](/docs/modules/storage/migrations#the-version-table) describes.
 
 ### More database threads than connections stop the start
 
@@ -1056,7 +1056,7 @@ StorageSettings settings = StorageSettings.sqlite("data.db").pool(StorageSetting
 ### A script the splitter cannot read stops the start
 
 A migration script that is still to run stops the start, before the SQLite backup and before any migration, when
-it holds what the [script rules](/docs/modules/storage#script-rules) cannot read: a single-quoted string that does
+it holds what the [script rules](/docs/modules/storage/migrations#script-rules) cannot read: a single-quoted string that does
 not end on the line it starts, a block comment that never closes or holds another block comment, `$$` outside a
 quoted string and outside a block comment, or, on MySQL and MariaDB, a quote directly after a backslash. The
 `StorageException` names the file and the line. In `0.3` such a script was split at the wrong place, or ran only
@@ -1153,7 +1153,7 @@ The checksum storage records for a migration script is the SHA-256 of its text w
 and with every line ending as a line feed. In `0.3` it was the SHA-256 of the script's exact bytes, and a script
 that differed from the one that ran even in its line endings stopped the start. A row `0.1.0` to `0.3.2` wrote is
 accepted when the script has the same text, with LF or CRLF endings and with or without a mark, so no row is
-rewritten. [Checksums](/docs/modules/storage#checksums) states the rule.
+rewritten. [Checksums](/docs/modules/storage/migrations#checksums) states the rule.
 
 **Migration:** a test that compares the stored checksum with the SHA-256 of the script's bytes compares it with the
 SHA-256 of the normalized text. A row written under `0.4.0` for a script with CRLF endings or a mark is not the
@@ -1256,7 +1256,7 @@ ConfigLoader files = new ConfigLoader(getDataPath(), () -> getResource(ConfigLoa
 ```
 
 A plugin whose shipped file always carried a whole-number `config-version` changes nothing.
-[A file without a version](/docs/modules/config#a-file-without-a-version) describes the baseline.
+[A file without a version](/docs/modules/config/config-loader#a-file-without-a-version) describes the baseline.
 
 ### The message for a file that is not UTF-8 names the line
 
@@ -1280,8 +1280,8 @@ boolean encoding = failure.getMessage().startsWith("config.yml is not saved as U
 
 A plugin that would rather load such a file, as Bukkit's `YamlConfiguration.loadConfiguration` does, reads it with
 `StrictYaml.readLenient`, `YamlFolder.lenient` or `Messages.loadLenient`, which are new in `0.4.0`:
-[StrictYaml](/docs/modules/config#strictyaml),
-[Files saved in a legacy code page](/docs/modules/config#files-saved-in-a-legacy-code-page) and
+[StrictYaml](/docs/modules/config/file-helpers#strictyaml),
+[Files saved in a legacy code page](/docs/modules/config/yaml-folder#files-saved-in-a-legacy-code-page) and
 [Messages](/docs/modules/platform/messages) describe them. `Messages` also names the line in the warning for a
 language file it skips.
 
@@ -1430,7 +1430,7 @@ for the plugin `My-Plugin` under the prefix `myplugin_`:
 
 Later starts log nothing, because the new table exists. A server on SQLite keeps `schema_version` and sees no line.
 A plugin that set `StorageSettings.versionTable` to the earlier name keeps that table, and no line is logged.
-[The version table](/docs/modules/storage#the-version-table) describes the copy.
+[The version table](/docs/modules/storage/migrations#the-version-table) describes the copy.
 
 Where `<prefix>schema_version` holds only rows of another plugin, nothing is copied and the start logs once, for
 the same plugin and prefix:
@@ -1446,7 +1446,7 @@ build recorded starts on an LF build too. One limit remains: a row recorded from
 or mixed line endings is accepted only while the script still has those exact bytes. A script whose text changed
 still stops the start with `changed after it ran on this database`. That holds on the first start under `0.4.0`
 too, while the rows are still in `<prefix>schema_version`: the start stops before anything is copied or run.
-[Checksums](/docs/modules/storage#checksums) states the rule, and
+[Checksums](/docs/modules/storage/migrations#checksums) states the rule, and
 [The checksum ignores line endings and a byte order mark](#the-checksum-ignores-line-endings-and-a-byte-order-mark)
 what it changes for a plugin.
 
@@ -1468,7 +1468,7 @@ An upgrade logs one line that names the versions and the copy, and the shipped k
 
 Every value of the owner's file is kept, and the way it is written can change: quotes, the form of a number, the
 place of an added key and comments inside a list, as
-[What an upgrade rewrites](/docs/modules/config#what-an-upgrade-rewrites) lists. From `0.4.0` a text longer than 80
+[What an upgrade rewrites](/docs/modules/config/config-loader#what-an-upgrade-rewrites) lists. From `0.4.0` a text longer than 80
 columns stays on one line in the saved file, through an upgrade and through a save from the ComfiConf editor.
 
 ## 0.4.1
@@ -1519,7 +1519,7 @@ change. `0.4.2` moves one failure from the server to the build and corrects two 
 | Change | Affects | Action |
 |---|---|---|
 | [A group inside so.alaz.taffy is refused](/docs/gradle-plugins#the-shadow-jar) | a build whose project group is `so.alaz.taffy` or a package inside it, such as `so.alaz.taffy.shop`: `shadowJar` fails, where the build passed and the plugin threw `IllegalStateException` from `Relocation.check()` when it enabled | set `group` in `gradle.properties` to a package outside `so.alaz.taffy` |
-| [The Prompts of one plugin share a player's ask](/docs/modules/gui#text-prompts) | a plugin that builds a `Prompts` over each of two `Menus`: `ask` and `askLater` of one also end the ask the other holds for the player, whose `PromptRequest.abandoned()` gets `PromptEnd.REPLACED`, where the player held one ask in each and one chat line answered both | nothing, unless the plugin counted on a player holding two asks at once: ask one question at a time |
+| [The Prompts of one plugin share a player's ask](/docs/modules/gui/prompts) | a plugin that builds a `Prompts` over each of two `Menus`: `ask` and `askLater` of one also end the ask the other holds for the player, whose `PromptRequest.abandoned()` gets `PromptEnd.REPLACED`, where the player held one ask in each and one chat line answered both | nothing, unless the plugin counted on a player holding two asks at once: ask one question at a time |
 | [The secret key rule leaves a plain token word as written](/docs/modules/metrics#anonymizing) | a plugin whose own exception message writes a secret after another word, a space, the plain word `token`, `tokens`, `secret` or `secrets` and a `:`, such as `the token: abc`: the value was sent as `[redacted]` and is now sent when it is shorter than 6 characters or has no digit among its first 65. A value such as the one in `Bot token: abc123`, and a value after any other character, as in `login failed, token: abc`, is still `[redacted]` | name the key in full, as in `bot-token: abc`, or leave the value out of the message |
 
 The error reports of `taffy-metrics` also hide more with no change in the plugin: a Windows path with a space or
@@ -1549,11 +1549,11 @@ Every signature of `0.4.2` is still there. Two things in a plugin's source can n
 - A `switch` expression over `PromptMode` with no `default` branch needs one, or a branch for the new
   `PromptMode.DIALOG`.
 
-The release adds [`BedrockProvider`](/docs/modules/hooks#bedrock-players) to `taffy-hooks`, which needs no
+The release adds [`BedrockProvider`](/docs/modules/hooks/bedrock) to `taffy-hooks`, which needs no
 dependency in the plugin's build, only `floodgate` and `Geyser-Spigot` in `paper-plugin.yml`, and to `taffy-gui`
-[text asked outside a menu](/docs/modules/gui#text-outside-a-menu) with `TextRequest`, prompts built over
+[text asked outside a menu](/docs/modules/gui/prompts#text-outside-a-menu) with `TextRequest`, prompts built over
 `Menus.Parts`, the public `Prompts.shutdown()` and the experimental
-[`PromptMode.DIALOG`](/docs/modules/gui#dialog-prompts).
+[`PromptMode.DIALOG`](/docs/modules/gui/prompts#dialog-prompts).
 
 One build that passed now fails. With a runtime library listed, a `loader:` key that has no value in
 `paper-plugin.yml` (nothing, spaces or only a comment after the colon, or one of `""`, `''`, `~` and `null`)
@@ -1747,7 +1747,7 @@ plugins {
 ```
 
 Every signature of `0.4.11` is still there. `0.4.12` adds `CustomItemPlugin.CRAFTENGINE` and
-`CustomItemPlugin.MMOITEMS`, which a plugin that uses [`CustomItems`](/docs/modules/hooks#custom-items) meets in
+`CustomItemPlugin.MMOITEMS`, which a plugin that uses [`CustomItems`](/docs/modules/hooks/custom-items) meets in
 three places.
 
 ### craftengine: and mmoitems: name a plugin
@@ -1809,7 +1809,7 @@ plugins {
 Every signature of `0.4.12` is still there, and a plugin changes nothing to move to `0.4.13`, with one exception
 for a plugin that has its own `EconomyProvider`, named below.
 
-`0.4.13` adds, in [`taffy-hooks`](/docs/modules/hooks#setting-a-balance-currency-names-and-receipts), seven default
+`0.4.13` adds, in [`taffy-hooks`](/docs/modules/hooks/economy#setting-a-balance-currency-names-and-receipts), seven default
 methods on `EconomyProvider`: `setBalance`, `currencyNameSingular`, `currencyNamePlural`, `currencySymbol`, `format`,
 `withdrawReceipt` and `depositReceipt`, with the record `EconomyReceipt`. A plugin's or a test's own
 `EconomyProvider` compiles unchanged and answers `UNSUPPORTED`, `null` and a receipt with no transaction id. A
@@ -1827,10 +1827,10 @@ The names, the symbol and `format` return the economy's own text, unchanged. It 
 economy plugin's own tags, which are not MiniMessage, so show it with `Component.text`.
 
 `0.4.13` also adds two economy backends, each for one named currency:
-[`EconomyProvider.vaultUnlocked`](/docs/modules/hooks#vaultunlocked-currencies) over the VaultUnlocked economy API
-and [`EconomyProvider.coinsEngine`](/docs/modules/hooks#excellenteconomy-coinsengine) over ExcellentEconomy, the
+[`EconomyProvider.vaultUnlocked`](/docs/modules/hooks/economy#vaultunlocked-currencies) over the VaultUnlocked economy API
+and [`EconomyProvider.coinsEngine`](/docs/modules/hooks/economy#excellenteconomy-coinsengine) over ExcellentEconomy, the
 plugin CoinsEngine was renamed to, with `EconomyWatcher.vaultUnlocked`, the record `EconomyCurrency` and the two
-calls that [list a backend's currencies](/docs/modules/hooks#listing-currencies). `EconomyProvider.vault` and a
+calls that [list a backend's currencies](/docs/modules/hooks/economy#listing-currencies). `EconomyProvider.vault` and a
 watcher made by `new EconomyWatcher(...)` read the Vault API only, exactly as on `0.4.12`.
 
 A plugin that adds one of the two backends lists its plugin under `dependencies.server`: `Vault` for VaultUnlocked,
@@ -1863,13 +1863,13 @@ plugins {
 
 Every signature of `0.4.13` is still there, and a plugin changes nothing to move to `0.4.14`.
 
-`0.4.14` adds, in [`taffy-config`](/docs/modules/config#items), `ConfigReader.item(String)` and
+`0.4.14` adds, in [`taffy-config`](/docs/modules/config/config-reader#items), `ConfigReader.item(String)` and
 `item(String, ItemKeys)`, which read an item definition out of a group of keys into the class `ItemSpec` without a
 running server, and `ItemSpec.overMaterial` and `overStack`, which give an `ItemBuilder` with the spec applied.
 `ItemKeys` names the keys to read, so a plugin that adopts the reader passes the key names its files already have
 and no owner file changes. A plugin that does not call `item` reads its files as on `0.4.13`.
 
-`0.4.14` adds, in [`taffy-hooks`](/docs/modules/hooks#conditions), `ConditionRegistry`, which builds the conditions
+`0.4.14` adds, in [`taffy-hooks`](/docs/modules/hooks/conditions), `ConditionRegistry`, which builds the conditions
 an owner lists in a config file (a `type`, the keys of that type and an optional `deny` text for each entry) into
 one `Condition` and tests them for a player in file order, stopping at the first denial. It holds the types
 `permission`, `world`, `papi` and `region`, and a plugin registers its own, an economy type included. A mistake in
@@ -1902,7 +1902,7 @@ plugins {
 }
 ```
 
-`0.4.15` adds, in [`taffy-storage`](/docs/modules/storage#generated-keys), `Tx.insert(String sql, String keyColumn,
+`0.4.15` adds, in [`taffy-storage`](/docs/modules/storage/running-work#generated-keys), `Tx.insert(String sql, String keyColumn,
 Tx.Binder binder)`, which runs an `INSERT` of one row and returns the key the database generated for it as a
 `long`. The key column is named in the call, so PostgreSQL returns that column and not the first one of the table;
 MySQL and MariaDB return the `AUTO_INCREMENT` value and SQLite the rowid. A statement that is not an `INSERT`, that
@@ -1919,7 +1919,7 @@ and the registry `Importers`, whose `byId` finds an importer without regard to c
 before a real run stay in the plugin, so a plugin with an import of its own keeps it until it moves to these types,
 and a plugin without one changes nothing.
 
-`0.4.15` adds, in [`taffy-gui`](/docs/modules/gui#animating-a-menu), `Menus.animate(MenuSession<S> session,
+`0.4.15` adds, in [`taffy-gui`](/docs/modules/gui/opening#animating-a-menu), `Menus.animate(MenuSession<S> session,
 Duration period, Predicate<MenuSession<S>> step)`, which runs `step` and redraws an open menu every `period`
 (whole ticks, at least one) until `step` returns `false`, the session closes, `Menus.shutdown` runs or `animate` is
 called again for the session. It is called on the viewer's entity thread like `rerender` and counts its ticks through
@@ -2030,7 +2030,7 @@ List<String> allowedPackagePrefixes)`, whose `classesOf`, `signatureViolationsOf
 `resourceFilesOf` run the checks of `ApiRules` over a plugin's own API module with the plugin's own list of allowed
 packages. The static methods check Taffy modules only, as on `0.4.18`.
 
-In [`taffy-storage`](/docs/modules/storage#failures), these are the differences to know about:
+In [`taffy-storage`](/docs/modules/storage/running-work#failures), these are the differences to know about:
 
 - A connection whose rollback fails, after work that threw or after a failed commit, is closed and never used
   again, and its pool opens another for the next work. A warning is logged and the failure of the rollback is
@@ -2039,7 +2039,7 @@ In [`taffy-storage`](/docs/modules/storage#failures), these are the differences 
   connection went back to its pool, where the commit of later work could write a transaction the failed rollback
   had left open. A connection lost to a database restart or a network failure is already closed when its rollback
   fails with `Connection is closed`: it is discarded the same way, but no warning is logged and nothing is
-  reported; [Failures](/docs/modules/storage#failures) has the details.
+  reported; [Failures](/docs/modules/storage/running-work#failures) has the details.
 - The Javadoc of `Storage.async`, `read`, `asyncRetrying`, `readRetrying` and `backup` now states that completing
   or cancelling the returned future does not stop the work. The behaviour is that of `0.4.18`.
 - [A money-safe transaction on Storage](/docs/money-safe-transactions) is a new guide for a plugin that keeps
@@ -2074,7 +2074,7 @@ Every signature of `0.4.19` is still there. `0.4.20` adds to `taffy-hooks`, `taf
 fixes `taffy-storage` and rule 10 of `Redaction`, and a plugin that uses none of the additions changes no code to
 move to it.
 
-`0.4.20` adds, in [`taffy-hooks`](/docs/modules/hooks#logging-and-charting-the-integrations), the static
+`0.4.20` adds, in [`taffy-hooks`](/docs/modules/hooks/wiring#logging-and-charting-the-integrations), the static
 `HookStatus.summary(String label, List<HookStatus> statuses)`, which joins the `describe()` of each status into one
 line for the log, such as `Economy: Vault on; PlayerPoints not installed.`, and never includes a `reason()`, and the
 static `HookStatus.active(Collection<HookStatus> statuses)`, which names each integration that is `ON` or `LOADING`
@@ -2124,21 +2124,21 @@ These are the differences to know about:
   pool and the pool drops it, and the start fails with the failure of the migration, which holds the failure of the
   rollback as a suppressed exception. Nothing is logged or reported for it. On SQLite and PostgreSQL `0.4.19` wrote
   nothing in this case either.
-  [A migration whose rollback fails](/docs/modules/storage#a-migration-whose-rollback-fails) lists the transactions
+  [A migration whose rollback fails](/docs/modules/storage/migrations#a-migration-whose-rollback-fails) lists the transactions
   a migration runs in.
 - After a failed rollback of work, storage logs that it closed the connection and `could not make its connection
   pool drop it`, in place of the warning that it closed the connection `for good`, in two more cases: a rollback that
   fails after the HikariCP pool was closed, as in work that outlives the drain of `Storage.close`, and storage from
   `Storage.over` over a source that is or leads to a `HikariDataSource` when a connection's
   `unwrap(Connection.class)` returns that connection itself, so closing it hands it back to the pool. In every other
-  case the warning is the one of `0.4.19`, and [Failures](/docs/modules/storage#failures) lists the cases.
+  case the warning is the one of `0.4.19`, and [Failures](/docs/modules/storage/running-work#failures) lists the cases.
 - `CustomItems.detect` builds its `Custom item plugins:` line with `HookStatus.summary`, and the line is the same as
   on `0.4.19`.
 - The Javadoc of `Params.decimal` now states that the value is unbounded: the method sets no limit on its precision,
   its scale or its magnitude, so on MySQL, MariaDB and PostgreSQL a value such as `1e999999999` reaches the driver's
   `setBigDecimal`, and a plugin checks the magnitude of a value it did not compute itself, such as player input.
   The behaviour is that of `0.4.19`;
-  [Amounts above the money ceiling](/docs/modules/storage#amounts-above-the-money-ceiling) covers the decimal column.
+  [Amounts above the money ceiling](/docs/modules/storage/running-work#amounts-above-the-money-ceiling) covers the decimal column.
 - The Javadoc of `Relocation` now states that no switch, system property or setting turns the relocation check off,
   and that a plugin that fails it fixes its build. The behaviour is that of `0.4.19`;
   [Relocation](/docs/consuming-by-coordinates#relocation) has the rule.

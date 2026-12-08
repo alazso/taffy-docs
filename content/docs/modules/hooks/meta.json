@@ -1,0 +1,16 @@
+{
+  "title": "taffy-hooks",
+  "pages": [
+    "wiring",
+    "custom-items",
+    "economy",
+    "permissions",
+    "regions",
+    "bedrock",
+    "holograms",
+    "npcs",
+    "placeholders",
+    "conditions",
+    "failures-and-threads"
+  ]
+}

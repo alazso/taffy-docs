@@ -60,9 +60,9 @@ with the section `Server`:
 
 | Lines | From |
 |---|---|
-| `Storage.diagnostics()` and `Storage.diagnostics(CompletableFuture<Storage>)` | [taffy-storage](/docs/modules/storage#diagnostics) |
+| `Storage.diagnostics()` and `Storage.diagnostics(CompletableFuture<Storage>)` | [taffy-storage](/docs/modules/storage/diagnostics) |
 | `Metrics.diagnostics()` | [taffy-metrics](/docs/modules/metrics#diagnostics) |
-| `HookStatus.line()` | [taffy-hooks](/docs/modules/hooks#hookstatus) |
+| `HookStatus.line()` | [taffy-hooks](/docs/modules/hooks/wiring#hookstatus) |
 | `ComfiConfStatus.line()` | [taffy-comficonf](/docs/modules/comficonf#status-for-the-server-owner) |
 
 | Member | Behaviour |
@@ -79,7 +79,7 @@ with the section `Server`:
 | `Line.pendingRestart(Collection<String> paths)` | The line `Waiting for a restart`. |
 | `Line.plain()` | The line as plain text. |
 
-`Line.pendingRestart` takes the paths [`RestartKeys.changed`](/docs/modules/config#restartkeys) returns between the
+`Line.pendingRestart` takes the paths [`RestartKeys.changed`](/docs/modules/config/loading#restartkeys) returns between the
 configuration loaded at startup and the current one. It names the paths and never a value, so a changed
 `storage.password` shows as `storage.password`. It reads `none` for no path, names at most 32 paths and counts the
 rest, as in `storage.type, locale.default and 3 more`.

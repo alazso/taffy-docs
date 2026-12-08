@@ -1,0 +1,76 @@
+---
+title: "The settings model"
+description: "Settings as an immutable record with a static read factory over a ConfigReader."
+---
+
+The module has no base type for settings. A plugin writes its settings as an immutable record with a static `read` factory that takes a `ConfigReader`:
+
+- Each component is read with one reader call, and its default is a constant of the record passed as the fallback of that call.
+- A value that depends on the running server, such as a world name, is checked through a predicate passed to the factory, so the factory runs without a server and can be unit tested.
+- After the factory returns, `ConfigReader.errors()` says whether the settings can be used.
+- The record is held in a `ConfigHolder`, whose loader loads the file, reads the record and checks the errors. Settings that take effect only after a restart are read from `ConfigHolder.startup()`, and `RestartKeys.changed` names the ones the owner changed. The holder keeps only the record, so a record that needs this keeps the `ConfigurationSection` it was read from as a component, taken from `ConfigReader.root()`.
+- A value whose form a parser in `so.alaz.taffy.platform` checks, such as a duration, a colour or an expiry, is read with the `parsed` overload that takes a fallback text, with the parser's `EXPECTED` text as the expected form and the fallback written as the owner would write it. A date with a time has to be written in quotes.
+
+```yaml title="src/main/resources/config.yml"
+config-version: 1
+
+storage:
+  # The table the homes are kept in.
+  table: homes
+
+max-homes: 3
+teleport-delay: 3s
+particle-color: aqua
+mode: normal
+worlds:
+  - world
+```
+
+```java title="Settings.java"
+import org.bukkit.Color;
+import org.bukkit.configuration.ConfigurationSection;
+import so.alaz.taffy.config.ConfigReader;
+import so.alaz.taffy.platform.Colors;
+
+import java.time.Duration;
+import java.util.List;
+import java.util.Objects;
+import java.util.function.Predicate;
+
+public record Settings(
+    ConfigurationSection source,
+    String table,
+    int maxHomes,
+    Duration teleportDelay,
+    Color particleColor,
+    Mode mode,
+    List<String> worlds) {
+
+    public enum Mode { NORMAL, STRICT }
+
+    static final int MAX_HOMES = 3;
+    static final Duration TELEPORT_DELAY = Duration.ofSeconds(3);
+    static final Color PARTICLE_COLOR = Color.AQUA;
+    static final Mode MODE = Mode.NORMAL;
+    static final List<String> WORLDS = List.of("world");
+
+    public static Settings read(ConfigReader reader, Predicate<String> worldExists) {
+        List<String> worlds = reader.strings("worlds", WORLDS);
+        for (String world : worlds) {
+            if (!worldExists.test(world)) {
+                reader.error("worlds has " + ConfigReader.describe(world) + ", which is not a loaded world.");
+            }
+        }
+        return new Settings(
+            reader.root(),
+            Objects.requireNonNullElse(reader.requiredText("storage.table", "set it to the name of the table"), ""),
+            reader.integer("max-homes", MAX_HOMES, 0, 100),
+            reader.duration("teleport-delay", TELEPORT_DELAY, Duration.ZERO, Duration.ofMinutes(1)),
+            reader.parsed("particle-color", PARTICLE_COLOR, "aqua", Colors.EXPECTED, Colors::parse),
+            reader.choice("mode", MODE),
+            worlds);
+    }
+}
+```
+
+The record keeps the section it was read from (`source`) only because `RestartKeys` needs it; a plugin without restart-only settings leaves it out.

@@ -1,0 +1,112 @@
+---
+title: "Settings"
+description: "StorageSettings, its factories for SQLite and a database server, and the values a plugin replaces."
+---
+
+`StorageSettings` is a final class with no public constructor. The plugin reads its own config, starts from a factory and replaces the values that differ from the defaults; [taffy-config](/docs/modules/config) covers reading the file. Each method that takes a value gives a copy and leaves the original unchanged, and every value is checked by the factory or the method that takes it. The host, the database name, the table prefix and the version table are restricted because they are concatenated into SQL and JDBC URLs.
+
+```java
+public static StorageSettings sqlite(String sqliteFile)
+public static StorageSettings server(Dialect dialect, Server server)
+```
+
+| Value | Read with | Replaced with | Default | Rule |
+|---|---|---|---|---|
+| The database | `dialect()` | the factory | | `sqlite` gives `SQLITE`; `server` takes `MYSQL`, `MARIADB` or `POSTGRES`. |
+| The SQLite file | `sqliteFile()` | `sqlite(String)` | | Relative to the plugin's data folder and not blank. Empty for a server. |
+| The server | `server()` | `server(Dialect, Server)` | | `null` for `SQLITE`. |
+| The connection pool | `pool()` | `pool(Pool)` | `Pool.of(4)` | |
+| The database threads | `asyncThreads()` | `asyncThreads(int)` | 2 | 1 or more, and not above `Pool.maxSize()` when storage starts. |
+| The SQLite backups | `backupKeep()` | `backupKeep(int)` | 5 | How many SQLite backups taken before a migration to keep, 0 or more. 0 takes none. |
+| The version table | `versionTable()` | `versionTable(String)` | `null`, the default name | 1 to 54 lowercase letters, digits and underscores starting with a letter or underscore. [The version table](/docs/modules/storage/migrations#the-version-table) gives the default name. |
+
+`StorageSettings.Pool.of(int maxSize)` gives a pool of up to `maxSize` connections that keeps 1 idle connection open and lets a caller wait 10 seconds for a connection. `maxSize(int)` (1 or more), `minIdle(int)` (0 to `maxSize`) and `connectionTimeout(Duration)` (250 milliseconds or more) each give a copy.
+
+Each database thread uses one connection at a time, so `asyncThreads` must not be above `Pool.maxSize()`, and connections above `asyncThreads` are never used. The two are set by separate methods, so `Storage.start` checks them together and throws `IllegalArgumentException` for more threads than connections. Before `0.4.0` such settings started, and the threads beyond the pool's size failed with a connection timeout under load.
+
+`StorageSettings.Server.of(String host, int port, String database, String user, String password, SslMode sslMode)` gives a server with no table prefix, a socket timeout of 30 seconds and no driver properties. `tablePrefix(String)`, and from `0.4.0` `socketTimeout(Duration)` and `properties(Map<String, String>)`, each give a copy with that value replaced:
+
+| Value | Rule |
+|---|---|
+| `host` | A host name or IPv4 address of ASCII letters, digits, dots, hyphens and underscores, or an IPv6 address in brackets such as `[::1]`. |
+| `port` | 1 to 65535. |
+| `database` | 1 to 64 letters, digits, underscores, dollar signs and hyphens. |
+| `user`, `password` | The credentials. The password is empty for none. `Server.toString()` shows `(set)` instead of the password. |
+| `sslMode` | `DISABLE`, `PREFER`, `TRUST` or `VERIFY_FULL`. [SSL modes](#ssl-modes) describes each. |
+| `tablePrefix` | Empty, or up to 32 lowercase letters, digits and underscores starting with a letter or underscore. |
+| `socketTimeout` | How long a connection waits for the server to answer during normal work: a whole number of seconds from 1 to 2147483, 30 seconds unless set. [The socket timeout](#the-socket-timeout) describes what it ends. |
+| `properties` | Properties handed to the JDBC driver with every connection, empty unless set. [Driver properties](#driver-properties) lists the names storage refuses. |
+
+`StorageSettings.tablePrefix()` returns the server's prefix, or an empty string for SQLite: a SQLite database has no table prefix.
+
+<Tabs items={['SQLite', 'MariaDB']}>
+<Tab value="SQLite">
+```java
+StorageSettings settings = StorageSettings.sqlite("data.db");
+```
+</Tab>
+<Tab value="MariaDB">
+```java
+StorageSettings.Server server = StorageSettings.Server
+    .of("db.example.net", 3306, "minecraft", "plugin", "secret", StorageSettings.SslMode.VERIFY_FULL)
+    .tablePrefix("myplugin_");
+StorageSettings settings = StorageSettings.server(Dialect.MARIADB, server)
+    .pool(StorageSettings.Pool.of(8).minIdle(2))
+    .asyncThreads(4);
+```
+</Tab>
+</Tabs>
+
+A factory or a method that takes a value throws `NullPointerException` for a `null` argument and `IllegalArgumentException` with a message naming the bad value, so a plugin can show that message to the server owner. `StorageSettings`, `Server` and `Pool` compare by value. Before `0.4.0` the three were records built with `new`; [Upgrading](/docs/upgrading-from-0-1#storage-settings-are-built-through-factories) shows each replacement.
+
+## SSL modes
+
+`SslMode` decides whether the connection to a server is encrypted and what is checked. Each mode becomes the driver's own setting in the JDBC URL:
+
+| `SslMode` | Meaning | MySQL | MariaDB | PostgreSQL |
+|---|---|---|---|---|
+| `DISABLE` | Not encrypted. | `sslMode=DISABLED` | `sslMode=disable` | `sslmode=disable` |
+| `PREFER` (from `0.4.0`) | Encrypted when the server offers TLS, not encrypted when it does not. The server's certificate is not checked. | `sslMode=PREFERRED` | `sslMode=disable`: not encrypted | `sslmode=prefer` |
+| `TRUST` | Encrypted, the server's certificate is not checked. | `sslMode=REQUIRED` | `sslMode=trust` | `sslmode=require` |
+| `VERIFY_FULL` | Encrypted, the certificate and the host name are checked. | `sslMode=VERIFY_IDENTITY` | `sslMode=verify-full` | `sslmode=verify-full` with `sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory` |
+
+- With `DISABLE` and `PREFER`, MySQL and MariaDB URLs also carry `allowPublicKeyRetrieval=true`, so an unencrypted login with MySQL 8's `caching_sha2_password` can fetch the server key.
+- `PREFER` is what the MySQL and PostgreSQL drivers do for a JDBC URL that names no mode, so a plugin that connected with a bare URL before it used Taffy keeps the encryption its owners have. Someone who can change the traffic between the two machines can make such a connection fall back to no encryption, so `PREFER` protects only against someone who reads the traffic. `TRUST` fails on a server without TLS, and `VERIFY_FULL` also checks who the server is.
+- The MariaDB driver has no mode that encrypts only when the server offers TLS without checking the certificate, so on MariaDB `PREFER` is `DISABLE`, that driver's own default: the connection is not encrypted, whether or not the server offers TLS. Use `TRUST` or `VERIFY_FULL` to encrypt a MariaDB connection.
+- With `VERIFY_FULL`, the certificate is checked against the JVM's default trust store on every server dialect. On PostgreSQL that is what `DefaultJavaSSLFactory` does; the driver's default socket factory would check only a `root.crt` file in the user's home. A server whose certificate comes from a private authority needs that authority in the trust store of the JVM that runs Paper.
+- `VERIFY_FULL` checks the host name against the certificate, so `host` must be a name the certificate holds. A certificate for `localhost` is accepted with host `localhost` and refused with host `127.0.0.1`.
+- With `TRUST`, PostgreSQL uses `sslmode=require` with the driver's default socket factory.
+
+MySQL and MariaDB URLs also set `useAffectedRows=true`. From `0.4.9`, a MySQL URL also sets `rewriteBatchedStatements=true`, which only [`Tx.batch`](/docs/modules/storage/running-work#batches) uses. `SslMode` may gain a constant in a later release, so a `switch` over it needs a `default` branch.
+
+## The socket timeout
+
+Every server URL sets a socket timeout: `socketTimeout` in milliseconds on MySQL and MariaDB and in seconds on PostgreSQL. It is 30 seconds (`socketTimeout=30000`, or `socketTimeout=30` on PostgreSQL) unless the plugin sets another, which it can from `0.4.0` with `Server.socketTimeout(Duration)`. Before `0.4.0` it was always 30 seconds.
+
+A statement that waits longer than the timeout for the server, a wait for a row lock included, fails with an `SQLException` and its connection is closed. Whether the server still ran the statement is then unknown, and `asyncRetrying` does not run the work again. A plugin whose statements or lock waits may pass 30 seconds sets a longer timeout. Migrations run without the timeout.
+
+```java
+StorageSettings.Server server = StorageSettings.Server
+    .of("db.example.net", 3306, "minecraft", "plugin", "secret", StorageSettings.SslMode.PREFER)
+    .socketTimeout(Duration.ofMinutes(2));
+```
+
+## Driver properties
+
+From `0.4.0`, `Server.properties(Map<String, String>)` hands properties to the JDBC driver with every connection, under the names and with the values the driver documents. The map replaces the properties the server had and is copied. Storage does not check a name or a value the driver does not know, and `Server.toString()` shows the names and never the values.
+
+```java
+StorageSettings.Server server = StorageSettings.Server
+    .of("db.example.net", 5432, "minecraft", "plugin", "secret", StorageSettings.SslMode.VERIFY_FULL)
+    .properties(Map.of("ApplicationName", "MyPlugin", "connectTimeout", "5"));
+```
+
+A name that would replace a value storage sets itself throws `IllegalArgumentException`, in any letter case, because a driver would let the property win:
+
+| Refused | Set instead through |
+|---|---|
+| `user`, `password` | `Server.of` |
+| `sslMode`, `ssl`, `useSSL`, `requireSSL`, `verifyServerCertificate`, `trustServerCertificate`, `disableSslHostnameVerification`, `sslfactory`, `allowPublicKeyRetrieval` | the `SslMode` of `Server.of` |
+| `socketTimeout` | `Server.socketTimeout(Duration)` |
+| `useAffectedRows` | nothing: storage always sets it on MySQL and MariaDB, and [row counts](/docs/modules/storage/running-work#row-counts-differ-per-dialect) depend on it |
+| `autoReconnect`, `autoReconnectForPools` | nothing: with either, the MySQL driver replaces a dropped connection without an error, and the new session no longer holds the [migration lock](/docs/modules/storage/migrations#per-dialect-behaviour). The pool replaces a dropped connection itself. |

@@ -1,0 +1,13 @@
+{
+  "title": "taffy-gui",
+  "pages": [
+    "lifecycle",
+    "layouts",
+    "writing-a-menu",
+    "text",
+    "opening",
+    "click-safety",
+    "prompts",
+    "testing"
+  ]
+}

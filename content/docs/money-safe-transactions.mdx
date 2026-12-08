@@ -114,7 +114,7 @@ On SQLite storage from `Storage.start`, the future of `async` completes on one o
 - While `close` drains, the read threads no longer take completions, and the future of a write completes on the thread that ran it.
 - When the drain runs out, a completion still queued on the read threads runs on the thread that calls `close`, and the future of work that never ran fails there with `RejectedExecutionException`. A stage chained onto either without an executor runs on that thread too.
 
-[Where stages run](/docs/modules/storage#where-stages-run) has the full list for every dialect.
+[Where stages run](/docs/modules/storage/threads#where-stages-run) has the full list for every dialect.
 
 ## Cancelling a future does not stop the work
 
@@ -127,7 +127,7 @@ A timeout on a write future therefore says that the caller stopped waiting, not 
 
 ## What close does
 
-`close(Duration drain)` refuses new work, waits up to `drain` for the queued work, then closes the pools. [Shutdown](/docs/modules/storage#shutdown) gives the full contract. For money, three parts of it matter:
+`close(Duration drain)` refuses new work, waits up to `drain` for the queued work, then closes the pools. [Shutdown](/docs/modules/storage/starting#shutdown) gives the full contract. For money, three parts of it matter:
 
 | | What happens |
 |---|---|
@@ -153,7 +153,7 @@ Every SQLite connection of `Storage.start` opens with `journal_mode=WAL`, `synch
 
 Writes run one at a time on the writer thread, in submission order, through a pool of one connection. Work that reads a balance and then writes a value computed from it is correct there, because no other write of this storage runs between the two statements. When another process holds the write lock of the file, the transaction waits for it up to the busy timeout when it begins.
 
-On MySQL, MariaDB and PostgreSQL the same work loses an update. Writes run at the same time on up to `asyncThreads` threads, each on a connection of its own, in no order relative to each other. Work that reads and then writes either uses one relative, conditional `UPDATE`, or selects the row with `Dialect.forUpdate()`, which is `" FOR UPDATE"` on a server and empty on SQLite. [Threads](/docs/modules/storage#threads) states the rule in full.
+On MySQL, MariaDB and PostgreSQL the same work loses an update. Writes run at the same time on up to `asyncThreads` threads, each on a connection of its own, in no order relative to each other. Work that reads and then writes either uses one relative, conditional `UPDATE`, or selects the row with `Dialect.forUpdate()`, which is `" FOR UPDATE"` on a server and empty on SQLite. [Threads](/docs/modules/storage/threads) states the rule in full.
 
 The read-back rule of this guide rests on the single writer connection of SQLite. On a server a lookup through `async` takes any connection of the pool and is ordered behind nothing, so this page makes no statement about it.
 
@@ -172,7 +172,7 @@ When a rollback fails, Storage discards the connection. This applies to both rol
 - What the caller sees is unchanged: the future fails with what the work threw, or with the `CommitUnknownException`, and the failure of the rollback is a suppressed exception of it.
 - A rollback that succeeds changes nothing. The connection is reused as before.
 
-No signature, default or message changed, so a plugin does nothing to get it. The same holds for storage from `Storage.over` over a HikariCP pool, also through a `FaultyDataSource` over one; [Failures](/docs/modules/storage#failures) names the wrapper case where a HikariCP pool drops the connection later, and what happens over another kind of pool. On SQLite the writer pool holds one connection; if the pool cannot open a new one, the next write fails before it runs any statement.
+No signature, default or message changed, so a plugin does nothing to get it. The same holds for storage from `Storage.over` over a HikariCP pool, also through a `FaultyDataSource` over one; [Failures](/docs/modules/storage/running-work#failures) names the wrapper case where a HikariCP pool drops the connection later, and what happens over another kind of pool. On SQLite the writer pool holds one connection; if the pool cannot open a new one, the next write fails before it runs any statement.
 
 `0.4.19` also states in the Javadoc of `async`, `read`, `asyncRetrying`, `readRetrying` and `backup` what [cancelling a future](#cancelling-a-future-does-not-stop-the-work) does. That behaviour is the one earlier releases have.
 

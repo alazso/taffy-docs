@@ -1,0 +1,93 @@
+---
+title: taffy-storage
+description: JDBC storage over HikariCP for SQLite, MySQL, MariaDB and PostgreSQL, with transactions on its own threads and migrations from the plugin's scripts.
+---
+
+`taffy-storage` gives a plugin one `Storage` object for its database. It connects through HikariCP to SQLite, MySQL, MariaDB or PostgreSQL, brings the schema up to date from SQL scripts the plugin ships, and runs every piece of work in a transaction of its own on database threads that storage owns. The plugin never touches a `Connection`, never passes an executor, and never writes its own migration runner.
+
+| Type | What it is |
+|---|---|
+| `Storage` | Starts the database, runs migrations, runs work in transactions, copies a SQLite database on demand, closes with a drain. |
+| `StorageSettings` | The dialect, the SQLite file or `Server`, the `Pool`, the thread count and the backup count. |
+| `Dialect` | `SQLITE`, `MYSQL`, `MARIADB`, `POSTGRES`: driver class names and the SQL that differs between them. |
+| `Migration` | One numbered schema step, located by its script name. |
+| `Baseline` | The version table of the plugin's previous migration runner, taken over once, with an optional schema check. |
+| `Tx`, `TxWork` | The open transaction, and the work run inside it. |
+| `Params`, `Row` | Typed placeholder binding and column reading: UUID, text, integer, `int`, boolean, money, decimal, time, JSON, bytes. |
+| `MoneyColumn` | Stores an amount as a whole number at 4 decimal places. |
+| `StorageException`, `CommitUnknownException`, `MoneyOutOfRangeException` | A failure for the server owner, a commit with an unknown outcome, an amount out of range. |
+
+All types are in the package `so.alaz.taffy.storage`. The module depends on `taffy-platform` (for `ErrorReports`, see [taffy-platform](/docs/modules/platform)).
+
+## Pages
+
+| Page | Covers |
+|---|---|
+| [Settings](/docs/modules/storage/settings) | StorageSettings, its factories for SQLite and a database server, and the values a plugin replaces. |
+| [Starting storage](/docs/modules/storage/starting) | Storage.start and its overloads, and close with a drain at disable. |
+| [Running work](/docs/modules/storage/running-work) | TxWork and Tx. Each piece of work runs in one transaction that commits when it returns and rolls back when it throws. |
+| [Threads](/docs/modules/storage/threads) | The threads and pools Storage owns for each dialect, and which methods may be called from which thread. |
+| [Migrations](/docs/modules/storage/migrations) | Migration versions and the scripts a plugin ships for each dialect, and taking over the version table of another migration runner. |
+| [Diagnostics](/docs/modules/storage/diagnostics) | Storage.diagnostics() gives the lines of a storage section for a DiagnosticReport. |
+
+## Setup
+
+The module is `alaz.taffy.storage` in the catalog. HikariCP and the JDBC drivers are not bundled, and the published metadata of `taffy-storage` names none of them. A plugin lists HikariCP and the driver of every dialect it offers in `paperPlugin.runtimeLibraries`, so that Paper downloads them at server start. A plugin whose own tests start storage also declares HikariCP and the driver of each dialect those tests start as `testRuntimeOnly`.
+
+```kotlin title="build.gradle.kts"
+plugins {
+    id("so.alaz.taffy.paper-plugin")
+}
+
+dependencies {
+    compileOnly(alaz.paper.api)
+    implementation(alaz.taffy.storage)
+
+    testImplementation(alaz.paper.api)
+    testImplementation(alaz.taffy.test)
+    testImplementation(alaz.junit.jupiter)
+    testRuntimeOnly(alaz.junit.platform.launcher)
+    testRuntimeOnly(alaz.hikari)
+    testRuntimeOnly(alaz.sqlite.jdbc)
+}
+
+paperPlugin {
+    runtimeLibrary(alaz.hikari)
+    runtimeLibrary(alaz.sqlite.jdbc)
+    runtimeLibrary(alaz.mysql.connector)
+    runtimeLibrary(alaz.mariadb.jdbc)
+    runtimeLibrary(alaz.postgresql.jdbc)
+}
+```
+
+`runtimeLibrary` adds the catalog entry's Maven coordinates to `paperPlugin.runtimeLibraries`, and a non-empty list generates `RuntimeLibraries.COORDINATES` in the plugin's group package for the plugin's `PluginLoader` to read. [Gradle plugins](/docs/gradle-plugins) covers the generated class.
+
+| Library | Catalog alias | Maven coordinates | Driver class |
+|---|---|---|---|
+| HikariCP | `alaz.hikari` | `com.zaxxer:HikariCP` | |
+| SQLite | `alaz.sqlite.jdbc` | `org.xerial:sqlite-jdbc` | `org.sqlite.JDBC` |
+| MySQL | `alaz.mysql.connector` | `com.mysql:mysql-connector-j` | `com.mysql.cj.jdbc.Driver` |
+| MariaDB | `alaz.mariadb.jdbc` | `org.mariadb.jdbc:mariadb-java-client` | `org.mariadb.jdbc.Driver` |
+| PostgreSQL | `alaz.postgresql.jdbc` | `org.postgresql:postgresql` | `org.postgresql.Driver` |
+
+The pool names the driver class explicitly (`Dialect.driverClassName()`), because Paper's library loader puts the drivers on the plugin class loader, where `java.sql.DriverManager` does not find them by URL.
+
+<Callout type="warn" title="Missing libraries fail the start, not the server">
+`Storage.start` looks up HikariCP and the driver of the configured dialect before it builds any pool. Without HikariCP its future fails with a `StorageException` whose message is `HikariCP is not available`. Without the driver it fails with `the mysql driver is not available` (with the dialect's id: `sqlite`, `mysql`, `mariadb` or `postgres`). No pool is built and the database threads stop.
+</Callout>
+
+## Porting a store from plain JDBC
+
+A store that opened its own connections, committed by hand and returned results on the calling thread does not move onto `Tx` line by line. [Porting a JDBC store](/docs/porting-a-jdbc-store) walks through each difference with the store of ProVouchers as the worked example: text UUIDs, update counts, optimistic retries, rollback, claims, upserts and where a result may be waited for.
+
+## A transaction that moves money
+
+Work that moves money leans on the rules of [Running work](/docs/modules/storage/running-work) more than other work does: a rejection after a write must throw, a `CommitUnknownException` is read back and never run again, an `afterCommit` action only hands off, and a `close` that returns `false` leaves outcomes unknown. [A money-safe transaction on Storage](/docs/money-safe-transactions) states each rule with the mechanism behind it and ends with one worked withdrawal.
+
+## Testing
+
+A plugin's tests that start storage need HikariCP and the driver of each dialect they start on the test runtime classpath (`testRuntimeOnly(alaz.hikari)`, `testRuntimeOnly(alaz.sqlite.jdbc)`), because `taffy-storage` publishes no dependency on them.
+
+`Storage.over(Plugin plugin, ErrorReports errors, Dialect dialect, DataSource source, String prefix, Clock clock)` builds storage over a data source the test owns. Work runs one transaction at a time on a single thread `<name>-db-1`, every connection comes from `source`, no migration runs and no pool is built. On SQLite a read is not made read-only. `close` stops the thread and leaves `source` open.
+
+It pairs with `FaultyDataSource` from [taffy-test](/docs/modules/test), which makes statements and commits fail on demand: the test brings the schema up to date with `start`, closes that storage, and opens storage with `over` on a `FaultyDataSource` for the same database. The connections carry only the properties the test passes, so a SQLite test that should behave as `start` does passes `journal_mode=WAL`, `synchronous=FULL`, `busy_timeout=5000`, `foreign_keys=true` and, from `0.4.0`, `transaction_mode=IMMEDIATE`.

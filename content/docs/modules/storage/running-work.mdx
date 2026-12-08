@@ -1,0 +1,321 @@
+---
+title: "Running work"
+description: "TxWork and Tx. Each piece of work runs in one transaction that commits when it returns and rolls back when it throws."
+---
+
+Each piece of work is a `TxWork<T>`, a function from an open `Tx` to a result that may throw `SQLException`. It runs in one transaction with a connection of its own. The transaction commits when the work returns and rolls back when it throws.
+
+| Method | Use |
+|---|---|
+| `<T> CompletableFuture<T> async(TxWork<T> work)` | Work that may write. |
+| `<T> CompletableFuture<T> read(TxWork<T> work)` | Work that only reads. On SQLite it runs on read-only connections that refuse a write. |
+| `<T> CompletableFuture<T> asyncRetrying(TxWork<T> work)` | As `async`, retried when the database rolled the transaction back. |
+| `<T> CompletableFuture<T> readRetrying(TxWork<T> work)` | As `read`, retried the same way. |
+
+Completing or cancelling a returned future, `orTimeout` and `completeOnTimeout` included, does not stop the work: work that has not started still runs, and its transaction still commits. [A money-safe transaction on Storage](/docs/money-safe-transactions#cancelling-a-future-does-not-stop-the-work) says what a caller does then.
+
+`Tx` runs statements and carries the transaction's context:
+
+| `Tx` method | What it does |
+|---|---|
+| `int update(String sql, Tx.Binder binder)` | Runs an `INSERT`, `UPDATE` or `DELETE` and returns the row count. |
+| `int[] batch(String sql, List<Tx.Binder> binders)` | From `0.4.9`: runs one `INSERT`, `UPDATE` or `DELETE` once for each binder as a JDBC batch and returns one count for each. [Batches](#batches) gives the rules. |
+| `long insert(String sql, String keyColumn, Tx.Binder binder)` | From `0.4.15`: runs an `INSERT` of one row and returns the key the database generated for it. [Generated keys](#generated-keys) gives the rules. |
+| `<T> List<T> query(String sql, Tx.Binder binder, Tx.Mapper<T> mapper)` | Maps every row of the result, in order. |
+| `<T> Optional<T> queryOne(String sql, Tx.Binder binder, Tx.Mapper<T> mapper)` | At most one row. More than one throws `SQLException`; a mapper returning `null` gives an empty `Optional`. |
+| `void execute(String sql)` | A statement without values, such as DDL. |
+| `void afterCommit(Runnable action)` | Runs `action` once the transaction has committed, on the database thread, before the work's future completes, in the order the actions were added. Never runs for a transaction that rolled back or whose commit has an unknown outcome. An action that throws is logged and reported to `errors`, and the future still completes with the result. |
+| `String table(String name)` | The table prefix followed by `name`. |
+| `Instant now()` | The storage clock's instant when the transaction opened, the same for every call in it. |
+| `Dialect dialect()` | The database. |
+
+`Tx.Binder.NONE` binds nothing, for a statement without placeholders. `Storage` itself also has `table(String)` and `dialect()`.
+
+```java
+public CompletableFuture<Optional<BigDecimal>> balance(UUID player) {
+    return storage.read(tx -> tx.queryOne(
+        "SELECT balance FROM " + tx.table("accounts") + " WHERE player = ?",
+        params -> params.uuid(player),
+        row -> row.money("balance")));
+}
+
+public CompletableFuture<Boolean> deposit(UUID player, BigDecimal amount) {
+    return storage.asyncRetrying(tx -> {
+        int changed = tx.update(
+            "UPDATE " + tx.table("accounts") + " SET balance = balance + ?, updated_at = ? WHERE player = ?",
+            params -> params.money(amount).time(tx.now()).uuid(player));
+        if (changed == 1) {
+            tx.afterCommit(() -> getLogger().info("Deposited " + amount + " for " + player));
+        }
+        return changed == 1;
+    });
+}
+```
+
+## Binding and reading values
+
+`Params` binds placeholders in order, the first call binding the first `?`, and every method returns the same `Params` so calls chain. Every method that takes an object binds SQL `NULL` for `null`. `Row` reads the current row by column name, decodes each value the way `Params` binds it, and returns `null` for SQL `NULL`.
+
+| `Params` | `Row` | Stored as |
+|---|---|---|
+| `uuid(UUID)` | `uuid(String)` | 16 bytes, most significant first, on SQLite, MySQL and MariaDB; a native `uuid` on PostgreSQL. |
+| `text(String)` | `text(String)` | A string. |
+| `integer(long)`, `integer(Long)` | `integer(String)` returns `Long` | A whole number; a `null` `Long` binds `NULL` typed `BIGINT`. |
+| `intValue(int)`, `intValue(Integer)` | `intValue(String)` returns `Integer` | A whole number that fits an `int`, for an `INTEGER` or `INT` column; a `null` `Integer` binds `NULL` typed `INTEGER`. From `0.4.9`. |
+| `bool(boolean)`, `bool(Boolean)` | `bool(String)` returns `Boolean` | 1 for `true` and 0 for `false` on SQLite, MySQL and MariaDB; a native `boolean` on PostgreSQL. A `null` `Boolean` binds `NULL` typed `BOOLEAN`. From `0.4.9`. |
+| `money(BigDecimal)` | `money(String)` | A `BIGINT` at 4 decimal places, through `MoneyColumn.toStored`. |
+| `moneyOrNull(BigDecimal)` | `money(String)` | A signed amount through `MoneyColumn.toStoredOrNull`: an amount above `MoneyColumn.MAX` in magnitude binds `NULL`. |
+| `signedMoney(BigDecimal)` | `money(String)` | A signed amount through `MoneyColumn.toStoredSigned`: an amount above `MoneyColumn.MAX` in magnitude throws `MoneyOutOfRangeException`. From `0.3.2`. |
+| `decimal(BigDecimal)` | `decimal(String)` | A decimal number of any magnitude, unscaled: a `DECIMAL` on MySQL and MariaDB, a `NUMERIC` on PostgreSQL, text on SQLite. From `0.3.2`. |
+| `time(Instant)` | `time(String)` | Milliseconds since the epoch in a `BIGINT`; precision below a millisecond is dropped. The instant is one whose milliseconds fit a `long`: `time` throws `ArithmeticException` for `Instant.MAX` and `Instant.MIN`, so "never" is stored as `null`. |
+| `json(String)` | `json(String)` | `Types.OTHER` on PostgreSQL (fits `json` and `jsonb`), a string elsewhere. |
+| `bytes(byte[])` | `bytes(String)` | A byte array. |
+
+`Row.json` returns a normalized document for a MySQL `JSON` column and a PostgreSQL `jsonb` column, which may differ from the stored text in whitespace, key order and duplicate keys. MariaDB, SQLite and a PostgreSQL `json` column return the stored text.
+
+`MoneyColumn.SCALE` is 4 and `MoneyColumn.MAX` is `Long.MAX_VALUE` at 4 decimal places. `12.5` is stored as `125000`, so stored values sort numerically on every database. `toStored` rounds half even and throws `MoneyOutOfRangeException` (an `IllegalArgumentException`) for an amount of `-0.0001` or less, or above `MAX`. An amount whose magnitude is below `0.0001` is stored as 0 whatever its sign. `fromStored(long)` decodes.
+
+A balance that may be negative is bound with `signedMoney` or `moneyOrNull`. Both encode like `money` and differ only above `MoneyColumn.MAX` in magnitude: `signedMoney` (from `0.3.2`) throws `MoneyOutOfRangeException`, so the transaction rolls back and the caller sees the failure, and `moneyOrNull` binds `NULL`, so the row is written without the balance.
+
+## Whole numbers and booleans
+
+`Params.integer` takes a `long` and `Row.integer` returns a `Long`, which fits every whole-number column. From `0.4.9`, `intValue` and `bool` cover the two narrower types, so a Kotlin `Int` or `Boolean` needs no conversion:
+
+```java
+tx.update("INSERT INTO " + tx.table("kits") + " (id, uses, enabled) VALUES (?, ?, ?)",
+    params -> params.text(id).intValue(uses).bool(enabled));
+
+Optional<Kit> kit = tx.queryOne("SELECT uses, enabled FROM " + tx.table("kits") + " WHERE id = ?",
+    params -> params.text(id),
+    row -> new Kit(id, row.intValue("uses"), row.bool("enabled")));
+```
+
+- **`Row.intValue` refuses what does not fit.** It returns `null` for `NULL` and throws `SQLException` for a number below `Integer.MIN_VALUE` or above `Integer.MAX_VALUE`, with the same message on every database: `uses holds 2147483648, which does not fit an int`. On SQLite it also throws `SQLException` for a column that holds text, a number with a fraction or bytes, which the SQLite driver would read as 0 or cut: `uses holds a value that is not a whole number`.
+- **A boolean column is declared `BOOLEAN` in every script.** That is `TINYINT(1)` on MySQL and MariaDB, a column that holds the whole number on SQLite, and a native `boolean` on PostgreSQL.
+- **On SQLite, MySQL and MariaDB a boolean is the whole number 1 or 0**, so any whole-number column holds one, `WHERE enabled = 1` matches it, and `Row.integer` reads it back as `1` or `0`. `Row.bool` returns `null` for `NULL` and throws `SQLException` for any other number: `enabled holds 2, which is neither 0 nor 1`. Text is refused as well, so a column a former store filled with `'true'` and `'false'` is converted by a migration first: on SQLite the driver would read such text as 0, and `Row.bool` throws `SQLException` for it there.
+- **PostgreSQL keeps the two types apart.** It refuses a boolean for an `INTEGER` or `SMALLINT` column, so a PostgreSQL column that stores 0 and 1 as numbers is bound with `intValue`. `Row.bool` reads there what the driver reads as a boolean: a `boolean` column, or a whole-number column that holds 0 or 1.
+- `Row.intValue` and `Row.bool` return the boxed type, like every `Row` reader, because the column may hold `NULL`.
+
+## Amounts above the money ceiling
+
+`MoneyColumn.MAX` is `922337203685477.5807`, about 9.22e14. A prison, tycoon or skyblock economy passes it, and `money` then throws on every save of that balance. From `0.3.2`, `Params.decimal(BigDecimal)` and `Row.decimal(String)` bind and read a `BigDecimal` without scaling or rounding it, for a column the migration script of each dialect declares:
+
+| Dialect | Column type | Bound as |
+|---|---|---|
+| MySQL, MariaDB | `DECIMAL(precision, scale)`, up to 65 digits | `setBigDecimal` |
+| PostgreSQL | `NUMERIC`, or `NUMERIC(precision, scale)` | `setBigDecimal` |
+| SQLite | `TEXT` | The text of `BigDecimal.toString`, which keeps every digit and the scale. |
+
+<Tabs items={['SQLite', 'MariaDB', 'PostgreSQL']}>
+<Tab value="SQLite">
+```sql title="db/migration/sqlite/V1__accounts.sql"
+CREATE TABLE ${prefix}accounts (
+    player BLOB NOT NULL PRIMARY KEY,
+    balance TEXT NOT NULL,
+    updated_at BIGINT NOT NULL
+);
+```
+</Tab>
+<Tab value="MariaDB">
+```sql title="db/migration/mariadb/V1__accounts.sql"
+CREATE TABLE IF NOT EXISTS ${prefix}accounts (
+    player BINARY(16) NOT NULL PRIMARY KEY,
+    balance DECIMAL(65, 4) NOT NULL,
+    updated_at BIGINT NOT NULL
+) ENGINE = InnoDB;
+```
+</Tab>
+<Tab value="PostgreSQL">
+```sql title="db/migration/postgres/V1__accounts.sql"
+CREATE TABLE ${prefix}accounts (
+    player UUID NOT NULL PRIMARY KEY,
+    balance NUMERIC NOT NULL,
+    updated_at BIGINT NOT NULL
+);
+```
+</Tab>
+</Tabs>
+
+```java
+tx.update("UPDATE " + tx.table("accounts") + " SET balance = ?, updated_at = ? WHERE player = ?",
+    params -> params.decimal(balance).time(tx.now()).uuid(player));
+
+Optional<BigDecimal> balance = tx.queryOne(
+    "SELECT balance FROM " + tx.table("accounts") + " WHERE player = ?",
+    params -> params.uuid(player), row -> row.decimal("balance"));
+```
+
+The limits of a decimal column:
+
+- **SQLite compares the stored values as text.** `ORDER BY`, `<`, `>`, `MIN` and `MAX` over the column are not numeric there: `10` sorts before `9`. Arithmetic in SQL, such as `SUM` or `balance = balance + ?`, converts the text to a floating-point number there and loses digits, so read the value, compute in Java and write it back inside one transaction. A top list over a decimal column is sorted in Java on SQLite, and a column that is sorted or compared in SQL on every database stays a `money` column.
+- **A SQLite column declared `NUMERIC` or `DECIMAL` loses digits.** SQLite converts the text to a floating-point number in such a column and keeps about 15 digits. Declare it `TEXT`.
+- **The declared precision and scale are the range.** The database rounds a value to the declared scale and decides what happens to one with more digits than the declared precision. Taffy checks neither.
+- **The value is unbounded.** `Params.decimal` sets no limit on the precision, the scale or the magnitude of the value and hands it to the driver as it is. On MySQL, MariaDB and PostgreSQL a value with a huge exponent, such as `1e999999999` read from player input, reaches the driver's `setBigDecimal`, which may expand it to all of its digits. A plugin that binds a value it did not compute itself checks its magnitude first.
+- **`Row.decimal` returns the scale the column holds**, which may differ from the scale that was bound (`DECIMAL(65, 4)` returns `12.5000` for `12.5`), so compare with `compareTo`, not `equals`. On SQLite, text that is not a decimal number throws `SQLException`.
+
+## Batches
+
+From `0.4.9`, `Tx.batch(String sql, List<Tx.Binder> binders)` runs one `INSERT`, `UPDATE` or `DELETE` once for each binder as a JDBC batch, inside the transaction like every other statement. On a server the rows travel in fewer round trips than one `update` for each; on SQLite a batch saves nothing over a loop, and both are correct.
+
+```java
+public CompletableFuture<int[]> saveCurrencies(List<Currency> currencies) {
+    return storage.async(tx -> {
+        String sql = tx.dialect().upsert(tx.table("currencies"),
+            List.of("id", "name", "decimals", "enabled", "updated_at"),
+            List.of("id"),
+            List.of("name", "decimals", "enabled", "updated_at"));
+        List<Tx.Binder> rows = new ArrayList<>();
+        for (Currency currency : currencies) {
+            rows.add(params -> params.text(currency.id()).text(currency.name()).intValue(currency.decimals())
+                .bool(currency.enabled()).time(tx.now()));
+        }
+        return tx.batch(sql, rows);
+    });
+}
+```
+
+- **Each binder binds every placeholder** of the statement, for one run of it. A JDBC driver runs a placeholder a binder leaves out with the value the binder before it bound, so `batch` throws `SQLException` before it sends anything when a binder binds another number of values than the first one. An empty list runs nothing and returns an empty array, and a `null` list or binder throws `NullPointerException`.
+- **The result holds one element for each binder, in order**: the count `update` gives for that run (see [row counts](#row-counts-differ-per-dialect)), or `Statement.SUCCESS_NO_INFO` (`-2`) where the driver ran the row and does not know its count.
+- **MySQL rewrites a batch.** MySQL connections are opened with `rewriteBatchedStatements=true`, so the driver sends a batch as one multi-row `INSERT` or as several statements in one packet, and reports `SUCCESS_NO_INFO` for the rows of a rewritten batch. Work that needs the count of every row on MySQL runs `update` for each. SQLite, MariaDB and PostgreSQL report the counts. The property changes no other statement. `Server.properties` accepts `rewriteBatchedStatements`, and the value given there replaces this one: with `false` the MySQL driver sends each run by itself and counts it.
+- **A run that fails throws what the driver threw**, usually a `java.sql.BatchUpdateException`. Work lets the exception through: its transaction rolls back, and nothing of the batch is written. Which runs the open transaction holds after the failure is not defined, so work that catches the exception and returns reads a row back before it relies on it:
+
+  | Database | What the transaction holds after a failed batch |
+  |---|---|
+  | SQLite | The runs before the failing one. |
+  | MySQL, MariaDB | No run of an `INSERT` batch. Of an `UPDATE` or `DELETE` batch, the runs before the failing one and the ones after it, which the driver still runs. |
+  | PostgreSQL | Nothing: the failed statement ends the transaction, and every later statement of the work fails. |
+- A batch returns no generated keys: a row that needs its key is inserted with a key the plugin makes, such as a UUID, or, from `0.4.15`, one row at a time with [`Tx.insert`](#generated-keys).
+
+## Generated keys
+
+From `0.4.15`, `Tx.insert(String sql, String keyColumn, Tx.Binder binder)` runs an `INSERT` of one row and returns the key the database generated for it, such as the value of an `AUTO_INCREMENT`, `BIGSERIAL` or `INTEGER PRIMARY KEY` column. It runs inside the transaction like every other statement, on the database thread that runs the work, on Folia too.
+
+```java
+public CompletableFuture<Long> record(UUID player, BigDecimal amount) {
+    return storage.async(tx -> {
+        long id = tx.insert(
+            "INSERT INTO " + tx.table("ledger") + " (player, amount, created_at) VALUES (?, ?, ?)",
+            "id",
+            params -> params.uuid(player).money(amount).time(tx.now()));
+        tx.afterCommit(() -> getLogger().info("Recorded ledger entry " + id));
+        return id;
+    });
+}
+```
+
+The statement is prepared with `keyColumn` named as the column of the generated key, and each database uses the name differently:
+
+| Database | What `keyColumn` does | The key returned |
+|---|---|---|
+| PostgreSQL | Names the column to return, wherever the table declares it. The name is matched exactly as the catalog holds it: lower case for a column created without quotes (`id`, not `ID`), and the letter case of the quoted name, written without the quotes, for a column created with them. A name the table does not have fails the statement. The statement holds no `RETURNING` clause of its own, since the driver adds none to a statement that has one. | The value of that column. |
+| MySQL, MariaDB | Ignored. | The value of the table's `AUTO_INCREMENT` column. |
+| SQLite | Ignored. | The rowid of the row, which is the value of an `INTEGER PRIMARY KEY` column. A table without such a column has a rowid too, so an insert into it returns a number. |
+
+Pass the real column name, in lower case, so the same call works on every database.
+
+`insert` throws `SQLException` in these cases:
+
+1. The statement does not begin with `INSERT`, such as an `UPDATE`, a `DELETE` or a `REPLACE`. Nothing is sent to the database.
+2. The statement counts another number of rows than 1: an `INSERT IGNORE` or `ON CONFLICT DO NOTHING` that wrote no row, an insert of several rows, and on MySQL and MariaDB an `ON DUPLICATE KEY UPDATE` that found the row (it counts 2, or 0 when it changed nothing). On SQLite an insert into a view whose `INSTEAD OF` trigger writes the row counts 0 too.
+3. On PostgreSQL the statement has a `RETURNING` clause of its own, unless that clause returns the one column `keyColumn`. On SQLite and MariaDB a statement with `RETURNING` fails in the driver, and MySQL has no such clause, so leave `RETURNING` out on every database.
+4. The database returns no key: on MySQL and MariaDB a table without an `AUTO_INCREMENT` column, on PostgreSQL a key column that holds `NULL`.
+5. The key is not a whole number that fits a `long`, such as a text or `UUID` column named on PostgreSQL.
+
+In every case but the first the statement has run and what it wrote is in the open transaction. Work lets the exception through, so the transaction rolls back and nothing is written. The message names the case and ends with the statement; it is text for the log, and as [Versioning](/docs/versioning) states its wording can change in any release, so code does not branch on it. A `null` argument throws `NullPointerException` and a blank `keyColumn` `IllegalArgumentException`, both before anything is sent.
+
+- **One row for each call.** Several rows that each need their key are inserted with one `insert` each. `batch` returns no keys.
+- **An upsert is not an insert.** `insert` cannot tell an upsert that updated the existing row from an insert on every database: on SQLite an `ON CONFLICT DO UPDATE` that updated the row returns the rowid of an earlier insert of the connection, and on PostgreSQL it returns the key of the row it updated. Work that upserts reads the key with a query in the same transaction.
+- **A SQLite table declared `WITHOUT ROWID` has no key to return**, and `insert` into it returns the rowid of an earlier insert of the connection.
+- **A key above `Long.MAX_VALUE`**, which a `BIGINT UNSIGNED` column reaches, throws on MySQL and comes back negative on MariaDB. Declare the key column `BIGINT`.
+- **A negative key written by the statement** into a signed `AUTO_INCREMENT` column throws on MySQL as a key that does not fit a `long`, since its driver returns the key as an unsigned number; MariaDB returns the negative key. Leave the key column out of the statement, so the database generates the key.
+- **A rollback takes the row and leaves a gap.** When the transaction rolls back, no row has the key. MySQL, MariaDB and PostgreSQL do not give that key to a later insert, so keys are not consecutive; SQLite gives it again. Hand a key to anything outside the database in `afterCommit` or after the future completes.
+
+## Dialect SQL
+
+`Dialect` builds the statements that differ between databases. Table and column names are concatenated as given, so they must come from code, never from a player or a server owner; every value is a `?` placeholder.
+
+| Method | Result |
+|---|---|
+| `insertOrIgnore(String table, List<String> columns, List<String> key)` | An insert that does nothing on a conflict, counting 0. On MySQL and MariaDB it skips a conflict on any unique key, so `key` must be the table's only unique key. |
+| `upsert(String table, List<String> columns, List<String> key, List<String> updated)` | An insert that overwrites `updated` on a conflict. Through `Tx.update` on MySQL or MariaDB it counts 1 for an insert, 2 for a changed row and 0 for an unchanged row; on SQLite and PostgreSQL it counts 1. MySQL and MariaDB ignore `key`. |
+| `forUpdate()` | `" FOR UPDATE"`, or an empty string on SQLite. |
+| `listTables()` | A query listing the tables of the current database or schema. |
+| `id()` | `sqlite`, `mysql`, `mariadb` or `postgres`, also the folder of the migration scripts. |
+| `transactionalDdl()` | `true` for SQLite and PostgreSQL, `false` for MySQL and MariaDB. |
+
+```java
+storage.async(tx -> tx.update(
+    tx.dialect().upsert(tx.table("accounts"),
+        List.of("player", "balance", "updated_at"),
+        List.of("player"),
+        List.of("balance", "updated_at")),
+    params -> params.uuid(player).money(balance).time(tx.now())));
+```
+
+`forUpdate()` is for work that reads a row and then writes a value computed from what it read. On MySQL, MariaDB and PostgreSQL writes run at the same time (see [Threads](/docs/modules/storage/threads)), so without the clause another transaction can change the row between the two statements and one of the two updates is lost. With it, the row is held until the transaction ends, and another transaction that selects the row the same way, or writes it, waits. On SQLite the clause is empty and writes run one at a time.
+
+```java
+public CompletableFuture<Boolean> withdraw(UUID player, BigDecimal amount) {
+    return storage.asyncRetrying(tx -> {
+        BigDecimal balance = tx.queryOne(
+            "SELECT balance FROM " + tx.table("accounts") + " WHERE player = ?" + tx.dialect().forUpdate(),
+            params -> params.uuid(player),
+            row -> row.money("balance")).orElse(BigDecimal.ZERO);
+        if (balance.compareTo(amount) < 0) {
+            return false;
+        }
+        tx.update("UPDATE " + tx.table("accounts") + " SET balance = ?, updated_at = ? WHERE player = ?",
+            params -> params.money(balance.subtract(amount)).time(tx.now()).uuid(player));
+        return true;
+    });
+}
+```
+
+Where one statement can do the work, it needs no lock: `UPDATE ... SET balance = balance - ? WHERE player = ? AND balance >= ?` is a relative, conditional update, and its row count tells whether it applied. Two transactions that lock the same rows in another order can deadlock; the database then rolls one back, and `asyncRetrying` runs it again.
+
+## Row counts differ per dialect
+
+MySQL and MariaDB connections are opened with `useAffectedRows=true`. An `UPDATE` there counts only the rows whose values it changed, so a matched row written with its current values counts 0. SQLite and PostgreSQL count every matched row. A conditional update that must report success on MySQL and MariaDB changes a column, for example a timestamp.
+
+## Retrying rolled-back transactions
+
+`asyncRetrying` and `readRetrying` run the work again when the database rolled its transaction back to break a deadlock or a serialization conflict, up to 4 attempts in all. A failure counts as rolled back when it is, or has as a cause, an `SQLTransactionRollbackException` or an `SQLException` whose SQLState starts with `40` (`40001` on MySQL and MariaDB, `40P01` on PostgreSQL). It counts whether the work, a statement or the commit threw it.
+
+- Each attempt gets its own connection and `Tx`, so `afterCommit` actions of an attempt that rolled back never run. An effect outside the database belongs in `afterCommit`, and each run of the work must be safe to repeat.
+- Before attempt `n + 1` the database thread sleeps a random 5n to 20n milliseconds. The sleep holds that thread; on SQLite it holds every write queued behind it. When the thread is interrupted during the sleep, the future fails with an `SQLException` and the thread's interrupt flag is set again.
+- When no attempt commits, the future fails with the failure of the last attempt.
+- From `0.4.0`, a commit the database refuses because it rolled the transaction back is run again like any other rolled-back attempt: a PostgreSQL `SERIALIZABLE` transaction learns of a serialization failure (`40001`) only at its commit. Before `0.4.0` that commit failed the future with a `CommitUnknownException`.
+- A `CommitUnknownException` is never retried. A commit that fails with SQLState `40003` (statement completion unknown) is one, although its state starts with `40`: it does not say whether the commit was written.
+- From `0.4.0`, a SQLite write transaction begins with `BEGIN IMMEDIATE`: while another process holds the file's write lock, the work waits for it up to the busy timeout of 5 seconds and then reads what that process wrote. Before `0.4.0` it began deferred, and work that read and then wrote failed at once with `SQLITE_BUSY`. Work passed to `async` holds the write lock while it runs, so work that only reads belongs in `read`.
+
+## Failures
+
+| Failure | Meaning |
+|---|---|
+| The exception the work threw | The transaction rolled back; nothing was written. |
+| An `SQLTransactionRollbackException`, or an `SQLException` whose SQLState or that of a cause starts with `40`, from the commit | From `0.4.0`: the database rolled the transaction back at its commit; nothing was written. `asyncRetrying` and `readRetrying` run the work again. |
+| `CommitUnknownException` | The commit statement itself failed for any other reason, or with SQLState `40003` (statement completion unknown), so whether the transaction was written is unknown. It extends `SQLException` and keeps the SQLState and vendor code. Read the state back to find out. |
+| `RejectedExecutionException` | Storage is closed, or closed before this work ran. |
+| `IllegalStateException` from `update`, `batch`, `insert`, `query`, `queryOne`, `execute` or `afterCommit` | The `Tx` was used from another thread or after the work returned. |
+
+After work that threw, and after a failed commit, storage rolls the connection back. When that rollback fails too, the future still completes with the failure of the work or of the commit, and the failure of the rollback is one of its suppressed exceptions. From `0.4.19`, the connection of that transaction is then closed. Under a HikariCP pool, also through a `FaultyDataSource` over one, the physical connection beneath the pool is closed and never used again, and the pool drops it and opens another for the next work. When the pool cannot open one, that work fails before it runs any statement. A warning that names the plugin is logged, and the failure of the rollback is reported once to `errors` under the source `storage`, unless the connection is closed once its rollback has failed. Before `0.4.19` the connection went back to its pool, where a transaction the failed rollback had left open could be written by the commit of later work.
+
+The warning goes to the plugin's logger at level `WARNING`, with the failure of the rollback attached, and `<plugin>` in it is `Plugin.getName()`. It says that the connection was closed for good:
+
+```text
+Storage of <plugin> closed a database connection for good because the rollback of a failed transaction failed; the next database work opens a new connection.
+```
+
+In most of the cases below where a HikariCP pool may keep the connection, it says instead that the pool was not reached:
+
+```text
+Storage of <plugin> closed a database connection because the rollback of a failed transaction failed, and could not make its connection pool drop it; database work fails until the pool replaces the connection.
+```
+
+Storage reaches the connection beneath the one it was handed only by following `unwrap(Connection.class)` while that returns another object, as it does on the connections of a HikariCP pool and of a `FaultyDataSource`, and closes the innermost connection it reaches. These cases go another way:
+
+- A lost connection. HikariCP drops a connection when a statement, the commit or the rollback itself fails with an SQLState or error code that it reads as a broken connection, such as an SQLState of class `08` during a restart of the database or a network failure, and it refuses a later rollback with `Connection is closed`. The connection is then closed once its rollback has failed, so storage discards it the same way but logs no warning and reports nothing. Each transaction that was running still has the failure of its rollback as a suppressed exception: `Connection is closed` after a statement or a commit that broke the connection, or the failure of the rollback itself.
+- A pool that `Storage.over` cannot reach. Storage from `Storage.over` has a HikariCP pool drop the connection when its source is the `HikariDataSource`, or when the source's `isWrapperFor` and `unwrap` lead to it, as those of a `FaultyDataSource` over the pool do. Behind any other wrapper whose connections unwrap to those of the pool, the connection is still closed, so the failed transaction is gone, but the pool keeps the closed connection until it validates it, which it does for a connection that was idle for half a second. Work that gets the connection before then fails before it runs any statement, and the warning says that the pool was not reached. Behind a wrapper whose connections unwrap to themselves, storage only closes the wrapper's connection, the wrapper decides what that does, and the warning says that the connection was closed for good. A wrapper that closes the pool's connection beneath it hands the connection back to the pool, possibly with its transaction still open. Storage from `Storage.start` owns its pools and reaches them until `close` closes them.
+- A pool that is closed. From `0.4.20`, the warning for a rollback that fails after the HikariCP pool was closed says that the pool was not reached: on storage from `Storage.start` for work that outlives the drain of `close`, which then closes the pools, and on storage from `Storage.over` for work whose `HikariDataSource` was closed while it ran. The connection is still closed, and a closed pool drops nothing. Before `0.4.20` the warning said that the connection was closed for good.
+- A connection that unwraps to itself, over a HikariCP pool. A connection whose `unwrap(Connection.class)` returns the connection itself, as the `java.sql.Wrapper` contract allows, can only be closed. When the source of `Storage.over` is a `HikariDataSource` or leads to one through `isWrapperFor` and `unwrap`, closing it hands it back to that pool, possibly with its transaction still open, where the commit of later work on it could write it. From `0.4.20`, the warning for such a connection says that the pool was not reached. Before `0.4.20` it said that the connection was closed for good.
+- A source that is no HikariCP pool. Storage closes the innermost connection that `unwrap(Connection.class)` leads to, and the source decides what closing it does. For a pool whose connections unwrap to themselves, that is the pool's own handle, whose `close` hands the connection back to that pool: the pool decides what it hands out next, and the warning still says that the connection was closed for good.

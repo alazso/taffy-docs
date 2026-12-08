@@ -1,0 +1,134 @@
+---
+title: "Loading and reloading"
+description: "Loading settings at enable and on reload with ConfigHolder, and naming the restart-only keys a reload changed with RestartKeys."
+---
+
+```java title="MyPlugin.java"
+import org.bukkit.plugin.java.JavaPlugin;
+import so.alaz.taffy.config.ConfigHolder;
+import so.alaz.taffy.config.ConfigLoadException;
+import so.alaz.taffy.config.ConfigLoader;
+import so.alaz.taffy.config.ConfigReader;
+
+import java.util.List;
+
+public final class MyPlugin extends JavaPlugin {
+
+    private ConfigHolder<Settings> settings;
+
+    @Override
+    public void onEnable() {
+        ConfigLoader files = new ConfigLoader(
+            getDataPath(), () -> getResource(ConfigLoader.FILE_NAME), getLogger());
+        try {
+            settings = ConfigHolder.load(() -> loadSettings(files), getLogger()::warning);
+        } catch (ConfigLoadException failure) {
+            getLogger().severe("The settings could not be loaded: " + failure.getMessage());
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
+        // settings.get() is now the record in effect.
+    }
+
+    private Settings loadSettings(ConfigLoader files) throws ConfigLoadException {
+        ConfigReader reader = new ConfigReader(files.load(), getLogger()::warning);
+        Settings loaded = Settings.read(reader, name -> getServer().getWorld(name) != null);
+        List<String> errors = reader.errors();
+        if (!errors.isEmpty()) {
+            errors.forEach(getLogger()::severe);
+            throw new ConfigLoadException(ConfigLoader.FILE_NAME + " has " + errors.size() + " errors, listed above");
+        }
+        return loaded;
+    }
+
+    public boolean reloadSettings() {
+        return settings.reload();
+    }
+}
+```
+
+When the reader has errors, the loader logs each error line and throws a `ConfigLoadException` with a one-line summary. At startup the exception stops the start. On a reload the holder keeps the settings in effect and passes its failure line to the consumer given to `ConfigHolder.load`. The owner sees every error line, then one line that says what happened. The loader, the reader's warning consumer and the failure consumer are all fixed when the holder is built, so a reload reports to the same place every time and its caller learns only whether it succeeded.
+
+A reload of a data folder without `config.yml` writes the shipped file and succeeds, so the shipped defaults take effect.
+
+## Keeping warnings out of a failed load
+
+The reader passes each warning on as soon as it finds it, so a warning that names a fallback as used can come before the load fails. When it fails, the holder's line says that no value read by that reload is used. A loader that keeps such warnings out of a failed load collects them and logs them only when there are no errors:
+
+```java
+private Settings loadSettings(ConfigLoader files) throws ConfigLoadException {
+    List<String> warnings = new ArrayList<>();
+    ConfigReader reader = new ConfigReader(files.load(), warnings::add);
+    Settings loaded = Settings.read(reader, name -> getServer().getWorld(name) != null);
+    List<String> errors = reader.errors();
+    if (!errors.isEmpty()) {
+        errors.forEach(getLogger()::severe);
+        throw new ConfigLoadException(ConfigLoader.FILE_NAME + " has " + errors.size() + " errors, listed above");
+    }
+    warnings.forEach(getLogger()::warning);
+    return loaded;
+}
+```
+
+## Unknown keys
+
+`ConfigReader.unreadKeys()` lists the leaf keys no call read, in file order. A plugin that warns about them leaves out `ConfigLoader.VERSION_KEY`, which the loader keeps in every file:
+
+```java
+reader.unreadKeys().stream()
+    .filter(path -> !path.equals(ConfigLoader.VERSION_KEY))
+    .forEach(path -> getLogger().warning(path + " is not a setting this version reads, so it is ignored."));
+```
+
+Only the path a method is called with is recorded. The leaves beneath a group read whole through `value` or `children` are listed as unread, and a plugin that reads a group that way leaves those paths out itself.
+
+## ConfigHolder
+
+`ConfigHolder<T>` implements `Supplier<T>`.
+
+| Member | What it does |
+|---|---|
+| `static <T> ConfigHolder<T> load(ConfigHolder.Loader<T> loader, Consumer<String> failures)` | Runs the first load and returns a holder of its settings. Throws the loader's `ConfigLoadException` as it was thrown, without passing it to `failures`. |
+| `T get()` | The settings in effect: those of the first load, or of the last reload that succeeded. |
+| `T startup()` | The settings of the first load, which never change. |
+| `boolean reload()` | Runs the loader again and returns `true` when the new settings are in effect. |
+
+`ConfigHolder.Loader<T>` is a functional interface with one method, `T load() throws ConfigLoadException`, which must not return `null`.
+
+When the loader throws `ConfigLoadException` during `reload()`, the settings in effect stay, `false` is returned and the failure consumer receives:
+
+```text
+The reload failed, so the settings in effect stay active and no value read by this reload is used: <message>
+```
+
+A `RuntimeException` from the loader is thrown on to the caller of `reload()` and also keeps the settings in effect. A loader that returns `null` throws `NullPointerException` with the message `the loader returned null`, at the first load and on a reload, and the settings in effect stay. A value the reader replaced with its fallback and a warning does not fail a reload: the new settings hold the fallback.
+
+`holder::reload` serves as a `BooleanSupplier` and as a `Callable<Boolean>`, the form `YamlFileProvider.builder` in [taffy-comficonf](/docs/modules/comficonf) takes for the plugin's reload. The failure consumer receives its line on the thread that called `reload()`.
+
+### Threads
+
+The loader runs on the thread that calls `load` or `reload()` and blocks it while it reads files. Reloads never overlap: a call waits while another one runs. `get()` may be called from any thread. The settings are handed out as they are, so `T` should be immutable, such as a record.
+
+## RestartKeys
+
+Settings that take effect only after a restart, such as the storage backend, are read from `startup()`. After a reload, `RestartKeys.changed(ConfigurationSection before, ConfigurationSection after, Predicate<String> restartOnly)` names the restart-only paths whose value differs, sorted:
+
+```java
+public boolean reloadSettings(CommandSender sender) {
+    if (!settings.reload()) {
+        sender.sendMessage("The reload failed. The console lists why.");
+        return false;
+    }
+    List<String> waiting = RestartKeys.changed(
+        settings.startup().source(), settings.get().source(), path -> path.startsWith("storage."));
+    if (!waiting.isEmpty()) {
+        sender.sendMessage("Takes effect after a restart: " + String.join(", ", waiting));
+    }
+    return true;
+}
+```
+
+- `restartOnly` is asked about every path of both configurations that holds a value. A path is dotted and relative to the section passed, such as `storage.type` when the root is passed. It is never asked about a path that holds a section, so a section present in both is not reported: the keys beneath it are.
+- A list is one value. Values compare by content: a list entry by entry, and from `0.4.0` a `!!binary` value by its bytes, where before `0.4.0` an unchanged binary value was reported on every reload. Any other value compares with `equals`, so a number written in another form counts as a change: `3306` and `3306.0` differ. A value only one of the two has is reported; an empty section is not.
+- `before` is the configuration loaded at startup, not the one from the previous reload. A key set back to its startup value is no longer reported, and a second reload of an unchanged file reports what the first one did.
+- Values are read with `ConfigurationSection.get(String)`. The configurations `StrictYaml` and `ConfigLoader` return have no defaults attached, so a removed key is always seen as removed.

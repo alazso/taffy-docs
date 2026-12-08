@@ -1,0 +1,339 @@
+---
+title: "ConfigReader"
+description: "Reads values by dotted path with a fallback per call, sorts problems into warnings and errors, and writes one line per problem for the server owner."
+---
+
+`new ConfigReader(ConfigurationSection root, Consumer<String> warnings)` reads paths relative to `root`. Paths are dotted, such as `storage.table`. One instance serves one load of one configuration and is not thread-safe.
+
+Problems come in two tiers, and no method throws for a value it cannot use:
+
+- A **warning** goes to the consumer at once, on the calling thread. The value is replaced with the fallback of the call and reading goes on.
+- An **error** is collected and returned by `errors()`, an unmodifiable copy in the order the errors were added. The caller decides what a configuration with errors means.
+
+A key that is absent gives the fallback with no warning. A single value is a text, a number, `true`/`false` or a date.
+
+From `0.4.8`, `new ConfigReader(ConfigurationSection root, String source, Consumer<String> warnings)` also names the file `root` was read from, such as `config.yml`. The lines are the same with either constructor; `source` is the file of the records [`problems()`](#problems-as-records) returns.
+
+## Typed readers
+
+| Method | Accepts | Otherwise |
+|---|---|---|
+| `int integer(String path, int fallback)` | A value YAML reads as an `int` | Warning, fallback |
+| `int integer(String path, int fallback, int min, int max)` | As above, from `min` to `max` inclusive | Warning, fallback |
+| `long whole(String path, long fallback)` | An `int` or a `long` | Warning, fallback |
+| `double decimal(String path, double fallback)` | Any finite number, whole numbers included | Warning, fallback (`.inf` and `.nan` included) |
+| `boolean bool(String path, boolean fallback)` | A value YAML reads as a boolean | Warning, fallback |
+| `<E extends Enum<E>> E choice(String path, E fallback)` | The name of a constant of the fallback's enum, trimmed, in any letter case | Warning, fallback |
+| `<E extends Enum<E>> E choiceWithHyphens(String path, E fallback)` (from `0.4.8`) | As `choice`, with a hyphen read as an underscore | Warning, fallback |
+| `@Nullable Integer optionalInteger(String path, String fallbackText)` | An `int`; absent gives `null` | Warning naming `fallbackText`, `null` |
+| `Duration duration(String path, Duration fallback)` | The form of `Durations.parseOrNull`, such as `30s` | Warning, fallback |
+| `Duration duration(String path, Duration fallback, Duration min, Duration max)` | As above, from `min` to `max` inclusive | Warning, fallback |
+| `List<Duration> durations(String path, List<Duration> fallback)` | A non-empty list in which every entry is a duration | One warning, the whole fallback |
+| `List<String> strings(String path, List<String> fallback)` | A list, empty included; each single value as text | Bad entries skipped with a warning each; not a list gives a warning and the fallback |
+| `<T> T parsed(String path, T fallback, String expected, Function<String, T> parser)` | A single value `parser` accepts | Warning, fallback |
+| `<T> T parsed(String path, T fallback, String fallbackText, String expected, Function<String, T> parser)` | As above; warnings name `fallbackText` | Warning, fallback |
+
+The range overloads of `integer` and `duration` throw `IllegalArgumentException` when `min` is greater than `max` or the fallback lies outside them. A value outside the range gives the warning `<path> is <value>; expected <min> to <max>, so <fallback> is used.`
+
+`choice` matches with `Locale.ROOT`, so the result does not depend on the server's locale. A hyphen does not stand for an underscore. The constants are listed in lower case and in declaration order in the warning.
+
+From `0.4.8`, `choiceWithHyphens` reads as `choice` does and also reads a hyphen as an underscore, so `complete-on-close` names `COMPLETE_ON_CLOSE` as `complete_on_close` does. Its warning is the one of `choice`, with the constants written with their underscores. `choice` is unchanged.
+
+`durations` and `strings` return an unmodifiable list, or the fallback itself.
+
+`parsed` hands the parser the text form of the value. The parser rejects it by throwing `IllegalArgumentException` or, from `0.4.0`, `DateTimeException`, whose message is not shown. The parsers of `java.time` throw the second: `reader.parsed("reset-at", LocalTime.NOON, "a time such as 18:30", LocalTime::parse)` gives the fallback and a warning for `25:99`, and `ZoneId::of` does for a zone that does not exist. Before `0.4.0` that exception left `parsed` and failed the load. Any other exception of the parser is thrown on to the caller. The parser is not called for a list or a group of keys. The four-argument form writes the fallback with `String.valueOf`, so `T` needs a `toString` an owner can read; for a type such as `org.bukkit.Color`, the five-argument form takes the fallback as the owner would write it. With a parser from `taffy-platform`, pass the parser's `EXPECTED` constant (`Durations.EXPECTED`, `Colors.EXPECTED`, `Expiry.EXPECTED`) as `expected`.
+
+## Text readers
+
+| Method | Absent key | Blank text | A list or a group of keys | Other problems |
+|---|---|---|---|---|
+| `String text(String path, String fallback)` | `fallback` | Returned as it is | Warning, `fallback` | |
+| `String quoted(String path, String fallback)` | `fallback` | Returned as it is | Warning, `fallback` | A number, a date or `true`/`false` adds an error and gives `fallback` |
+| `@Nullable String strictText(String path, @Nullable String fallback, String expected)` | `fallback` | Returned as it is | Error, `null` | |
+| `@Nullable String requiredText(String path, String fix)` | Error, `null` | Error, `null` | Error, `null` | |
+
+A number and `true`/`false` read as their text form in `text`, `strictText` and `requiredText`. `quoted` is for values that must be written in quotes, such as a code like `0451`, which YAML reads as a number.
+
+`fix` in `requiredText` is what the owner has to do, without a full stop: the error is `<path> is missing; <fix>.` for an absent key and `<path> is <value>; <fix>.` otherwise.
+
+## Blank values
+
+A blank text (empty or only whitespace) reads as an absent key in `integer`, `optionalInteger`, `whole`, `decimal`, `bool`, `duration`, `durations`, `strings`, `parsed` and `choice`, and from `0.4.8` in `sections` and `choiceWithHyphens`: it gives the fallback with no warning. `text`, `quoted` and `strictText` return a blank text as it is, and `requiredText` reports it as an error.
+
+## Dates
+
+YAML reads an unquoted `2026-12-31` as a date at midnight UTC, and an unquoted date with a time as an instant in UTC whether the text names a zone or not. The reader handles both:
+
+- Every reader that gives text reads an unquoted date as text written `yyyy-MM-dd`, and `parsed` hands it to the parser that way.
+- An unquoted date with a time makes `text` and `parsed` warn and use the fallback, makes `strings` skip the entry with a warning, and makes `requiredText` and `strictText` add an error. The line asks the owner to write the value in quotes.
+- `quoted` adds its error for any unquoted date.
+- An unquoted date and time whose offset brings it to midnight UTC, such as `2026-12-31T19:00:00-05:00`, cannot be told apart from a date: `text`, `strings`, `requiredText`, `strictText` and `parsed` read it as the UTC date, `2027-01-01`, with no warning.
+
+A value with a time, such as an expiry read through `Expiry`, has to be written in quotes in the file.
+
+## Structure and bookkeeping
+
+| Method | What it does |
+|---|---|
+| `Set<String> children(String path)` | The keys directly beneath the group at `path`, in file order. Absent gives an empty set; a plain value gives an empty set and a warning. |
+| `List<ConfigReader> sections(String path)` (from `0.4.8`) | One reader for each group of keys in the list at `path`. See [Lists of groups](#lists-of-groups). |
+| `boolean absentOrSection(String path)` | Whether `path` is absent or holds a group of keys. |
+| `boolean isSection(String path)` | Whether `path` holds a group of keys. |
+| `@Nullable Object value(String path)` | The raw value: a `ConfigurationSection`, a `List`, the single value, or `null`. |
+| `ConfigurationSection root()` | The section given to the constructor. Nothing is recorded as read. |
+| `void warn(String message)` | Passes a line of the plugin's own to the warning consumer. |
+| `void error(String message)` | Adds a line of the plugin's own to `errors()`. |
+| `void warn(String path, String message, @Nullable String fix)` (from `0.4.8`) | A warning of the plugin's own about one key. See [Problems as records](#problems-as-records). |
+| `void error(String path, String message, @Nullable String fix)` (from `0.4.8`) | An error of the plugin's own about one key. |
+| `List<String> errors()` | The errors collected so far. |
+| `List<ConfigProblem> problems()` (from `0.4.8`) | One record for each warning and each error so far, in order. |
+| `Set<String> readPaths()` | Every path a method was called with, each once, in order of first read, whether or not the key exists. An unmodifiable view that follows later reads. |
+| `List<String> unreadKeys()` | The leaf keys of the root not in `readPaths()`, in file order. A list is one leaf. |
+| `static String describe(@Nullable Object value)` | How warnings and errors write a value. |
+
+`describe` writes a group of keys as `a group of keys`, a text in double quotes, a date in UTC as `2026-12-31` at midnight and as `2026-12-31T23:59:59Z` otherwise, and anything else as `String.valueOf` writes it. A text longer than 100 characters is written as its first 100 characters in double quotes followed by `...`. Any other value whose written form is longer than 100 characters is written as `a list of <n> entries` (or `a list of 1 entry`), `a group of <n> keys` (or `a group of 1 key`) for a map, or its first 100 characters followed by `...`.
+
+<Callout type="warn" title="Refused values reach the log">
+A warning names the value it refuses, cut to 100 characters. Part of a mistyped secret, such as a database password written as a list, can therefore reach the log.
+</Callout>
+
+## Lists of groups
+
+From `0.4.8`, `sections(String path)` reads a list in which each entry is a group of keys, such as rewards, costs or conditions, and gives one `ConfigReader` per entry in file order:
+
+```yaml
+rewards:
+  - type: money
+    amount: 50
+  - type: item
+    amount: many
+```
+
+```java
+for (ConfigReader reward : reader.sections("rewards")) {
+    String type = reward.requiredText("type", "write money or item");
+    int amount = reward.integer("amount", 1);
+}
+```
+
+Each reader takes its paths relative to its entry and shares the warning consumer, `errors()`, `problems()` and `readPaths()` of the reader it came from, so the plugin still checks one `errors()` at the end. It writes a key as `<path>[<index>].<key>` in every line and read path, with the index of the entry in the file counted from 0. The second entry above gives:
+
+```text
+rewards[1].amount is "many"; expected a whole number, so 1 is used.
+```
+
+The reader of an entry gives the readers of a list inside that entry the same way, as in `rewards[1].costs[0].amount`. Its `root()` holds the keys of the entry, and its `unreadKeys()` lists the unread keys of the entry in the same form. A key written `""` inside an entry cannot be read: it is left out of the entry without a warning and is not among its unread keys. The `IllegalArgumentException` of a range overload names the key the same way, as in `the fallback 5 of rewards[0].amount is not within 1 to 2`.
+
+| The value at `path` | Result |
+|---|---|
+| Absent, a blank text or an empty list | An empty list, no warning |
+| A list | One reader per group of keys. Any other entry is skipped with a warning, and the other entries keep their index. |
+| Anything else | An empty list and a warning |
+
+`ConfigurationSection.getMapList` drops an entry that is not a group of keys without a word; `sections` warns about each one. The returned list is unmodifiable.
+
+## Items
+
+From `0.4.14`, `item(String path)` and `item(String path, ItemKeys keys)` read the group of keys at `path` as an item and give an `ItemSpec`, or `null`. The call needs no running server, so it runs in the `read` factory and in a plain unit test:
+
+```yaml
+item:
+  material: minecraft:diamond_sword
+  name: "<aqua>Frostbite"
+  lore: ["<gray>Cold to the touch."]
+  glow: true
+  item-model: "myserver:frostbite"
+  custom-model-data: [1, 2.5]
+  enchantments:
+    sharpness: 5
+  trim:
+    material: quartz
+    pattern: sentry
+```
+
+```java
+ItemSpec spec = reader.item("item");
+```
+
+`ItemSpec` holds what the file says. It is a final class with one accessor for each part and no public constructor, so a later release can add a part. Nothing in it is resolved against the server except the material, which `Material.getMaterial` resolves without one.
+
+| Component | Holds |
+|---|---|
+| `@Nullable String file()`, `String path()` | The file and the path of the group the item was read from, written as the reader writes them, such as `rewards[1].item` |
+| `@Nullable Material material()` | The material, or `null` when the file names none |
+| `@Nullable String reference()` | An item reference such as `serialized:<base64>` or `nexo:ruby_sword`, kept as text |
+| `@Nullable String name()`, `List<String> lore()` | The MiniMessage texts as written |
+| `boolean glow()` | Whether the item glints |
+| `@Nullable NamespacedKey itemModel()` | The item model |
+| `List<Float> customModelData()` | The floats of the custom model data |
+| `Map<String, Integer> enchantments()` | The level of each enchantment by its key in lower case, in file order |
+| `@Nullable ItemSpec.Trim trim()` | The keys of the trim material and the trim pattern, in lower case |
+
+No value throws. What each case gives:
+
+| In the file | Result |
+|---|---|
+| The group is absent, or the key holds a blank text | `null`, nothing reported |
+| The key holds a text, a number or a list instead of a group | `null` and the error `item is "paper"; expected a group of keys.` |
+| A key inside the group is absent or blank | That part stays empty, nothing reported |
+| The material is not a material name (`papr`, a legacy name, a namespace other than `minecraft:`) or not a text | `null` and the error `item.material is "papr"; expected the name of an item such as paper or minecraft:paper.` |
+| The reference is a list or a group | `null` and an error |
+| The name is a list or a group | No name and a warning |
+| The lore is not a list | No lore and the warning of `strings` |
+| The glow is not `true` or `false` | No glow and the warning of `bool` |
+| The item model is not a key such as `minecraft:diamond_sword` | No item model and a warning |
+| The custom model data is one number | That one float |
+| A custom model data entry is not a finite number | The entry is skipped with a warning, the others are kept |
+| An enchantment level is not a whole number of 1 or more (`0`, `-2`, `2.5`, `high`) | That enchantment is skipped with the warning `item.enchantments.sharpness is -2; expected a whole number of 1 or more, so the enchantment is skipped.` |
+| The enchantments or the trim hold a value instead of a group | None, and the warning of `children` |
+| The trim lacks `material` or `pattern` | No trim and a warning |
+| A key the key names do not name, such as `damage` | Not read and not reported: it stays in `unreadKeys()` for the plugin to read or report |
+
+The material is read in any letter case, with or without `minecraft:` before it. A call that adds an error still reads every other key first, so one load reports every problem of the item, and then gives `null`. A warning leaves out only its own part. A material that exists but is not an item, such as `water`, and an enchantment or trim key the server does not have are found when the item is built, as described below, since the reader has no registry.
+
+### The plugin's own key names
+
+`ItemKeys` names the keys, so a plugin keeps the keys its files already have and no owner file changes. `ItemKeys.defaults()` reads the names of the example above and `reference`. Each method returns a copy with one key renamed, and `null` turns a key off: its part stays empty and the key is left unread. Keys are relative to the group of the item and may be dotted.
+
+| Method | Default key | Reads |
+|---|---|---|
+| `material(key)` | `material` | The material name |
+| `reference(key)` | `reference` | A reference written as one text |
+| `referenceParts(providerKey, idKey)` | not read | A reference written as two keys, joined as `<provider>:<id>` with the provider in lower case. An id that already starts with the provider is kept as it is, an id without a provider is the reference, and a provider without an id gives none. A reference written as one text wins. |
+| `name(key)`, `lore(key)` | `name`, `lore` | The name and the lore |
+| `textBesideSection(true)` | `false` | Reads the name and the lore beside the group instead of inside it: for an item at `vouchers.gold.item`, the name key `display-name` is read at `vouchers.gold.display-name` |
+| `glow(key)` | `glow` | `true` or `false` |
+| `itemModel(key)` | `item-model` | A namespaced key |
+| `customModelData(key)` | `custom-model-data` | One number or a list of numbers |
+| `enchantments(key)` | `enchantments` | A group in which each key is an enchantment and holds its level |
+| `trim(key)` | `trim` | A group that holds `material` and `pattern`, two names that are fixed |
+
+A file with the name and the lore beside the item, and the reference under `custom`:
+
+```java
+static final ItemKeys KEYS = ItemKeys.defaults()
+    .reference("custom")
+    .name("display-name")
+    .textBesideSection(true);
+```
+
+A file with camel-case keys, a reference in two parts and no enchantments or trim:
+
+```java
+static final ItemKeys KEYS = ItemKeys.defaults()
+    .reference(null)
+    .referenceParts("provider", "providerItemId")
+    .itemModel("customItemId")
+    .customModelData("customModelData")
+    .glow("glowing")
+    .enchantments(null)
+    .trim(null);
+```
+
+With `textBesideSection(true)` an absent group still gives `null`, also when a name is there. The plugin decides what an absent item means.
+
+### Building the item
+
+`overMaterial` and `overStack` give an [`ItemBuilder`](/docs/modules/platform) with the spec applied. The plugin adds what the spec does not hold, such as the amount, and calls `build()`:
+
+```java
+ItemStack item = spec
+    .overMaterial(Material.PAPER, line -> text.render(line, viewer), logger, problems::add)
+    .amount(3)
+    .build();
+```
+
+- `overMaterial(Material fallback, Function<String, Component> renderer, Logger logger, Consumer<ConfigProblem> problems)` starts from the material of the file, or from `fallback` when the file names none.
+- `overStack(ItemStack base, ...)` with the same three other arguments starts from a stack the plugin built and ignores the material. The stack keeps every property the file does not name.
+
+Taffy does not build an item from the reference, because `taffy-config` does not depend on `taffy-hooks`. A plugin that reads one builds the base stack itself, here through [`CustomItems`](/docs/modules/hooks), and passes it to `overStack`:
+
+```java
+String reference = spec.reference();
+ItemStack base = reference == null ? null
+    : ItemBuilder.isSerialized(reference) ? ItemBuilder.deserialize(reference)
+    : customItems.create(reference);
+ItemBuilder builder = base == null
+    ? spec.overMaterial(Material.PAPER, text::render, logger, problems::add)
+    : spec.overStack(base, text::render, logger, problems::add);
+```
+
+The name and each lore line are MiniMessage text that the plugin's `renderer` turns into a component, once per call. Taffy adds no tag resolver and no placeholder: `text::render` of a [`Text`](/docs/modules/platform) renders MiniMessage with the placeholders that class resolves, and a renderer of the plugin's own can resolve more per viewer. `ItemBuilder` takes the default italic styling off. `logger` is the one `ItemBuilder.customModelData` warns through.
+
+The enchantment and trim keys are looked up in the registries of the server at this point. Each of these reaches `problems` as a `ConfigProblem` with the severity `WARNING` and the `file()` and `path()` of the spec, and the builder is returned without that part. Neither method throws for them:
+
+| In the spec | Result |
+|---|---|
+| A material that is not an item, such as `water`, or a kind of air | `fallback` is used: `item names the material water, which is not an item, so paper is used.` |
+| An enchantment key that is not a valid key or names no enchantment of the server | Skipped: `item names the enchantment "sharpnes", which this server does not have, so it is skipped.` |
+| A trim material or pattern the server does not have | No trim: `item names the trim pattern "sentri", which this server does not have, so no trim is set.` |
+
+Both methods need a running server. They read only the registries and change nothing, so they may be called on any thread, on Folia too. `ItemBuilder.build()` keeps its own rule.
+
+## Problems as records
+
+From `0.4.8`, `problems()` gives every warning and error of the reader as a `ConfigProblem`, for code that lists, counts or sorts them: a validate command, a doctor report, or a reload that tells warnings from errors. No line changes, and the warning consumer and `errors()` receive what they did before.
+
+| Component | Holds |
+|---|---|
+| `@Nullable String file()` | The `source` given to the constructor, or `null` for a reader built without one |
+| `@Nullable String path()` | The key the line names, written as the line writes it, such as `limits.homes` or `rewards[1].type`. `null` for `warn(String)` and `error(String)`. |
+| `ConfigProblem.Severity severity()` | `WARNING` for a line of the warning consumer, `ERROR` for a line of `errors()` |
+| `String message()` | The full line |
+| `@Nullable String fix()` | What the owner has to do, without a full stop. The reader sets it for `requiredText`, from its `fix` argument, and leaves it `null` for its other lines. |
+
+A plugin's own check on one key goes through `warn(String path, String message, @Nullable String fix)` or `error(String path, String message, @Nullable String fix)`. The line is `<path> <message>.`, or `<path> <message>; <fix>.` with a fix, with the path written as the reader writes it, so a check inside an entry of `sections` names `rewards[0].amount` without building that name by hand:
+
+```java
+if (amount <= 0) {
+    reward.error("amount", "must be above 0", "write a whole number such as 5");
+}
+```
+
+```text
+rewards[0].amount must be above 0; write a whole number such as 5.
+```
+
+`message` and `fix` are written without a full stop at the end. Neither call records the path as read.
+
+## The lines an owner sees
+
+Every warning and error line of `ConfigReader` names the path first and is a full sentence without the plugin's name, which the logger adds. The shapes:
+
+| Situation | Line |
+|---|---|
+| A value is replaced | `<path> is <value>; expected <what>, so <fallback> is used.` |
+| A value is outside a range | `<path> is <value>; expected <min> to <max>, so <fallback> is used.` |
+| A whole number does not fit an `int` (`integer`, `optionalInteger`; from `0.4.0`) | `<path> is <value>; expected a whole number from -2147483648 to 2147483647, so <fallback> is used.` |
+| A list entry is dropped | `<path> has <entry>, which is not a single value, so it is skipped.` |
+| An entry of `sections` is not a group of keys (from `0.4.8`) | `<path>[<index>] is <entry>, which is not a group of keys, so it is skipped.` |
+| The value of `sections` is not a list (from `0.4.8`) | `<path> is <value>; expected a list of groups of keys, so it is ignored.` |
+| A check of the plugin's own on a key (from `0.4.8`) | `<path> <message>.` or `<path> <message>; <fix>.` |
+| A value where a group of keys belongs | `<path> should hold keys beneath it, so its value is ignored.` |
+| A required text is absent | `<path> is missing; <fix>.` |
+| A required text is blank, a list or a group | `<path> is <value>; <fix>.` |
+| A strict text is a list or a group | `<path> is <value>; expected <expected>.` |
+| A date with a time is unquoted (`requiredText`, `strictText`) | `<path> must be in quotes, because YAML reads a date and time written without them in UTC.` |
+| A date with a time is unquoted (`text`, `parsed`) | `<path> must be in quotes, because YAML reads a date and time written without them in UTC, so <fallback> is used.` |
+| A list entry is an unquoted date with a time (`strings`) | `<path> has <entry>, which must be in quotes, because YAML reads a date and time written without them in UTC, so it is skipped.` |
+| A quoted value is unquoted | `<path> must be in quotes, because YAML changes an unquoted value it reads as a number, a date or true/false.` |
+
+With the settings above, an owner who writes `max-homes: five`, `teleport-delay: soon` and `particle-color: pink` sees:
+
+```text
+max-homes is "five"; expected a whole number, so 3 is used.
+teleport-delay is "soon"; expected a whole number followed by ms, s, m, h or d (for example 30s), so 3s is used.
+particle-color is "pink"; expected a named color, "#RRGGBB" hex in quotes or r,g,b, so aqua is used.
+```
+
+`choice` adds a hint when YAML turned the value into `true` or `false` and a constant has a name YAML reads as that value (`yes`, `no`, `on`, `off`, `true` or `false`). For an enum `Switch { ON, OFF, AUTO }` with fallback `AUTO`, an unquoted `toggle: on` gives:
+
+```text
+toggle is true; expected on, off or auto, so auto is used. YAML reads an unquoted yes, no, on or off as true or false, so write the value in quotes, for example "on".
+```
+
+Before `0.4.0` a whole number outside the `int` range gave `expected a whole number`. `integer(path, fallback, min, max)` names its own range for such a number, and `whole` names the `long` range for a number beyond it.
+
+The message of a `ConfigLoadException` is a clause without a full stop, such as `config.yml is larger than 16 MiB`, written to follow a lead-in. `ConfigHolder.reload()` puts its own lead-in before it; a plugin that logs the failure of the first load gives one too, as `onEnable` above does. Every error line of a `YamlFolder` names its file.
+
+The log lines `ConfigLoader` writes for a default file, an upgrade, a failed save and a newer file are worded for the owner and can change in any release. Code branches on exception types and return values, never on a message.

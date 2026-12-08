@@ -1,0 +1,394 @@
+---
+title: "Economy"
+description: "EconomyProvider, EconomyResult and EconomyReceipt let a plugin call Vault, VaultUnlocked, PlayerPoints or ExcellentEconomy synchronously, on the thread the provider names."
+---
+
+<Callout title="A compatibility utility, not the economy standard">
+`EconomyProvider`, `EconomyResult`, `EconomyReceipt` and the backends behind them let a plugin call Vault, VaultUnlocked, PlayerPoints or ExcellentEconomy synchronously, on the thread the provider names. The public economy standard of the so.alaz plugins is Conduit and the native economy is Ledger: Taffy wraps neither, so a plugin that wants the standard calls `conduit-api` directly and returns to its thread through the [`Scheduler`](/docs/modules/platform/scheduler).
+</Callout>
+
+`EconomyProvider.vault(Plugin owner, ErrorReports errors, boolean switchedOn, boolean folia, @Nullable Integer scale)` looks up the economy registered with Vault. It reads the registration once and calls nothing in the economy.
+
+- `folia` tells whether the server is Folia: `scheduler.mode() == Scheduler.Mode.FOLIA` for a plugin with a Taffy `Scheduler`. It decides what each reason asks the owner to install: on Folia the reasons name VaultUnlocked and an economy plugin that supports Folia. From `0.3.0` the entry point takes this flag, so a plugin with no Taffy `Scheduler` can look the economy up. The overload that takes a `Scheduler.Mode` in its place is deprecated and gives the same result. From `0.4.17` it is marked `@Deprecated(forRemoval = true)` and is removed no earlier than `0.5.0`: a call to it gets javac's `[removal]` warning, which `@SuppressWarnings("deprecation")` does not silence, so a build that compiles with `-Werror` fails on it.
+- `scale` is the number of decimal places to use, from 0 to `EconomyProvider.MAX_SCALE` (4), or `null` to use the economy's own fractional digits, capped at 4, or 2 when it reports none. A scale finer than the economy keeps is warned about on first use. A scale outside 0 to 4 throws `IllegalArgumentException`, also when switched off.
+
+From `0.3.2`, `EconomyProvider.vault(VaultOptions options)` takes the same values as one object, with the options the entry point above has no argument for. `VaultOptions.of(Plugin owner, ErrorReports errors, boolean folia)` gives a lookup that is switched on, uses the economy's own decimal places and calls the economy on the global region thread. `switchedOn(boolean)`, `scale(Integer)`, `threadRule(VaultOptions.ThreadRule)` and `fundsCheck(VaultOptions.FundsCheck)` each give a copy with that value replaced and leave the options unchanged. `vault(owner, errors, switchedOn, folia, scale)` gives the same result as `vault(VaultOptions.of(owner, errors, folia).switchedOn(switchedOn).scale(scale))`.
+
+```java
+Detected<EconomyProvider> economy = EconomyProvider.vault(
+    VaultOptions.of(this, errors, scheduler.mode() == Scheduler.Mode.FOLIA)
+        .threadRule(VaultOptions.ThreadRule.ENTITY));
+```
+
+Vault itself need not be enabled: only the API and the registration are read. The status's plugin is always `Vault`, and each state but `SWITCHED_OFF` and `ON` carries a reason:
+
+| State | When |
+|---|---|
+| `SWITCHED_OFF` | `switchedOn` is `false`; nothing is read. |
+| `NOT_INSTALLED` | No Vault plugin is installed. A lookup of the economy API class that throws then logs `Could not look up net.milkbowl.vault.economy.Economy, so it is treated as absent.` and reports nothing. |
+| `NOT_VISIBLE` | Vault holds the API, but the plugin does not list `Vault` in `dependencies.server`. Logged as a warning. |
+| `API_MISSING` | The installed Vault lacks the economy API. Logged as a warning. |
+| `NOT_REGISTERED` | Vault is installed and no economy has registered with it. |
+| `FAILED` | The lookup threw. Logged as a warning and reported under `hook.vault`. From `0.4.16`, also a lookup of the economy API class that threw while a Vault plugin is installed, with the class lookup reason of the [states](/docs/modules/hooks/wiring#hookstate). |
+| `ON` | The provider is set. |
+
+## Late economies and EconomyWatcher
+
+An economy plugin that enables after the caller registers with Vault only then, so a `NOT_REGISTERED` found in `onEnable` may not last. While the economy is switched on, the plugin:
+
+1. keeps the latest `Detected<EconomyProvider>` in a `volatile` field;
+2. registers `new EconomyWatcher(Runnable resolve, BooleanSupplier stopping)` as a listener, where `resolve` looks the economy up again and stores the result;
+3. looks the economy up once more on the first tick, with `scheduler.global(...)`.
+
+`EconomyWatcher` runs `resolve` on `ServiceRegisterEvent` and `ServiceUnregisterEvent` for the Vault `Economy` service, matched by class name so the listener loads no Vault class. A watcher made by this constructor does not hear an economy that registers with the VaultUnlocked economy API: from `0.4.13` [`EconomyWatcher.vaultUnlocked`](#vaultunlocked-currencies) gives the watcher for that one. An unregistration while `stopping` returns `true` is ignored. `resolve` runs on the thread that fires the event.
+
+Each lookup is a new detection: a Vault that stays `NOT_VISIBLE`, `API_MISSING` or `FAILED` is warned about (and a `FAILED` lookup reported) once per lookup, so at least twice at startup.
+
+From `0.4.7`, `EconomyProvider.vault(VaultOptions options, @Nullable Detected<EconomyProvider> previous)` takes the result of the lookup before it and stays quiet when nothing changed. When the status of the new lookup equals `previous.status()` in plugin, state, version and reason, no warning is logged and nothing is reported. Any other status, and every status when `previous` is `null`, is warned about and reported as before. The reason of a `FAILED` status names what was thrown, so a lookup that fails in another way is warned about and reported again. The result is the same either way, and the entry points without `previous` still warn and report on every lookup.
+
+```java
+private Detected<EconomyProvider> lookUpEconomy() {
+    return EconomyProvider.vault(
+        VaultOptions.of(this, errors, scheduler.mode() == Scheduler.Mode.FOLIA), economy);
+}
+```
+
+## VaultWatch
+
+From `0.4.7`, `EconomyProvider.watchVault(VaultOptions options, Scheduler scheduler)` does the three steps above and returns a `VaultWatch`:
+
+- it looks the economy up before it returns;
+- while the options are switched on, it registers an `EconomyWatcher` for the owner and looks the economy up once more on the first tick through `Scheduler.global`;
+- each lookup after the first takes the result before it, so a status is warned about (and a `FAILED` lookup reported) once, and again only after the status changed.
+
+```java
+private VaultWatch economy;
+
+@Override
+public void onEnable() {
+    scheduler = new Scheduler(this, errors);
+    economy = EconomyProvider.watchVault(
+        VaultOptions.of(this, errors, scheduler.mode() == Scheduler.Mode.FOLIA)
+            .switchedOn(getConfig().getBoolean("hooks.vault")),
+        scheduler);
+}
+
+void pay(UUID player, BigDecimal amount) {
+    EconomyProvider money = economy.current().provider();
+    if (money != null) {
+        scheduler.dispatch(money.thread(player), () -> money.deposit(player, amount));
+    }
+}
+```
+
+`current()` gives the latest `Detected<EconomyProvider>` and is safe to read from any thread. `close()` unregisters the listener and stops every later lookup, the one on the first tick included; `current()` then keeps the last result. Close the watch before starting another, as in a reload command. The server unregisters the listener itself when the plugin disables. Options that are switched off register nothing and schedule nothing, and `current()` reads `SWITCHED_OFF`. Call `watchVault` in `onEnable` or later: the server registers a listener only for a plugin that is enabled, so with options that are switched on, a call before the plugin is enabled or once it is disabled throws `IllegalStateException` before anything is looked up, logged or registered. When the scheduler still refuses the first-tick task, one warning is logged.
+
+## EconomyProvider
+
+| Method | Behaviour |
+|---|---|
+| `int scale()` | Decimal places, from 0 to 4. |
+| `ThreadTag thread(UUID player)` | The thread to call the economy on. The Vault provider gives `ThreadTag.GLOBAL` for every player, unless the lookup opted in to the [entity thread rule](#the-thread-rule). The [PlayerPoints provider](#playerpoints) gives `ThreadTag.ASYNC`. |
+| `BigDecimal balance(UUID player)` | The balance rounded half-even to `scale()`, possibly negative. Throws `IllegalStateException` when the economy reports a value that is not finite. |
+| `boolean has(UUID player, BigDecimal amount)` | Compares the balance, not rounded to `scale()`, with the amount rounded half-even to `scale()`. Accepts any amount. The Vault provider asks the economy instead when the lookup opted in to the [native funds check](#the-funds-check). |
+| `EconomyResult withdraw(UUID player, BigDecimal amount)` | Takes money when `has` holds. Never `NOT_STARTED`. |
+| `EconomyResult withdraw(UUID player, BigDecimal amount, BooleanSupplier start)` | As above; `start` runs after the balance check and before money moves, on the same thread, and `false` gives `NOT_STARTED` with no money moved. |
+| `EconomyResult deposit(UUID player, BigDecimal amount)` | Gives money. |
+| `String probe()` | A self-test that reads what the economy reports about itself and moves no money. Returns one line naming what was reached (for Vault, the economy's name and its decimal places). Throws a `RuntimeException` when nothing was reached. |
+
+Every call is synchronous and runs on the thread `thread(UUID)` names; from `0.3.2` the Vault provider [throws on any other thread](#the-thread-rule). A withdraw or deposit rounds the amount half-even to `scale()` and throws `IllegalArgumentException` for an amount that is negative, rounds to zero, or cannot reach the economy exactly. Vault carries amounts as `double` (the Vault 1.7 API), so an amount that does not survive the conversion to `double` and back is refused. The [PlayerPoints provider](#playerpoints) holds whole points and refuses an amount with a fraction of a point instead of rounding it. A withdraw or deposit that throws has an unknown outcome: money may or may not have moved.
+
+From `0.3.2`, a balance read from Vault is rounded half-even to 8 decimal places, four more than `EconomyProvider.MAX_SCALE`, before it is compared or rounded to `scale()`, and a balance within 16 units in the last place of the `double` of an amount at `scale()` reads as that amount. An economy that keeps balances as `double` holds `0.09999999999999998` after a player with `1.00` pays `0.90`, and that balance now covers `0.10`; one that holds `1000000428.0799999` after a player with `1000000456.18` pays `28.10` covers `1000000428.08`. Before `0.3.2`, `has` answered `false` and `withdraw` gave `INSUFFICIENT` for both. The balance read after a withdraw is measured in units of the balance read before it, so a withdraw of the whole balance gives `OK`, not `OVERDRAWN`. A balance that is short by more than that, such as `0.0999`, is still short. Once the balance covers the amount the provider asks the economy, and an economy that compares its own `double` balance may still refuse, which gives `FAILED` with the economy's message and no money moved. Where one such unit nears the smallest amount at `scale()`, which is from about 1e13 at 2 decimal places and from about 1e11 at 4, a `double` no longer holds the amount and a comparison can be off by one unit of `scale()`.
+
+From `0.3.2`, the Vault provider keeps the plugin that registered the economy, and while that plugin is disabled `withdraw` and `deposit` return `FAILED` with the message `the economy plugin <name> is disabled`. The refusal comes before the amount is checked and calls nothing in the economy, so no money moves. Before `0.3.2` the call reached the disabled plugin's economy, which happens during a server stop or in a plugin that registered no `EconomyWatcher`. `balance` and `has` still read the economy, and the status stays as the lookup found it.
+
+A withdraw reads the balance a second time once the economy confirmed it, to tell `OVERDRAWN`. From `0.3.2`, when that read throws an exception or a `LinkageError`, the result is `OK`, the overdraft check is skipped and a warning is logged. Before `0.3.2` the throwable left `withdraw`.
+
+## Setting a balance, currency names and receipts
+
+From `0.4.13`, `EconomyProvider` has seven more methods. Each is a default method, so a plugin's or a test's own `EconomyProvider` compiles unchanged and answers that it cannot. The one exception is an implementation that already declares a method of one of these names and parameters with another return type, such as `void setBalance(UUID, BigDecimal)` or `Component format(BigDecimal)`: it no longer compiles until that method is renamed or takes the return type in the table. A plugin jar built against `0.4.12` keeps running. The methods were built against the Vault API `1.7.1` and PlayerPoints `3.3.5`.
+
+| Method | An economy that cannot answer | Vault provider | [PlayerPoints provider](#playerpoints) |
+|---|---|---|---|
+| `EconomyResult setBalance(UUID player, BigDecimal amount)` | `UNSUPPORTED` | `UNSUPPORTED`: the Vault API has no call that sets a balance. | Sets whole points through `PlayerPointsAPI.set(UUID, int)`. |
+| `@Nullable String currencyNameSingular()` | `null` | `Economy.currencyNameSingular()` | `PlayerPointsAPI.getCurrencyNameSingular()` |
+| `@Nullable String currencyNamePlural()` | `null` | `Economy.currencyNamePlural()` | `PlayerPointsAPI.getCurrencyNamePlural()` |
+| `@Nullable String currencySymbol()` | `null` | `null`: the Vault API has no symbol. | `null` |
+| `@Nullable String format(BigDecimal amount)` | `null` | `Economy.format(double)` | `null` |
+| `EconomyReceipt withdrawReceipt(UUID player, BigDecimal amount, BooleanSupplier start)` | The result of `withdraw`, no transaction id. | No transaction id. | No transaction id. |
+| `EconomyReceipt depositReceipt(UUID player, BigDecimal amount)` | The result of `deposit`, no transaction id. | No transaction id. | No transaction id. |
+
+`setBalance` takes an amount of zero or more, rounds it half-even to `scale()`, and runs on the thread `thread(player)` names, checked as a withdraw is. Its result tells three outcomes apart:
+
+| `EconomyResult.Status` | Meaning for `setBalance` |
+|---|---|
+| `OK` | The economy set the balance. `moved()` is `true`, also when the balance already was the amount. |
+| `UNSUPPORTED` | This economy cannot set a balance. The balance is unchanged, and no later call will do better. |
+| `FAILED` | The economy can set a balance and refused this call, with its reason in `message()`. The balance is unchanged. |
+
+A call that throws has an unknown outcome, as for a withdraw. `EconomyResult.Status` has no new constant.
+
+The Vault provider gives `UNSUPPORTED` for every amount, after the `null` checks and the thread check, and calls nothing in the economy. It does not withdraw or deposit the difference: another plugin can change the balance between the read and the move, so the result would not be the amount asked for. A plugin that accepts that reads `balance` and calls `withdraw` or `deposit` itself.
+
+The PlayerPoints provider sets the points in turn with its own withdraws for that player. An amount with a fraction of a point, a negative one or one above `Integer.MAX_VALUE` throws `IllegalArgumentException` before PlayerPoints is called. A set that PlayerPoints refuses, which it does when a listener cancelled its `PlayerPointsChangeEvent`, gives `FAILED` with the message `PlayerPoints refused it`, and one made while PlayerPoints is disabled gives `FAILED` with `the economy plugin PlayerPoints is disabled`, before the amount is checked. An installed PlayerPoints that lacks `set(UUID, int)` is still detected, and `setBalance` then gives `UNSUPPORTED`.
+
+The two names, the symbol and `format` name no player and are not checked against a thread, as `scale()` is not. A name or a text that is `null` or blank reads as `null`, and so does a call that throws an exception or a `LinkageError`, which is logged with a warning; for `format` that covers the economy's call that gives the decimal places when `scale()` is not worked out yet. `format` accepts any amount, a negative one too. The Vault provider rounds it half-even to `scale()` and sends the nearest `double` to `Economy.format(double)`, so beyond 15 significant digits the text can differ from the amount in its last digits, and an amount beyond the range of a `double` throws `IllegalArgumentException`. An installed PlayerPoints that lacks the two name methods gives `null` for both names.
+
+**The text is the economy's own.** A name, a symbol and a formatted amount are returned as the economy gave them: Taffy parses nothing and takes nothing out. The text can hold legacy colour codes, which start with a section sign, or the tags of the economy plugin's own format, as an ExcellentEconomy currency format does. Neither is MiniMessage. A plugin puts the text into a component as literal text, with `Component.text`, and never passes it to `MiniMessage.deserialize` or into a MiniMessage string, unless it converts the text on purpose. The same holds for the name and the symbol of an [`EconomyCurrency`](#listing-currencies).
+
+```java
+String shown = money.format(price);
+if (shown == null) {
+    shown = price.setScale(money.scale(), RoundingMode.HALF_EVEN).toPlainString();
+}
+player.sendMessage(Component.text("Price: ").append(Component.text(shown)));
+```
+
+`EconomyReceipt` is a record of `EconomyResult result()` and `@Nullable String transactionId()`. The id is the one the economy gave the transaction, and it is `null` when the economy gave none or no money moved; the record refuses a blank id and an id on a result whose `moved()` is `false`. `EconomyReceipt.of(EconomyResult)` gives a receipt with no id. `withdrawReceipt` and `depositReceipt` check their arguments, the thread and the amount as `withdraw` and `deposit` do. Neither the Vault API nor PlayerPoints gives a transaction an id, so every receipt of these two providers has `transactionId() == null`, and a plugin that needs an id for its own log makes one.
+
+## The thread rule
+
+`VaultOptions.ThreadRule` names the thread the Vault economy is called on, which is what `thread(UUID)` answers. It exists from `0.3.2`; before it, the Vault provider answered `ThreadTag.GLOBAL` for every player.
+
+| `VaultOptions.ThreadRule` | `thread(player)` answers |
+|---|---|
+| `GLOBAL` (the default) | `ThreadTag.GLOBAL` for every player: the main thread on Paper, the global region thread on Folia. |
+| `ENTITY` | `ThreadTag.entity(player)` for a player who is online, and `ThreadTag.GLOBAL` for a player who is not, since no region owns an offline player. |
+
+`ENTITY` is an opt-in for an economy plugin that is safe to call on region threads. A plugin that is already on a player's region thread, in a click handler or a command, then calls the economy inline and reads the result in the same tick, where `GLOBAL` needs a `Scheduler.dispatch` and a hop back. The answer is read from the server on each call, so ask `thread(player)` right before each dispatch and do not keep it.
+
+Under `ENTITY` the calls for one online player are ordered on that player's thread. On Folia they are not ordered against another plugin that moves the same account on the global region thread, nor against a call made for the player on the global region thread while the player was offline, so a balance check there and a withdraw here can interleave. On Paper every one of these threads is the main thread. Keep `GLOBAL` unless the economy plugin states that it supports Folia's region threads.
+
+From `0.3.2`, `balance`, `has`, `withdraw` and `deposit` of the Vault provider throw `IllegalStateException` when the calling thread is not the one `thread(player)` names. Before `0.3.2` the rule was documentation only: a call from a Folia region thread or an async thread ran, unordered against the other callers of the economy, so the balance check of a withdraw could pass twice. The message names `thread(player)` and `Scheduler.dispatch`, the tag, and the calling thread:
+
+```
+an economy call for 069a79f4-44e9-4726-a5be-fca90e38aaf5 runs on the thread thread(player) names, GLOBAL, not on Craft Scheduler Thread - 3; run it through Scheduler.dispatch(economy.thread(player), ...)
+```
+
+| `thread(player)` | The call is accepted where |
+|---|---|
+| `ThreadTag.GLOBAL` | `Server.isGlobalTickThread()` is `true`: the main thread on Paper, the global region thread on Folia. This is where `Scheduler.dispatch(ThreadTag.GLOBAL, ...)` runs its task. |
+| `ThreadTag.entity(player)` | `Server.isOwnedByCurrentRegion(player)` is `true`: the main thread on Paper, the region thread that owns the player on Folia. |
+
+Under `ENTITY`, a call for a player who is not online is checked against the global region thread, as `thread(player)` answers `ThreadTag.GLOBAL` for that player. A player who logs in between the `thread(player)` call and a task dispatched to `GLOBAL` makes that task's call throw on Folia, where the global region thread does not own the player; the future of the dispatch carries the exception and no money has moved, so the caller reads `thread(player)` again and dispatches once more.
+
+The check comes after the `null` checks and before the amount is checked, the registering plugin's state is read or anything in the economy is called, so no money moves. `scale()`, `thread(UUID)`, `probe()` and `EconomyProvider.vault` are not checked. A plugin's own `EconomyProvider` may make the same check; the interface allows it.
+
+## The funds check
+
+`VaultOptions.FundsCheck` names who decides whether a balance covers an amount. It exists from `0.3.2`; before it, the Vault provider always decided itself and never called Vault's `Economy.has`.
+
+| `VaultOptions.FundsCheck` | `has` | `withdraw` |
+|---|---|---|
+| `EMULATED` (the default) | Compares the balance read from the economy with the amount. | Reads the balance, gives `INSUFFICIENT` when it is short without asking the economy, withdraws, and reads the balance again to tell `OVERDRAWN`. |
+| `NATIVE` | Answers what `Economy.has` answers for the amount rounded half-even to `scale()` and sent as a `double`. | Reads no balance, before or after: `start` runs first, and `withdrawPlayer` decides. |
+
+`NATIVE` is an opt-in for an economy that allows an overdraft or a loan, or that keeps rules of its own. Under `EMULATED` a player with `5.00` and a credit line of `50.00` is refused a price of `20.00` before the economy is asked; under `NATIVE` the economy takes it and the result is `OK`.
+
+```java
+Detected<EconomyProvider> economy = EconomyProvider.vault(
+    VaultOptions.of(this, errors, scheduler.mode() == Scheduler.Mode.FOLIA)
+        .fundsCheck(VaultOptions.FundsCheck.NATIVE));
+```
+
+Under `NATIVE` a withdraw the economy refuses gives `FAILED` with the economy's message, or `the economy refused it` when it gives none, for a short balance too: a Vault response has no type for insufficient funds. A withdraw never gives `INSUFFICIENT` or `OVERDRAWN`, and one that leaves the balance below zero gives `OK`. A plugin that tells the player "not enough money" on `INSUFFICIENT` asks `has` first under `NATIVE`, or shows the message of the `FAILED` result. The amount, the calling thread and the disabled economy plugin are checked as under `EMULATED`, and `NOT_IMPLEMENTED` still gives `UNSUPPORTED`.
+
+## PlayerPoints
+
+From `0.4.7`, `EconomyProvider.playerPoints(Plugin owner, ErrorReports errors, boolean switchedOn)` detects PlayerPoints and gives an `EconomyProvider` on its points. Taffy compiles against PlayerPoints `3.3.5`. The plugin lists `PlayerPoints` under `dependencies.server` with `load: BEFORE` and `required: false`.
+
+```java
+Detected<EconomyProvider> points = EconomyProvider.playerPoints(this, errors, true);
+```
+
+Detection follows the [states](/docs/modules/hooks/wiring#detection-and-status) of every other integration but Vault: PlayerPoints is read only when it is switched on, installed, enabled and its API is visible, and it is `FAILED` (logged and reported under `hook.playerpoints`) when a method the provider calls is missing. Detection reads and moves no points. Unlike the Vault economy, the result is bound to the PlayerPoints plugin, so its status reads `NOT_ENABLED` while PlayerPoints is disabled, and no watcher is needed.
+
+| Call | The PlayerPoints provider |
+|---|---|
+| `scale()` | Always 0. Points are whole, and PlayerPoints holds them as `int`. |
+| `thread(player)` | `ThreadTag.ASYNC` for every player. |
+| `balance(player)` | The points, with no decimal places. |
+| `has(player, amount)` | Compares the points with the amount rounded half-even to whole points. Accepts any amount. |
+| `withdraw` | Reads the points, gives `INSUFFICIENT` when they are short, runs `start`, then takes the points. |
+| `deposit` | Gives the points. |
+| `probe()` | `PlayerPoints <version>, whole points`. Throws `IllegalStateException` while PlayerPoints is disabled. |
+
+**Whole points only.** A withdraw or deposit is never rounded, since rounding would take or give a different number of points than the caller asked for. An amount with a fraction of a point, such as `2.5`, throws `IllegalArgumentException`, as does one above `Integer.MAX_VALUE`, a negative one and zero, before anything in PlayerPoints is called. An amount written with decimal zeros, such as `2.00`, is whole. A plugin that prices in fractions rounds the price to `scale()` itself, with a rounding mode it chose, before it calls the provider.
+
+**Async only.** PlayerPoints loads a balance that is not in its cache from its database on the calling thread, so every call belongs off the server threads. `balance`, `has`, `withdraw` and `deposit` throw `IllegalStateException` on a thread `Server.isPrimaryThread()` is `true` on: the main thread on Paper, and every region thread and the global region thread on Folia. The message names `thread(player)` and `Scheduler.dispatch`, as the [Vault provider's](#the-thread-rule) does, and no points move. `scale()`, `thread(UUID)`, `probe()` and detection are not checked. PlayerPoints declares Folia support, and its calls are safe on an async thread on both Paper and Folia: its `PlayerPointsChangeEvent` is fired as an asynchronous event there.
+
+```java
+EconomyProvider money = points.provider();
+if (money != null) {
+    scheduler.dispatch(money.thread(player), () -> money.withdraw(player, price))
+        .thenAccept(result -> { /* hop back to the player's thread before touching the world */ });
+}
+```
+
+**One withdraw at a time per player.** PlayerPoints checks a balance and queues the change in two steps, so the provider runs its withdraws for one player one after the other, from the balance read through `start` to the take. Two purchases at once cannot both pass the balance check. `start` runs while the other withdraws for that player wait, so it must not wait for a withdraw of another player. A change another plugin makes to the same account is not held back.
+
+**Refusals.** PlayerPoints moves the whole amount or nothing. A take or a give it refuses gives `FAILED` with the message `PlayerPoints refused it` and moves no points: a listener cancelled its `PlayerPointsChangeEvent`, the balance no longer covers the amount, or a deposit would pass `Integer.MAX_VALUE`. A balance that cannot be read at the start of a withdraw gives `FAILED` too. While PlayerPoints is disabled, `withdraw` and `deposit` give `FAILED` with `the economy plugin PlayerPoints is disabled`, before the amount is checked. A withdraw never gives `OVERDRAWN` or `UNSUPPORTED`.
+
+Two things are outside the provider's sight. A listener that changes the amount of a `PlayerPointsChangeEvent` changes how many points move, and the result is still `OK`. PlayerPoints answers a balance it could not load from its database as 0, so such a player reads as having no points.
+
+## VaultUnlocked currencies
+
+From `0.4.13`, `EconomyProvider.vaultUnlocked(Plugin owner, ErrorReports errors, boolean switchedOn, boolean folia, String currency, @Nullable Integer scale)` looks up one currency of the economy registered with the VaultUnlocked economy API, `net.milkbowl.vault2.economy.Economy`. That API carries amounts as `BigDecimal`, names an account by `UUID` and has several currencies. Taffy compiles against VaultUnlockedAPI `2.20`. An installed VaultUnlocked whose `Economy` lacks `set(String, UUID, String, String, BigDecimal)` or `fractionalDigits(String, String)`, the two methods of those the provider calls that VaultUnlocked added in 2025, is still read: without the first `setBalance` gives `UNSUPPORTED`, and without the second the decimal places are those `Economy.fractionalDigits(String)` gives for the economy. One that lacks any other method the provider calls is `FAILED`.
+
+```java
+Detected<EconomyProvider> gems = EconomyProvider.vaultUnlocked(
+    this, errors, true, scheduler.mode() == Scheduler.Mode.FOLIA, "gems", null);
+```
+
+`EconomyProvider.vault` is unchanged by this entry point. It keeps reading the Vault API, `net.milkbowl.vault.economy.Economy`, which VaultUnlocked serves as well, and never reads the VaultUnlocked one. A plugin picks one of the two for a currency: `vault` for the single currency every Vault economy has, `vaultUnlocked` for a named currency of an economy that supports VaultUnlocked.
+
+- The VaultUnlocked plugin is named `Vault`, so the plugin lists `Vault` under `dependencies.server`, as for the Vault economy. An entry named `VaultUnlocked` matches no plugin.
+- `currency` is the id of the currency, as [`vaultUnlockedCurrencies`](#listing-currencies) lists it. A blank id throws `IllegalArgumentException`.
+- `folia` and `scale` mean what they mean for `EconomyProvider.vault`. With `scale` `null` the scale is `Economy.fractionalDigits(String, String)` for the currency, capped at 4, or 2 when it reports none.
+
+The status's plugin is always `VaultUnlocked`, with the version of the installed `Vault` plugin, and each state but `SWITCHED_OFF` and `ON` carries a reason:
+
+| State | When |
+|---|---|
+| `SWITCHED_OFF` | `switchedOn` is `false`; nothing is read. |
+| `NOT_INSTALLED` | No plugin named `Vault` is installed. A lookup of the economy API class that throws then logs `Could not look up net.milkbowl.vault2.economy.Economy, so it is treated as absent.` and reports nothing. |
+| `NOT_VISIBLE` | The installed plugin holds the API, but the plugin does not list `Vault`. Logged as a warning. |
+| `API_MISSING` | The installed `Vault` is not VaultUnlocked. Logged as a warning. |
+| `NOT_REGISTERED` | No economy has registered with the VaultUnlocked economy API, or the registered economy has no currency of that id. The reason then names the ids it has, such as `TNE has no currency named tokens. It has dollars, gems.` `describe()` has no text of its own for an unknown currency and still reads `VaultUnlocked <version> has nothing registered with it`, so `line()` is `VaultUnlocked 2.20.3 has nothing registered with it. TNE has no currency named tokens. It has dollars, gems.` Show `line()` or `reason()` to the owner, not `describe()` alone. |
+| `FAILED` | The lookup threw. Logged as a warning and reported under `hook.vaultunlocked`. From `0.4.16`, also a lookup of the economy API class that threw while a plugin named `Vault` is installed, with the class lookup reason of the [states](/docs/modules/hooks/wiring#hookstate). |
+| `ON` | The provider is set. |
+
+Unlike the Vault lookup, this one calls the economy: it asks `Economy.hasCurrency(String)`, and reads `Economy.currencies()` for the reason when the currency is unknown. It reads no balance and moves no money. The status is fixed, as the Vault economy's is, and every lookup logs its own warning.
+
+**A late economy.** An economy plugin registers with the VaultUnlocked economy API apart from the Vault API, so `new EconomyWatcher(...)` does not hear it. `EconomyWatcher.vaultUnlocked(Runnable resolve, BooleanSupplier stopping)` gives the watcher that does: it runs `resolve` when an economy registers with or leaves the VaultUnlocked economy API, matched by class name, and ignores an economy that leaves while the server stops. The plugin registers it as a listener and looks the currency up once more on the first tick, as for the [Vault economy](#late-economies-and-economywatcher). `VaultWatch` watches the Vault economy only.
+
+```java
+getServer().getPluginManager().registerEvents(
+    EconomyWatcher.vaultUnlocked(() -> gems = lookUpGems(), getServer()::isStopping), this);
+```
+
+| Call | The VaultUnlocked provider |
+|---|---|
+| `scale()` | The `scale` argument, or the currency's fractional digits capped at 4, or 2 when the economy reports none. Read on first use. |
+| `thread(UUID)` | `ThreadTag.GLOBAL` for every player. The asynchronous API of VaultUnlocked is not used. |
+| `balance`, `has` | `Economy.balance(String, UUID, String, String)`. `has` compares the balance as the economy holds it, not rounded. |
+| `withdraw` | Reads the balance, gives `INSUFFICIENT` when it is short, runs `start`, calls `Economy.withdraw` and reads the balance again to tell `OVERDRAWN`. |
+| `deposit` | `Economy.deposit`. |
+| `setBalance` | `Economy.set`, which in VaultUnlockedAPI `2.20` reads the balance and withdraws or deposits the difference unless the economy overrides it. After a set the economy answered as a success the provider reads the balance again: when it is not the amount, as after a fee or a change another plugin made in between, the call throws `IllegalStateException` with a message that names the balance and the amount, and when that read throws, the result is `OK` and a warning is logged. `UNSUPPORTED` where the installed VaultUnlocked has no `Economy.set`. |
+| `currencyNameSingular()`, `currencyNamePlural()` | `Economy.defaultCurrencyNameSingular` and `defaultCurrencyNamePlural` when the currency is the one `Economy.getDefaultCurrency` names, and `null` for every other currency: the API names only its default currency. |
+| `currencySymbol()` | `null`. The API has no symbol. |
+| `format(BigDecimal)` | `Economy.format(String, BigDecimal, String)` for the amount rounded half-even to `scale()`. |
+| `withdrawReceipt`, `depositReceipt` | No transaction id: a VaultUnlocked response carries none. |
+| `probe()` | `<economy> through VaultUnlocked, currency <id>, <n> decimal places`. |
+
+**What every call names.** A VaultUnlocked call names the calling plugin, the account, a world and the currency. The provider passes the owner's plugin name, the player's `UUID`, the name of the first world of `Server.getWorlds()` and the currency id. The calls that name a currency always name a world too, so the provider names the server's default world for every player. While no world is loaded, `balance` and `has` throw `IllegalStateException`, and `withdraw`, `deposit` and `setBalance` give `FAILED` with `no world is loaded yet`.
+
+**Amounts.** An amount reaches the economy as a `BigDecimal`, rounded half-even to `scale()`, and never as a `double`. No amount is refused for its size. A negative amount and one that rounds to zero throw `IllegalArgumentException`, as for every provider.
+
+**The thread.** `balance`, `has`, `withdraw`, `deposit` and `setBalance` throw `IllegalStateException` on a thread `Server.isGlobalTickThread()` is `false` on, with a message that names `thread(player)` and `Scheduler.dispatch`, before anything in the economy is called. `scale()`, `thread(UUID)`, `probe()`, the names, `format` and the lookup are not checked.
+
+**A currency that goes away.** Before a withdraw, a deposit or a balance set reaches the economy, the provider asks `Economy.hasCurrency(String)` again. When the economy no longer has the currency, the result is `FAILED` with `the economy <name> has no currency named <id>`, so no money moves in another currency. `balance` and `has` do not ask. While the plugin that registered the economy is disabled, the three moves give `FAILED` with a message that names it, with no call into the economy. A response of the type `NOT_IMPLEMENTED` gives `UNSUPPORTED`, and any other response that is not a success gives `FAILED` with the economy's message.
+
+## ExcellentEconomy (CoinsEngine)
+
+From `0.4.13`, `EconomyProvider.coinsEngine(Plugin owner, ErrorReports errors, boolean switchedOn, String currency)` detects ExcellentEconomy, the plugin CoinsEngine was renamed to, and gives an `EconomyProvider` on one of its currencies. Taffy compiles against ExcellentEconomy `2.8.0` and nightcore `2.16.7`.
+
+```java
+Detected<EconomyProvider> gems = EconomyProvider.coinsEngine(this, errors, true, "gems");
+```
+
+The plugin lists `ExcellentEconomy` and `nightcore` under `dependencies.server` with `load: BEFORE` and `required: false`. The ExcellentEconomy API is read through nightcore: its currency type extends a nightcore type. A plugin named `CoinsEngine`, the name of the releases before the rename, is not read. With it installed and no `ExcellentEconomy`, the status is `NOT_INSTALLED` with a reason that asks the owner to install ExcellentEconomy. The artifact `su.nightexpress.coinsengine:CoinsEngine` is no longer in the plugin's Maven repository, so Taffy has no API of the old name to compile against.
+
+Detection follows the [states](/docs/modules/hooks/wiring#detection-and-status) of every other integration but Vault. ExcellentEconomy is read only when it is switched on, installed, enabled, and its API and nightcore are visible. It is `NOT_VISIBLE`, with a reason that names nightcore, when the plugin lists `ExcellentEconomy` and not `nightcore`. It is `FAILED`, logged and reported under `hook.excellenteconomy`, when a method the provider calls is missing or ExcellentEconomy has registered no API with the services manager. It is `NOT_REGISTERED`, with a reason that names the ids it has, when it has no currency of that id. `describe()` has no text of its own for that case, so `line()` reads `ExcellentEconomy 2.8.0 has nothing registered with it. ExcellentEconomy has no currency named gems. It has coins.`, and a plugin shows `line()` or `reason()` to the owner, not `describe()` alone. Detection asks for the currency and reads whether it holds decimals; it reads no balance and moves no money. The result is bound to the ExcellentEconomy plugin, as the PlayerPoints one is, so its status reads `NOT_ENABLED` while ExcellentEconomy is disabled. No watcher is needed, and `EconomyWatcher` does not hear ExcellentEconomy.
+
+| Call | The ExcellentEconomy provider |
+|---|---|
+| `scale()` | 2 for a currency that holds decimals and 0 for one that holds whole units, as detection found it. The entry point has no scale argument. |
+| `thread(UUID)` | `ThreadTag.ASYNC` for every player. |
+| `balance`, `has` | `ExcellentEconomyAPI.getBalanceAsync(UUID, String)`, waited for. |
+| `withdraw` | Reads the balance, gives `INSUFFICIENT` when it is short, runs `start`, calls `withdrawAsync(UUID, String, double)` and reads what it did from the `ChangeBalanceEvent` heard while it ran. |
+| `deposit` | `depositAsync(UUID, String, double)`, read from the `ChangeBalanceEvent` heard while it ran. No balance is read. |
+| `setBalance` | `setBalanceAsync(UUID, String, double)`, read from the `ChangeBalanceEvent` heard while it ran. No balance is read. |
+| `currencyNameSingular()`, `currencyNamePlural()` | Both `ExcellentCurrency.getName()`: a currency has one name. |
+| `currencySymbol()` | `ExcellentCurrency.getSymbol()`. |
+| `format(BigDecimal)` | `ExcellentCurrency.format(double)` for the amount rounded half-even to `scale()`, with the tags the owner wrote into the format of the currency. |
+| `withdrawReceipt`, `depositReceipt` | No transaction id: ExcellentEconomy gives none. |
+| `probe()` | `ExcellentEconomy <version>, currency <id>, <n> decimal places`. Throws `IllegalStateException` while ExcellentEconomy is disabled. |
+
+**Async only, and players who are not online.** The `ExcellentEconomyAPI` methods that take a `Player` reach online players only. The provider calls the ones that take a `UUID`: for a player who is not online, ExcellentEconomy loads the data from its database on another thread and completes a future, and the provider waits for that future. So `balance`, `has`, `withdraw`, `deposit` and `setBalance` throw `IllegalStateException` on a thread `Server.isPrimaryThread()` is `true` on, which is the main thread on Paper, with a message that names `thread(player)` and `Scheduler.dispatch`, before anything in ExcellentEconomy is called. A player ExcellentEconomy has no data for has a balance of 0, and a move for that player gives `FAILED`. ExcellentEconomy does not declare Folia support.
+
+**Amounts are `double`.** ExcellentEconomy holds a balance as a `double`. A withdraw, a deposit and a balance set round the amount half-even to `scale()` and throw `IllegalArgumentException` when the rounded amount does not convert to a `double` and back unchanged. Every whole amount up to 2^53, which is 9007199254740992, is exact, and so is every amount of up to 15 significant digits. A balance read is rounded as the [Vault provider](#economyprovider) rounds a `double`.
+
+**A change is heard, not read back.** ExcellentEconomy answers a change it applied and a change a listener of its `ChangeBalanceEvent` cancelled alike, as a success, and a removal from a balance that does not cover it stops at zero. So the provider registers a listener of that event for the owner, at `EventPriority.MONITOR`, with its first withdraw, deposit or balance set, and reads what each move did from the change heard for the player and the currency while it ran. It never decides from a second balance read.
+
+| What the move's change shows | Result |
+|---|---|
+| The amount moved, or the balance is the amount set | `OK` |
+| A listener cancelled it, so ExcellentEconomy put the old balance back | `FAILED` with `ExcellentEconomy left the balance unchanged` |
+| A withdraw took less than the amount, because another plugin lowered the balance after the check | The provider gives back what it took and the result is `INSUFFICIENT`. `start` has run by then. |
+| No change of the move's size was heard, two were heard and only one of them was cancelled, or what a short withdraw took could not be given back | `IllegalStateException`: the outcome is unknown, as for any call that throws |
+
+An operation ExcellentEconomy refuses, which it does while its operations are switched off and for a player it has no data for, gives `FAILED` with `ExcellentEconomy refused it`. A balance that cannot be read at the start of a withdraw gives `FAILED` before `start` runs.
+
+The server registers a listener only for a plugin that is enabled, and keeps it through that plugin's `onDisable`. A provider that has moved money before therefore still works in `onDisable`. One that makes its first move while the owner is not enabled gives `FAILED` with `the balance changes of ExcellentEconomy cannot be heard while <plugin> is not enabled`, before anything moves.
+
+**One move at a time per player.** The withdraws, deposits and balance sets of the provider for one player run one after the other, and `start` runs while the others for that player wait. A change another plugin makes to the same account is not held back, and it does not change the result of a move: the provider tells it from its own change by its size. A deposit of 10 that another plugin's take of 10 follows is `OK`, and so is a balance set to 50 that another plugin's gift of 5 follows, with the balance then at 55.
+
+**Limits.** ExcellentEconomy holds no balance below zero, so a withdraw never gives `OVERDRAWN` or `UNSUPPORTED`. `setBalance` gives `FAILED` for an amount above the limit of the currency, which ExcellentEconomy would lower to that limit. A currency ExcellentEconomy no longer has gives `FAILED` with `ExcellentEconomy has no currency named <id>`, and a disabled ExcellentEconomy `FAILED` with `the economy plugin ExcellentEconomy is disabled`, before anything moves.
+
+## Listing currencies
+
+From `0.4.13`, `EconomyCurrency` is a record of `String id()`, `@Nullable String name()` and `@Nullable String symbol()`, with no type of another plugin in it. The id is what `vaultUnlocked` and `coinsEngine` take as their currency. A blank name or symbol is kept as `null`. The name and the symbol are the economy's own text, unchanged, and are shown as [literal text](#setting-a-balance-currency-names-and-receipts).
+
+| Call | Gives |
+|---|---|
+| `EconomyProvider.vaultUnlockedCurrencies(Plugin owner, ErrorReports errors)` | The ids of `Economy.currencies()`, in its order. Only the default currency has a name, from `Economy.defaultCurrencyNameSingular`, and no currency has a symbol. |
+| `EconomyProvider.coinsEngineCurrencies(Plugin owner, ErrorReports errors)` | Each ExcellentEconomy currency with `getId()`, `getName()` and `getSymbol()`. |
+
+Each list cannot be changed. It is empty when the backend is not there: no VaultUnlocked economy API visible or no economy registered, or ExcellentEconomy not installed, not enabled or not visible. It is also empty when the backend throws, which is logged with a warning and reported under `hook.vaultunlocked` or `hook.excellenteconomy`. Neither call is checked against a thread.
+
+## EconomyResult
+
+`EconomyResult(Status status, @Nullable String message)`, with `EconomyResult.ok()`, `EconomyResult.of(Status)` and `EconomyResult.failed(String message)`. A `FAILED` result needs a non-blank message; `of(Status.FAILED)` throws `IllegalArgumentException`. From `0.3.2`, `moved()` tells whether the money moved: `true` for `OK` and `OVERDRAWN`, `false` for every other status.
+
+| `EconomyResult.Status` | Meaning |
+|---|---|
+| `OK` | The money moved. |
+| `INSUFFICIENT` | The balance did not cover the amount; no money moved. |
+| `UNSUPPORTED` | The economy does not support the call; no money moved. |
+| `OVERDRAWN` | The money moved and left the balance below zero. |
+| `FAILED` | The economy refused the call, or from `0.3.2` the plugin that registered it is disabled; `message()` holds the reason; no money moved. Under the [native funds check](#the-funds-check) this is also the result of a withdraw the economy refused for a short balance. |
+| `NOT_STARTED` | `start` returned `false` before any money moved. Under the native funds check no balance is checked first. |
+
+`OVERDRAWN` is a completed payment: the caller delivers the goods and may log it. A caller that does not want to accept an overdraft reverses it itself with `deposit`.
+
+## Charging a player on Paper and Folia
+
+Run each call on the thread `thread(UUID)` names, through `Scheduler.dispatch`. From `0.3.2` a call made on another thread throws `IllegalStateException`, which on Paper is an async thread and on Folia, under the default rule, every region thread:
+
+```java
+void charge(Player player, BigDecimal price) {
+    EconomyProvider money = economy.provider();
+    if (money == null) {
+        player.sendPlainMessage("The shop is closed.");
+        return;
+    }
+    UUID id = player.getUniqueId();
+    scheduler.dispatch(money.thread(id), () -> money.withdraw(id, price))
+        .whenComplete((result, failure) -> scheduler.entity(player, () -> {
+            if (failure != null) {
+                player.sendPlainMessage("The payment could not be confirmed.");
+            } else if (result.moved()) {
+                if (result.status() == EconomyResult.Status.OVERDRAWN) {
+                    getLogger().warning(player.getName() + " paid " + price.toPlainString()
+                        + " and is overdrawn.");
+                }
+                player.sendPlainMessage("Paid " + price.toPlainString() + ".");
+            } else {
+                player.sendPlainMessage("The payment did not go through.");
+            }
+        }));
+}
+```
+
+The future also fails when the plugin is disabling (`RejectedExecutionException` for `ThreadTag.GLOBAL`, before anything runs) or when the amount is refused with `IllegalArgumentException` before it reaches the economy. A withdraw that throws inside the economy has an unknown outcome, so the plugin does not refund or retry blindly. The example branches on `moved()`, so an `OVERDRAWN` withdraw, whose money has left the account, counts as paid; a branch on `status() == Status.OK` would keep that money and deliver nothing.

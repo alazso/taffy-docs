@@ -1,0 +1,125 @@
+---
+title: "Text"
+description: "MenuText gives a menu's title and each item's name and lore, from the layout or the lang files."
+---
+
+`MenuText` gives a menu's title and each item's name and lore. Text written in the layout wins in every language; otherwise it comes from the first lang key base that holds the key, as the menus' [`TextSource`](#text-source) resolves it for the viewer's locale. `Frame.text()` and `Menus.text()` return it.
+
+| Method | Gives |
+|---|---|
+| `title(locale, layout, key, placeholders...)` | The layout's title, or the lang key. |
+| `name(locale, item, bases, placeholders...)` | The item's own name, or `<base>.name` of the first base that holds it. `null` (a hidden tooltip) when the item has no name and `bases` is empty. |
+| `lore(locale, item, bases, placeholders...)` | The item's own lore, or `<base>.lore` of the first base that holds it. Empty when neither has lore. |
+| `label(locale, key, placeholders...)` | A lang key as a name. |
+| `line(locale, key, placeholders...)` | A lang key as one lore line. |
+| `lines(locale, key, placeholders...)` | A lang key as lore, one component per line. |
+| `has(locale, key)` | Whether the text source holds the key for the locale. With `Messages` that includes the bundled English text. |
+| `source()` | The `TextSource` behind it. From `0.3.0` it replaces `messages()`, which returned the `Messages`. |
+
+Names are not italic. Lore lines are not italic and are gray unless the text sets a colour. With `Messages` as the text source, a lang key that no file holds renders as the marker `<red>missing:key`.
+
+Text written in the layout or the lang files is trusted MiniMessage from the owner. Values go in through placeholders after the template is parsed, so a player-typed value passed as `Placeholder.unparsed` or `Placeholder.component` shows as typed. A lang template may write a value as `{name}` or `<name>` and may write `<prefix>`; text written in the layout reads only `<name>` and does not read `<prefix>`. A section-sign colour code in either is converted to MiniMessage.
+
+## Text source
+
+From `0.3.0`, the menus and prompts read the text of a lang key through a `TextSource`, a function from the viewer's locale, the key and the placeholders to a `Component`. Before `0.3.0` they required Taffy's `Messages`, so a plugin had to move its lang files to Taffy before it could show a menu.
+
+| Way to pass the text | What the menus read |
+|---|---|
+| `Menus.Parts.of(..., messages, ...)` with the plugin's `Messages` | `Messages.render`, `has` and `lines`, as before `0.3.0`. `TextSource.of(messages)` gives the same source as a value. |
+| `Menus.Parts.of(..., text, ...)` with a lambda or the plugin's own `TextSource` | The plugin's function. |
+
+```java
+TextSource text = (locale, key, placeholders) -> lang.component(locale, key, placeholders);
+```
+
+`TextSource` has two more methods with defaults, which a source of the plugin's own overrides when it can do better:
+
+- `has(locale, key)` tells whether the source holds a key, and defaults to `true`. The menus ask it before they read text that is optional: an item's lore, each lang key base but the last of an item's name, a list's empty state and the word that cancels a prompt. With the default, each of these is rendered whatever the function gives for a key it does not hold, so a source that can tell overrides `has` to leave that text out.
+- `lines(locale, key, placeholders...)` gives lore one component per line, and defaults to the one component `render` gives.
+
+The menus and prompts call the source on the viewer's entity thread.
+
+## Lang keys
+
+A YAML list in a lang file is one lore line per entry. This English file covers the warps menu above, the shared footer and the prompts:
+
+```yaml title="src/main/resources/lang/en.yml"
+prefix: "<dark_gray>[<aqua>Warps</aqua>]</dark_gray> "
+gui:
+  error: "<prefix><red>Something went wrong. Try again later."
+  common:
+    loading:
+      name: "<gray>Loading..."
+  footer:
+    back:
+      name: "<yellow>Back"
+    previous-page:
+      name: "<yellow>Previous page"
+      lore:
+        - "Page <page> of <pages>"
+    next-page:
+      name: "<yellow>Next page"
+      lore:
+        - "Page <page> of <pages>"
+    refresh:
+      name: "<aqua>Refresh"
+    close:
+      name: "<red>Close"
+  warps:
+    title: "Warps"
+    create:
+      name: "<green>New warp"
+      lore:
+        - "Click to name a new warp."
+      question: "Name the new warp."
+      invalid: "Use a to z, 0 to 9 and _ only, up to 16 characters."
+    empty:
+      name: "<gray>No warps yet"
+      lore:
+        - "Create one with the emerald."
+    row:
+      lore:
+        - "Warp <name>."
+  prompt:
+    question: "<prefix><question>"
+    hint: "Type the answer in chat, or <word> to cancel."
+    cancel-button: "<red>[Cancel]"
+    cancel-word: "cancel"
+    cancelled: "<prefix>Cancelled."
+    timed-out: "<prefix>No answer came in time."
+    refused: "<prefix><red><reason>"
+```
+
+`Menus.keys(kinds)` lists the keys a plugin's menus read with no other text to fall back to: `Menus.ERROR` (`gui.error`), `Frame.LOADING` when a kind shows a list, each kind's `gui.<id>.title`, and for each action with text the name key of its last base (`gui.footer.<action>.name` for a footer action). Lore, the empty state and a menu's own footer text are optional. `Prompts.KEYS` lists the prompt keys. A plugin test checks its bundled file against both:
+
+```java title="LangKeysTest.java"
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import so.alaz.taffy.gui.Menus;
+import so.alaz.taffy.gui.Prompts;
+import so.alaz.taffy.platform.Messages;
+
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.logging.Logger;
+
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class LangKeysTest {
+
+    @Test
+    void englishHoldsEveryMenuAndPromptKey(@TempDir Path folder) {
+        Messages messages = Messages.load(folder, () -> getClass().getResourceAsStream("/lang/en.yml"),
+            Logger.getLogger("test"));
+        List<String> keys = new ArrayList<>(Menus.keys(List.of(WarpsMenu.KIND)));
+        keys.addAll(Prompts.KEYS);
+        for (String key : keys) {
+            assertTrue(messages.has(null, key), key);
+        }
+    }
+}
+```
+
+`Messages` reads YAML through Bukkit, so this test runs with `paper-api` on the test classpath.

@@ -1,0 +1,46 @@
+---
+title: taffy-gui
+description: Chest menus with layouts from code or the plugin's own files, pagination, a footer, click safety and text prompts in chat, an anvil or a Paper dialog.
+---
+
+`taffy-gui` gives a plugin chest menus. A menu's look (its rows, filler, list slots and items) is a layout the plugin builds in code or reads from its own files, and the menu's code only says what each action does and what the list holds. The module opens every menu on the viewer's entity thread, pages lists, draws a footer with back, page arrows, refresh and close, loads slow data in the background, and keeps the items a menu shows from leaving it. `Prompts` asks a player for one line of text in chat or in an anvil and returns to the menu with the answer. From `0.4.3` it also asks in a Paper dialog (experimental) and, with a `TextRequest`, from a command or a plugin's own screen with no menu to return to. Names and lore come from the plugin's lang files through `Messages` from [taffy-platform](/docs/modules/platform), where a YAML list is one lore line per entry. From `0.3.0`, a plugin that keeps its text elsewhere passes its own [`TextSource`](/docs/modules/gui/text#text-source) in their place.
+
+Every type is in `so.alaz.taffy.gui`.
+
+| Area | Types |
+|---|---|
+| Layouts | `MenuLayout`, `ItemLayout`, `PagerLayout`, `MenuKind` |
+| Drawing | `Icon` (`Icon.Button`, `Icon.Filler`, `Icon.Real`, `Icon.Saved`), `MenuText`, `TextSource`, `Frame` (`Frame.Spec`, `Frame.Entry`), `Pager` (`Pager.Page`) |
+| Runtime | `Menus` (`Menus.Parts`), `Menu`, `MenuSession`, `MenuSettings`, `Route`, `Click`, `ClickHandler`, `ClickGuard`, `Cue`, `ViewMemory` |
+| Text prompts | `Prompts`, `PromptRequest`, `TextRequest`, `Answer` (`Answer.Accept`, `Answer.Retry`, `Answer.Later`), `PromptEnd`, `PromptMode`, `BedrockPlayers` |
+| Tests | `MenuTesting`, from `0.4.5` |
+
+## Pages
+
+| Page | Covers |
+|---|---|
+| [Lifecycle](/docs/modules/gui/lifecycle) | Building Menus and Prompts at enable, what a reload changes, what shutdown does on Paper and on Folia, and the sources failures are reported under. |
+| [Layouts](/docs/modules/gui/layouts) | MenuKind and the layout of a menu, with Pager and the footer actions. |
+| [Writing a menu](/docs/modules/gui/writing-a-menu) | Menu, the code side of one menu and the state it shows, and the Icon of each slot. |
+| [Text](/docs/modules/gui/text) | MenuText gives a menu's title and each item's name and lore, from the layout or the lang files. |
+| [Opening menus and threads](/docs/modules/gui/opening) | Opening and drawing menus on the viewer's entity thread, the sound each Cue plays and ViewMemory. |
+| [Click safety](/docs/modules/gui/click-safety) | What the menu listener cancels and which clicks reach a button. |
+| [Text prompts](/docs/modules/gui/prompts) | Prompts asks a player for one line of text in place of a menu and opens a menu with the answer. |
+| [Testing menus](/docs/modules/gui/testing) | MenuTesting builds menus for a plugin's own tests, which run with no server. |
+
+## Setup
+
+The module is `so.alaz.taffy:taffy-gui`, `alaz.taffy.gui` in the catalog. It depends on `taffy-platform` as an API dependency, so `Messages`, `Scheduler`, `EntityThread` and `ErrorReports` come with it.
+
+```kotlin title="build.gradle.kts"
+plugins {
+    id("so.alaz.taffy.paper-plugin")
+}
+
+dependencies {
+    compileOnly(alaz.paper.api)
+    implementation(alaz.taffy.gui)
+}
+```
+
+`so.alaz.taffy.paper-plugin` shades the module and relocates `so.alaz.taffy` to `<group>.libs.taffy`, so two plugins that both carry it never share a copy. Adventure and MiniMessage come from Paper and are not bundled. The library reads no file and ships no lang file: the plugin reads its layouts, settings and lang files and passes the values in.

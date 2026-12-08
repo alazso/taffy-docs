@@ -1,0 +1,34 @@
+---
+title: "Bedrock players"
+description: "BedrockProvider detects Floodgate, then Geyser, and tells which players joined from Minecraft Bedrock Edition."
+---
+
+<Callout type="info" title="From 0.4.3">
+`BedrockProvider` is available from Taffy `0.4.3`. Earlier versions have no Bedrock hook.
+</Callout>
+
+`BedrockProvider.detect(Plugin owner, ErrorReports errors, boolean switchedOn)` detects Floodgate, then Geyser, and gives a provider that tells which players joined from Minecraft Bedrock Edition. The plugin needs no dependency in its build for it, only the two soft dependencies in `paper-plugin.yml`: it lists `floodgate` and `Geyser-Spigot` under `dependencies.server` with `load: BEFORE` and `required: false`. Taffy calls `FloodgateApi.getInstance().isFloodgatePlayer(UUID)` and `GeyserApi.api().isBedrockPlayer(UUID)` through method handles. Each of the two is read only when it is installed, enabled and its API classes are visible, and is `FAILED` when a method the provider calls is missing. One that is not visible or lacks the API is warned about, and one that could not be hooked is warned about and reported under `hook.floodgate` or `hook.geyser-spigot`.
+
+| The server has | The result |
+|---|---|
+| A Floodgate that can be read | A provider on Floodgate, with the status `floodgate on`. Geyser is not looked at. |
+| A Geyser that can be read, and no Floodgate that can be | A provider on Geyser, with the status `Geyser-Spigot on`. |
+| Neither | No provider. The status is Floodgate's, or Geyser's when Floodgate is not installed and Geyser is. With neither installed it reads `floodgate not installed`. |
+| Either, with `switchedOn` `false` | No provider and `floodgate switched off`. Nothing is looked at. |
+
+The provider reads the Floodgate or Geyser that runs on the same server as the plugin, and stays bound to the one detection chose until the plugin detects again.
+
+| Method | Behaviour |
+|---|---|
+| `boolean bedrock(UUID player)` | `true` for a player who joined from Bedrock Edition. |
+
+`bedrock` returns `false` for any other player, for a player who is not online, while the Bedrock plugin is disabled, and when the check fails. Only a failed check is logged (at most once a minute, with its stack the first time) and reported under `hook.floodgate` or `hook.geyser-spigot`. The provider asks the Bedrock plugin on the calling thread and keeps nothing about a player.
+
+`taffy-hooks` does not depend on [taffy-gui](/docs/modules/gui), so a `BedrockProvider` is not a `BedrockPlayers`. A plugin that uses both passes `provider::bedrock` to `Prompts`, whose Bedrock players then always answer in chat:
+
+```java
+Detected<BedrockProvider> detected = BedrockProvider.detect(this, errors, true);
+BedrockProvider provider = detected.provider();
+BedrockPlayers bedrock = provider == null ? BedrockPlayers.NONE : provider::bedrock;
+Prompts prompts = new Prompts(menus, PromptMode.ANVIL, bedrock, scheduler::delayedAsync);
+```

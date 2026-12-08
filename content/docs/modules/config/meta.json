@@ -1,0 +1,13 @@
+{
+  "title": "taffy-config",
+  "pages": [
+    "settings-model",
+    "loading",
+    "moving-off-getconfig",
+    "config-loader",
+    "config-reader",
+    "yaml-folder",
+    "file-helpers",
+    "testing"
+  ]
+}

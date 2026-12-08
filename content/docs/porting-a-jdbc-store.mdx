@@ -41,7 +41,7 @@ CompletableFuture<Map<String, Long>> activeCooldowns(UUID player, long now) {
 
 - `setString` becomes `Params.text`, `setLong` becomes `Params.integer`, and `setInt` becomes `Params.intValue`. A value read back with `UUID.fromString(row.text("player_uuid"))` is the UUID the old store wrote.
 - ProVouchers' tables carry the literal `provouchers_` in their names and no table prefix, so the samples name them directly. A store whose tables follow the prefix setting writes `tx.table("cooldowns")` instead.
-- The old schema is taken over, not rebuilt: the store's migrations become scripts, and [`Baseline`](/docs/modules/storage#taking-over-another-runners-version-table) records the versions the old runner applied. ProVouchers' own version table has the name storage gives its version table on a server, which [`takeOverSameName()`](/docs/modules/storage#an-old-table-named-as-the-version-table) covers.
+- The old schema is taken over, not rebuilt: the store's migrations become scripts, and [`Baseline`](/docs/modules/storage/migrations#taking-over-another-runners-version-table) records the versions the old runner applied. ProVouchers' own version table has the name storage gives its version table on a server, which [`takeOverSameName()`](/docs/modules/storage/migrations#an-old-table-named-as-the-version-table) covers.
 - Work that only reads goes through `storage.read`. On SQLite it then runs beside the writer instead of queueing behind it.
 
 ## A claim: insert, then read
@@ -130,7 +130,7 @@ Every place the old store compares a row count with 0 needs one look. Two cases 
 | May write the values the row already has, such as `SET expires_at = ?`. | 0 for a matched row that already had them. | No. Use an upsert, or add a column that always changes. |
 | Matches no row. | 0. | |
 
-[Row counts](/docs/modules/storage#row-counts-differ-per-dialect) has the rule. SQLite and PostgreSQL count every matched row.
+[Row counts](/docs/modules/storage/running-work#row-counts-differ-per-dialect) has the rule. SQLite and PostgreSQL count every matched row.
 
 ## Returning false no longer rolls back
 
@@ -193,7 +193,7 @@ private static void ensureCounters(Tx tx, String key, UUID player) throws SQLExc
 
 The old store reserved uses by reading the two counters on an autocommit connection, computing how many fit under the caps, and adding them with the guarded updates. When a guard failed because another server had written in between, it read again, up to 32 times, on the same connection.
 
-That loop does not survive inside one `TxWork`. On MySQL and MariaDB a transaction reads from the snapshot its first select took, so a second read in the same work returns the same counters however often it runs, and the loop spins through its attempts without ever seeing the other server's write. [Threads](/docs/modules/storage#threads) states the rule. There are two ports.
+That loop does not survive inside one `TxWork`. On MySQL and MariaDB a transaction reads from the snapshot its first select took, so a second read in the same work returns the same counters however often it runs, and the loop spins through its attempts without ever seeing the other server's write. [Threads](/docs/modules/storage/threads) states the rule. There are two ports.
 
 ### One transaction with a locking read
 
@@ -274,7 +274,7 @@ private CompletableFuture<Integer> attempt(String key, UUID player, int requeste
 
 ## Answering the caller
 
-Every method of the ported store returns a future. The caller that needs the server thread hops there with the [Scheduler](/docs/modules/platform), as [where stages run](/docs/modules/storage#where-stages-run) shows.
+Every method of the ported store returns a future. The caller that needs the server thread hops there with the [Scheduler](/docs/modules/platform), as [where stages run](/docs/modules/storage/threads#where-stages-run) shows.
 
 A caller that was written against the synchronous store, and already runs off the server thread, can wait for the result. It must not be a database thread: a thread named `<name>-db-N` or `<name>-db-writer` that waits for database work holds the thread that work may need, and with one database thread, or for a write on SQLite, the wait never ends.
 

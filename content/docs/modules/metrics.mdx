@@ -169,7 +169,7 @@ public final class MyPlugin extends JavaPlugin {
 }
 ```
 
-The switch is a component of the settings record a `ConfigHolder` of [taffy-config](/docs/modules/config) keeps, and it is read from `startup()`, because metrics start once per enable. A plugin reads it there and not through `getConfig()`, which no reload of the holder refreshes ([Moving a plugin off getConfig()](/docs/modules/config#moving-a-plugin-off-getconfig)). An enable whose settings do not load has no switch to read, so it starts no metrics.
+The switch is a component of the settings record a `ConfigHolder` of [taffy-config](/docs/modules/config) keeps, and it is read from `startup()`, because metrics start once per enable. A plugin reads it there and not through `getConfig()`, which no reload of the holder refreshes ([Moving a plugin off getConfig()](/docs/modules/config/moving-off-getconfig)). An enable whose settings do not load has no switch to read, so it starts no metrics.
 
 An enable that gives up after the switch is read, such as when storage fails to start, still calls `start()` before it returns, without the charts whose state never came up. Its disable then shuts the metrics down, and the reports raised during enable go out in the final send. Without that call they are lost.
 
@@ -257,7 +257,7 @@ On bStats the mark advances when bStats reads the chart, and an increase above `
 
 From `0.4.20`, `MetricChart.drilldown(String id, Supplier<Map<String, String>> supplier)` reports a value under a category, such as the version of each integration under its name. Each entry of the map is a category and the one value the server has in it. The supplier returns an empty map, never `null`, when there is nothing to report.
 
-This chart reports the version of each [taffy-hooks](/docs/modules/hooks#logging-and-charting-the-integrations) integration that is on or still loading its items, where `statuses()` is the plugin's own method that reads every `HookStatus` again on each call:
+This chart reports the version of each [taffy-hooks](/docs/modules/hooks/wiring#logging-and-charting-the-integrations) integration that is on or still loading its items, where `statuses()` is the plugin's own method that reads every `HookStatus` again on each call:
 
 ```java
 MetricChart.drilldown("integration_versions", () -> {

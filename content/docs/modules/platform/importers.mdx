@@ -184,7 +184,7 @@ LiteralArgumentBuilder<CommandSourceStack> command = Commands.literal("import")
 ## Backup, then the real run
 
 The plugin takes the backup it wants before a real run and calls `run(false)` once that backup has completed. With
-`taffy-storage` that is [`Storage.backup`](/docs/modules/storage#sqlite-backups):
+`taffy-storage` that is [`Storage.backup`](/docs/modules/storage/migrations#sqlite-backups):
 
 ```java
 private int runImport(CommandSender sender, String id, boolean dryRun) {

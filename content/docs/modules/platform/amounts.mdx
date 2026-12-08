@@ -102,7 +102,7 @@ no trailing zero. Round it to the scale of the currency before it is used. An in
 and a `maximum` below zero throws `IllegalArgumentException`.
 
 Zero is accepted, and an amount above zero can round to zero at the scale of the currency: `0.004` is `0.00` at two
-places. [`EconomyProvider.withdraw` and `deposit`](/docs/modules/hooks#economyprovider) throw `IllegalArgumentException` for an
+places. [`EconomyProvider.withdraw` and `deposit`](/docs/modules/hooks/economy#economyprovider) throw `IllegalArgumentException` for an
 amount that rounds to zero, so a command that moves money checks `signum()` after it rounds:
 
 ```java

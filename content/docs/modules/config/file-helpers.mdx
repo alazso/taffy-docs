@@ -1,0 +1,92 @@
+---
+title: "AtomicWriter and StrictYaml"
+description: "AtomicWriter writes a text file without leaving half a file, and StrictYaml never replaces a document it cannot use with an empty configuration."
+---
+
+## AtomicWriter
+
+A plugin that edits its own files from a command or a menu saves them with `YamlConfiguration.save(file)` or `Files.writeString`, which truncate the file and then write it: a crash or a full disk in between leaves half a file, and a second writer replaces what the first one wrote. From `0.4.9`, `AtomicWriter` writes a text file, as UTF-8 and exactly as given, through a temporary file named as the target followed by `.tmp`. The temporary file is flushed to the device and then put in place in one step, so a reader sees the previous file or the new one. All four methods are static.
+
+| Method | What it does |
+|---|---|
+| `void create(Path file, String text)` | Writes a new file. Throws `FileAlreadyExistsException` when `file` exists, a symbolic link included, and leaves that file as it is. A parent of `file` that exists and is not a folder throws it too. |
+| `void write(Path file, String text)` | Replaces the file, or writes it when it does not exist. |
+| `String revision(byte[] content)` | The SHA-256 of the bytes as 64 lower-case hex digits. |
+| `Result replace(Path file, String text, String baseRevision, Path backups, int keep)` | Replaces the file only while it still has `baseRevision`, and keeps a copy of what it replaced. |
+
+`create` gives the flushed temporary file its name with a hard link, which the file system refuses when the name is taken, so of two writers of one new id only one succeeds. On a file system without hard links it moves the file without replacing, which Windows does in one step and other systems do as a check followed by a move.
+
+```java
+try {
+    AtomicWriter.create(vouchersFolder.resolve(id + ".yml"), yaml.saveToString());
+} catch (FileAlreadyExistsException taken) {
+    // another voucher has the id
+}
+```
+
+An edit that starts from what the file held takes the revision of the bytes it read, and `replace` writes only while the file still has it:
+
+```java
+byte[] read = Files.readAllBytes(file);
+String base = AtomicWriter.revision(read);
+YamlConfiguration yaml = StrictYaml.parse(new String(read, StandardCharsets.UTF_8), "gold.yml");
+yaml.set("reward", "EMERALD");
+
+switch (AtomicWriter.replace(file, yaml.saveToString(), base, dataFolder.resolve("backups"), 10)) {
+    case AtomicWriter.Written written -> base = written.revision();
+    case AtomicWriter.Conflict conflict -> tellTheEditorTheFileChanged();
+}
+```
+
+- `AtomicWriter.Result` is sealed. `Written` is a record of `String revision()`, the revision of the content now in the file, and `Path backup()`, the copy of the content that was replaced, or `null` when the file did not exist. `Conflict` is a record of `String currentRevision()`; nothing was written or copied.
+- `AtomicWriter.ABSENT` (`absent`) is the revision of a file that does not exist: as `baseRevision` it writes the file only when there is none, and a `Conflict` carries it when the file is gone.
+- The copy is written to `backups`, which is created when missing, as `<file name>.<path id>.<yyyyMMdd-HHmmss-SSS>.bak`. The time is UTC, `-<n>` follows it for a further copy of the same millisecond, and the path id is the first 12 hex digits of the SHA-256 of the file's absolute path without its `.` and `..` parts, so files of one name in different folders can share one folder of copies. The letter case of the path as given is part of the name and of the id, so on a file system that ignores letter case a plugin passes one spelling of a file to keep its copies together. The copy holds the file byte for byte. No copy is taken when the newest copy of that file already holds the same bytes, and a call whose text is what the file already holds is a write like any other and takes its copy.
+- The copies are ordered by the time in their names alone. A copy never gets a time before the one of the newest copy of its file: when the clock is behind that copy, the new one gets its time and the next `-<n>`.
+- After the write, the copies of that file beyond the newest `keep` are deleted. `keep` is 1 to 1000, and another number throws `IllegalArgumentException`. A delete that fails leaves that copy and does not fail the call.
+
+`write` and `replace` follow a symbolic link to the file it names, so the link stays and the file it leads to is replaced. A link that leads to a file that does not exist is not followed: both throw `NoSuchFileException` and write nothing. The new file gets the POSIX permissions of the file it replaces where the file system has them, and so does the copy. A file written where none existed gets the permissions of any new file. A missing parent folder is created. A hard link of the target is not updated.
+
+Every method throws the `IOException` of the step that failed:
+
+| Failure | What is left |
+|---|---|
+| The device is full, or the temporary file cannot be written | The file holds what it held before the call. The temporary file and the copy `replace` took in that call are removed. |
+| The folder refuses new files | The same, and nothing was written. |
+| The file is marked read-only | On a POSIX file system the file is replaced, because the folder allows the rename, and the new file has the same permissions. On Windows the move is refused, and the file and its attribute stay. |
+| The temporary file cannot be removed after a failure | It stays until the next write of that name removes it. |
+
+Every call blocks the calling thread for its file I/O and uses no scheduler: call it from an async task, on Paper and on Folia. Calls for one file made through the plugin's copy of the class run one after another. A change by another plugin, another process or the owner's editor is not held off, and only the revision check of `replace` detects it. `ConfigLoader` and a `YamlFolder` with a version write through the same routine.
+
+## StrictYaml
+
+`StrictYaml` never replaces a document it cannot use with an empty configuration. Both methods return a new `YamlConfiguration` with the document's comments kept, which is not thread-safe. From `0.4.0` its line width is `Integer.MAX_VALUE`, so `saveToString()` writes a text without a line break on one line whatever its length; before `0.4.0` it folded a text longer than 80 columns over several indented lines.
+
+- `static YamlConfiguration parse(String text, String source)` parses text. Empty text is an empty configuration.
+- `static YamlConfiguration read(Path file, String source)` reads a file as UTF-8 and parses it, blocking the calling thread.
+- From `0.4.0`, `static YamlConfiguration readLenient(Path file, String source, Consumer<String> warnings)` reads as `read` does, except that a byte sequence that is not UTF-8 does not fail the read: each one is read as the replacement character U+FFFD. `warnings` receives one line when the file held such bytes, `<source> is not saved as UTF-8, so each byte that is not UTF-8 is read as the replacement character U+FFFD; the first is on line <n>. Save the file as UTF-8.`, and nothing for a file that is UTF-8. The text that results is parsed, so a replaced character ends up in a value, a key or a comment, or makes the YAML invalid.
+
+`source` names the document in the failure message, such as `config.yml` or `messages.yml`:
+
+```java
+YamlConfiguration messages = StrictYaml.read(getDataPath().resolve("messages.yml"), "messages.yml");
+```
+
+| Failure | `ConfigLoadException` message |
+|---|---|
+| Text the parser rejects | `<source> is not valid YAML: <problem> at line <n>, column <m>` (line and column from 1, when the parser gives a position) |
+| A top level that is not a mapping, or a second document | `<source> is not valid YAML: <reason>` |
+| An anchor used inside the value it names | `<source> is not valid YAML: an anchor is used inside the value it names` |
+| Aliases that repeat more than 100000 values | `<source> is not valid YAML: its aliases repeat more than 100000 values` |
+| Bytes that are not UTF-8 (`read`) | `<source> is not saved as UTF-8: the first byte that is not UTF-8 is on line <n>` (lines from 1; before `0.4.0` the message ended after `UTF-8`) |
+| A file larger than 16 MiB (`read`) | `<source> is larger than 16 MiB` |
+| Any other read failure, a missing file included (`read`) | `cannot read <source>: <exception class>`, followed by a space and the reason when the I/O failure states one, such as `cannot read config.yml: NoSuchFileException`. The I/O failure is the cause. Before `0.4.0`: `cannot read <path>: <exception class> <message>`, which held the path twice. |
+
+A parse error names a line and column, not the text of the line, though it can name a key or a character. A reason without a position is the parser's own message, which can quote a value. The exception for a parse error carries no cause.
+
+YAML details a plugin's users meet:
+
+- A key written twice in one mapping is not an error: the last one is kept. Where it holds a section, the keys of the earlier section are dropped.
+- A key that holds a dot is read as a path, so `"a.b": 1` sets `b` inside a section `a`.
+- An unquoted key `yes`, `no`, `on`, `off`, `true` or `false` becomes the key `true` or `false`, and an unquoted number key becomes the text of that number.
+- An unquoted `#` starts a comment, so a hex colour such as `"#ff0000"` has to be quoted; unquoted, the key reads as empty and gives the fallback with no warning.
+- The 16 MiB cap bounds the file size, not the parse time: one very long line can take SnakeYAML minutes to parse.

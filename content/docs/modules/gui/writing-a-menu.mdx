@@ -1,0 +1,190 @@
+---
+title: "Writing a menu"
+description: "Menu, the code side of one menu and the state it shows, and the Icon of each slot."
+---
+
+A `Menu<S>` is the code side of one menu, where `S` is the state it shows (a page number, a tab, a selected entry). Every method runs on the viewer's entity thread.
+
+| Method | When it runs |
+|---|---|
+| `MenuKind kind()` | The kind whose id names the menu and its layout. |
+| `S initial(Player viewer)` | The state the menu opens with when no route names one. Never `null`. |
+| `Class<? super S> stateType()` | From `0.3.0`: a type every state of the menu is an instance of, such as `Integer.class` for a `Menu<Integer>`. `Menus.open(viewer, route)` and `openLater(viewer, route)` refuse a route whose state is no instance of it. By default `Object.class`, which accepts every state. |
+| `Component title(Frame<S> frame)` | Once, when the menu opens. By default the layout's title, or the lang key `gui.<id>.title`. A redraw keeps the title, so a new title takes a new open. |
+| `void render(Frame<S> frame)` | On every draw. Places the actions, list rows and states. |
+| `void opened(MenuSession<S> session, Player viewer)` | After the inventory opened. The place to start loads. Does nothing by default. |
+| `void closed(MenuSession<S> session, boolean left)` | Once the session ended. `left` is `true` when the viewer closed it, quit, died, or another plugin's inventory replaced it, and `false` when these menus opened another menu in its place, a prompt took over through `Prompts.ask`, or the menus are stopping. The session never opens again after this call, whatever `left` is. Does nothing by default. |
+
+```java title="WarpsMenu.java"
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import org.bukkit.Material;
+import org.bukkit.entity.Player;
+import so.alaz.taffy.gui.Answer;
+import so.alaz.taffy.gui.Frame;
+import so.alaz.taffy.gui.Icon;
+import so.alaz.taffy.gui.Menu;
+import so.alaz.taffy.gui.MenuKind;
+import so.alaz.taffy.gui.MenuSession;
+import so.alaz.taffy.gui.Menus;
+import so.alaz.taffy.gui.Pager;
+import so.alaz.taffy.gui.PromptRequest;
+import so.alaz.taffy.gui.Prompts;
+
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+
+public final class WarpsMenu implements Menu<WarpsMenu.State> {
+
+    public static final MenuKind KIND = MenuKind.of("warps", true, "create",
+        MenuKind.BACK, MenuKind.PREVIOUS_PAGE, MenuKind.NEXT_PAGE, MenuKind.REFRESH, MenuKind.CLOSE);
+
+    public record State(int page) {
+    }
+
+    public interface Warps {
+        CompletableFuture<List<String>> names();
+
+        void create(String name);
+    }
+
+    private record Loaded(List<String> names) {
+    }
+
+    private final Menus menus;
+    private final Prompts prompts;
+    private final Warps warps;
+
+    public WarpsMenu(Menus menus, Prompts prompts, Warps warps) {
+        this.menus = menus;
+        this.prompts = prompts;
+        this.warps = warps;
+    }
+
+    @Override
+    public MenuKind kind() {
+        return KIND;
+    }
+
+    @Override
+    public State initial(Player viewer) {
+        return new State(0);
+    }
+
+    @Override
+    public void opened(MenuSession<State> session, Player viewer) {
+        menus.load(session, warps.names(), (s, names) -> s.data(new Loaded(names)));
+    }
+
+    @Override
+    public void render(Frame<State> frame) {
+        MenuSession<State> session = frame.session();
+        frame.action("create", Frame.Spec.click(click -> prompts.askLater(click.player(), nameRequest(session))));
+        Pager.Page page = null;
+        if (session.data() instanceof Loaded loaded) {
+            List<Frame.Entry> rows = loaded.names().stream()
+                .map(name -> Frame.Entry.display(icon(frame, name)))
+                .toList();
+            page = frame.list(rows, frame.state().page());
+            if (rows.isEmpty()) {
+                frame.empty();
+            }
+        } else {
+            frame.loading();
+        }
+        frame.footer(page, State::new,
+            click -> menus.load(session, warps.names(), (s, names) -> s.data(new Loaded(names))));
+    }
+
+    private static Icon icon(Frame<State> frame, String name) {
+        return new Icon.Button(Material.ENDER_PEARL, 1, Component.text(name),
+            frame.text().lines(frame.locale(), "gui.warps.row.lore", Placeholder.unparsed("name", name)), false);
+    }
+
+    private PromptRequest nameRequest(MenuSession<State> session) {
+        Player viewer = session.viewer();
+        return new PromptRequest(
+            menus.text().label(viewer.locale(), "gui.warps.create.question"),
+            "",
+            session.route(),
+            text -> {
+                if (!text.matches("[a-z0-9_]{1,16}")) {
+                    return new Answer.Retry(menus.text().label(viewer.locale(), "gui.warps.create.invalid"));
+                }
+                warps.create(text);
+                return new Answer.Accept(session.route());
+            });
+    }
+}
+```
+
+`warps` keeps names in memory; a plugin that keeps warps across restarts implements `WarpsMenu.Warps` over its own storage.
+
+Each row is a display entry with no click. A row that opens another menu uses `Frame.Entry.click(icon, click -> menus.openLater(click.player(), new Route(id, state, session.route())))`, where `id` is a menu the plugin registered with a layout in `Menus.Parts.layouts` and `state` is of the type that menu accepts. Passing `session.route()` as the back route makes that menu's back button return to this page.
+
+## Frame
+
+A `Frame<S>` is one render. It reads `state()`, `viewer()`, `locale()`, `layout()`, `kind()`, `session()`, `text()` and `menus()`, and places content:
+
+| Method | What it places |
+|---|---|
+| `action(action, spec)` | Every enabled layout item with that action the viewer has the permission for. Throws `IllegalArgumentException` for an action the kind does not have. |
+| `list(entries, requestedPage)` | The page of `entries` nearest `requestedPage` in the first `capacity()` list slots. Returns the `Pager.Page` shown. |
+| `list(count, requestedPage, entryAt)` | From `0.3.0`: the same page of a list of `count` entries, asking the `IntFunction<Frame.Entry>` only for the entries on that page, each once and in order. Use it for a long list, so a render builds no icon for a row it does not show. Throws `NullPointerException` when `entryAt` gives `null`. |
+| `capacity()` | How many rows a page shows: the smaller of the page size and the number of list slots. |
+| `loading()` | The settings' loading item, named by `Frame.LOADING` (`gui.common.loading.name`), in the first `capacity()` list slots. Clicks on it do nothing. |
+| `empty()` | The empty state in the list's `emptySlot`, named and described by `gui.<id>.empty.name` and `gui.<id>.empty.lore` where the lang files hold them. Nothing when the list has no empty slot. |
+| `footer(page, turn, refresh)` | The footer actions. See [Pagination and the footer](/docs/modules/gui/layouts#pagination-and-the-footer). |
+
+`list`, `capacity`, `loading` and `empty` throw `IllegalStateException` when the layout has no list. Only the slots a render placed with a handler are buttons: a redraw that leaves a slot out removes its button.
+
+`Frame.Spec` says how an action renders. `Spec.display()` shows it with no click, and `Spec.click(handler)` acts on any plain left or right click, shift included. The withers return copies:
+
+| Wither | Effect |
+|---|---|
+| `with(TagResolver...)` | Adds placeholders the action's name and lore read. |
+| `lore(List<Component>)` | Lines added after the lang lore. |
+| `glint(boolean)` | The enchantment glint. |
+| `icon(Icon)` | A whole icon that replaces the layout's item and text. |
+| `amount(int)` | The stack amount. |
+| `clicks(Set<ClickType>)` | The click types the button acts on, such as `ClickGuard.LEFT_ONLY`. |
+| `exclusively()` | The button is exclusive: a click on it is dropped while the session is busy. See [Exclusive buttons](/docs/modules/gui/click-safety#exclusive-buttons). |
+
+```java
+frame.action("balance", Frame.Spec.display()
+    .with(Placeholder.unparsed("amount", Integer.toString(coins)))
+    .glint(coins > 0));
+```
+
+`Frame.Entry` is one list row: `Entry.display(icon)`, `Entry.click(icon, handler)` and `exclusively()`, or the constructor `new Frame.Entry(icon, handler, clicks, exclusive)` for other click types.
+
+From `0.3.0`, `key(String)` gives a row a stable key: what names the thing the row acts on among the entries of the menu, the same on every render that shows it, such as the id of a listing. The key tells the menus whether a redraw put another row in a slot, as [Click safety](/docs/modules/gui/click-safety) describes, and the click debounce of a keyed row follows the key when the row moves to another slot. `key()` reads it and is `null` for a row with none, which is what `Entry.click`, `Entry.display` and the four-argument constructor give; the record's fifth component is the key.
+
+```java
+frame.list(listings.size(), frame.state(), index -> {
+    Listing listing = listings.get(index);
+    return Frame.Entry.click(icon(listing), click -> buy(click, listing))
+        .exclusively()
+        .key(listing.id().toString());
+});
+```
+
+## Icons
+
+An `Icon` describes what one slot shows. The menus build the stack from it when they draw the slot, and a slot whose icon equals the one it shows is not drawn again.
+
+| Icon | Shows |
+|---|---|
+| `Icon.Button(material, amount, name, lore, glint)` | A button or display item. A named button hides its item's attribute, enchantment and similar detail lines, so only its own text shows. A `null` name hides the whole tooltip, lore included. |
+| `Icon.Filler(material)` | A slot that holds nothing, with its tooltip hidden. |
+| `Icon.Real(base, amount, extraLore)` | A copy of a real item that keeps its own name and lore, with `extraLore` under a blank line. |
+| `Icon.Saved(material, amount, customName, itemName, lore, extraLore, glint)` | An item drawn from its saved description: `customName` as `ItemMeta.displayName()` holds it, `itemName` as `ItemMeta.itemName()` holds it, the stored lore, then `extraLore` under a blank line. |
+
+```java
+Icon forSale = new Icon.Real(stack.clone(), stack.getAmount(),
+    List.of(frame.text().line(frame.locale(), "gui.shop.price", Placeholder.unparsed("price", price))));
+```
+
+An amount shows from 1 to the smaller of the item's maximum stack size and 99. `Icon.Real` draws on a clone of its base and never changes it, but it holds the base itself and compares by it, so a stack that changes (one in a player's inventory) is passed as a copy. Contents such as a shulker box's items or a bundle's stacks are the caller's to strip before building the icon.
+
+Every stack a menu or prompt anvil shows carries the plugin's preview key (`Menus.Parts.preview()`, from `0.3.0` `new NamespacedKey(plugin, "preview")` unless the plugin sets another) in its persistent data, so a copy that leaves a menu can be told apart from a real item. A plugin that checks items in its own code (a sell command, a trade) keeps the key and refuses stacks that carry it.

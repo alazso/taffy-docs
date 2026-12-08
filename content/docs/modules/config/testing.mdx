@@ -1,0 +1,36 @@
+---
+title: "Testing settings"
+description: "Running the read factory of a settings record in a plain JUnit test."
+---
+
+`Settings.read` takes a `ConfigReader` and a predicate, so it runs in a plain JUnit test with the Paper API on the test classpath:
+
+```java
+import org.junit.jupiter.api.Test;
+import so.alaz.taffy.config.ConfigLoadException;
+import so.alaz.taffy.config.ConfigReader;
+import so.alaz.taffy.config.StrictYaml;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+final class SettingsTest {
+
+    @Test
+    void aWordForTheHomeLimitFallsBackToTheDefault() throws ConfigLoadException {
+        List<String> warnings = new ArrayList<>();
+        ConfigReader reader = new ConfigReader(
+            StrictYaml.parse("storage:\n  table: homes\nmax-homes: five\n", "config.yml"), warnings::add);
+
+        Settings settings = Settings.read(reader, world -> true);
+
+        assertEquals(3, settings.maxHomes());
+        assertEquals(List.of("max-homes is \"five\"; expected a whole number, so 3 is used."), warnings);
+        assertEquals(List.of(), reader.errors());
+    }
+}
+```
+
+[taffy-test](/docs/modules/test) has `CapturedLog`, whose public `logger` field is a `Logger` to pass to a `ConfigLoader` in a test and whose `records` field keeps what it logged. The wording of those lines is not part of the API.

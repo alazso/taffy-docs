@@ -1,0 +1,141 @@
+---
+title: "Lifecycle"
+description: "Building Menus and Prompts at enable, what a reload changes, what shutdown does on Paper and on Folia, and the sources failures are reported under."
+---
+
+## Enable and disable
+
+The plugin builds one `Menus` at enable from a `Menus.Parts`, builds its `Prompts` over it when it asks for text, and registers each `Menu`. From `0.3.0`, `new Menus(parts)` registers the menu listener and `new Prompts(menus, ...)` the prompt listener, each as a listener of the plugin in `Menus.Parts`, so a menu cannot open with nothing to cancel its clicks and the plugin registers no listener itself. Before `0.3.0` the plugin passed `menus.listener()` and `prompts.listener()` to `registerEvents`, and a plugin that forgot the call opened menus whose icons players could take.
+
+Build the menus while the plugin is enabled, such as in `onEnable`. The server refuses a listener of a plugin that is not enabled with an `IllegalPluginAccessException`, which leaves `new Menus(parts)`, so no menus exist then.
+
+From `0.3.0`, `Menus.Parts` is built through `Menus.Parts.of(plugin, text, tasks, entity, errors)`, which takes what has no default, and a method per other value, each of which gives a copy with that value replaced. Before `0.3.0` it was a record built with `new Menus.Parts(...)` and all twelve values by position. The methods that read a value (`layouts()`, `settings()` and the rest) keep their names.
+
+| Argument of `Menus.Parts.of` | Type | What to pass |
+|---|---|---|
+| `plugin` | `Plugin` | The plugin that owns the menus, `this` in `onEnable`. The menus and their prompts register their listeners as its listeners. |
+| `text` | `TextSource`, or `Messages` | The text of each lang key: the plugin's `Messages`, or its own [`TextSource`](/docs/modules/gui/text#text-source). |
+| `tasks` | `BiConsumer<Player, Runnable>` | Runs work on a player's entity thread on the next tick: `scheduler::entity`. |
+| `entity` | `EntityThread` | Runs load results and prompt answers on the player's entity thread: `EntityThread.on(scheduler, getServer())`. |
+| `errors` | `ErrorReports` | The plugin's error sink. |
+
+| Method of `Menus.Parts` | Type | What to pass | Default |
+|---|---|---|---|
+| `layouts` | `Map<String, MenuLayout>` | The layout of each menu, keyed by menu id. Each key equals its layout's `menu()`, or the method throws `IllegalArgumentException`. | no layouts |
+| `settings` | `MenuSettings` | The page size, filler, click debounce and loading item, from the plugin's config. | `MenuSettings.DEFAULTS` |
+| `locales` | `Function<Player, Locale>` | The locale menu and prompt text renders in. | `Player::locale` |
+| `sounds` | `Supplier<Map<Cue, Sound>>` | The Adventure `Sound` of each `Cue`, read every time one plays. | no sounds |
+| `home` | `String`, nullable | The id of the menu the back button opens when a menu has no back route, or `null`. | `null` |
+| `server` | `Server` | The server, which creates each menu inventory, tells whether the calling thread owns a player and registers the listeners. | `plugin.getServer()` |
+| `preview` | `NamespacedKey` | The key every shown stack carries. | `new NamespacedKey(plugin, "preview")` |
+| `logger` | `Logger` | The logger handled failures are logged through. | `plugin.getLogger()` |
+
+```java title="WarpsPlugin.java"
+import net.kyori.adventure.key.Key;
+import net.kyori.adventure.sound.Sound;
+import org.bukkit.plugin.java.JavaPlugin;
+import so.alaz.taffy.gui.BedrockPlayers;
+import so.alaz.taffy.gui.Cue;
+import so.alaz.taffy.gui.Menus;
+import so.alaz.taffy.gui.PromptMode;
+import so.alaz.taffy.gui.Prompts;
+import so.alaz.taffy.platform.EntityThread;
+import so.alaz.taffy.platform.ErrorReports;
+import so.alaz.taffy.platform.Messages;
+import so.alaz.taffy.platform.Scheduler;
+import so.alaz.taffy.platform.Shutdown;
+
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+public final class WarpsPlugin extends JavaPlugin {
+
+    private final ErrorReports errors = new ErrorReports();
+    private volatile Map<Cue, Sound> sounds = Map.of(
+        Cue.CLICK, Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 0.5f, 1f),
+        Cue.SUCCESS, Sound.sound(Key.key("entity.experience_orb.pickup"), Sound.Source.MASTER, 0.5f, 1f),
+        Cue.FAIL, Sound.sound(Key.key("block.note_block.bass"), Sound.Source.MASTER, 0.5f, 1f));
+    private Scheduler scheduler;
+    private Messages messages;
+    private Menus menus;
+    private final CopyOnWriteArrayList<String> warpNames = new CopyOnWriteArrayList<>();
+    private final WarpsMenu.Warps warps = new WarpsMenu.Warps() {
+        @Override
+        public CompletableFuture<List<String>> names() {
+            return CompletableFuture.completedFuture(List.copyOf(warpNames));
+        }
+
+        @Override
+        public void create(String name) {
+            warpNames.addIfAbsent(name);
+        }
+    };
+
+    @Override
+    public void onEnable() {
+        scheduler = new Scheduler(this, errors);
+        messages = Messages.load(getDataFolder().toPath(), () -> getResource("lang/en.yml"), getLogger());
+        menus = new Menus(Menus.Parts.of(this, messages, scheduler::entity,
+                EntityThread.on(scheduler, getServer()), errors)
+            .layouts(Map.of(WarpsMenu.KIND.id(), MenuLayouts.warps()))
+            .sounds(() -> sounds));
+        Prompts prompts = new Prompts(menus, PromptMode.ANVIL, BedrockPlayers.NONE, scheduler::delayedAsync);
+        menus.register(new WarpsMenu(menus, prompts, warps));
+    }
+
+    @Override
+    public void onDisable() {
+        Shutdown.closeQuietly("close the menus", () -> menus.shutdown(), getLogger(), errors);
+        Shutdown.closeQuietly("close the scheduler", () -> scheduler.close(), getLogger(), errors);
+    }
+}
+```
+
+`register` throws `IllegalArgumentException` when no layout was given for the menu's id, when a menu is already registered under it, or when the layout does not fit the kind: a kind that shows a list with a layout that has none, or an item whose action is neither one of the kind's actions nor a footer action. `registered(id)` tells whether a menu is registered.
+
+`Menus.shutdown()` runs before `Scheduler.close()`, in the disable order the [taffy-platform](/docs/modules/platform) package states. See [Shutdown](#shutdown) for what it does.
+
+## Reload
+
+| What changes | How | Takes effect |
+|---|---|---|
+| Lang text | `messages.reload()` | Every menu and prompt drawn afterwards. |
+| Layouts | `menus.reload(layouts)` | Every menu opened afterwards. Open sessions keep their layout. |
+| Sounds | A new map behind the `sounds` supplier | The next cue played. |
+
+`reload` checks the new map as `register` does and throws `IllegalArgumentException` when a key differs from its layout's menu, a registered menu has no layout, a layout does not fit its kind or, from `0.3.0`, a registered menu's layout holds a material that is not an item. A refused map leaves the layouts as they were:
+
+```java
+try {
+    menus.reload(Map.of(WarpsMenu.KIND.id(),
+        LayoutFiles.read("warps", getDataFolder().toPath().resolve("menus/warps.yml"))));
+} catch (IOException | InvalidConfigurationException | IllegalArgumentException e) {
+    getLogger().warning("menus/warps.yml was not reloaded, the menus keep their layout: " + e.getMessage());
+}
+```
+
+`MenuSettings`, the home menu, the rest of `Menus.Parts` and the `PromptMode` hold until the plugin builds the menus anew, so they are restart settings.
+
+## Shutdown
+
+`menus.shutdown()` ends every prompt of the `Prompts` built over the menus first, then closes the open menus and anvils of the viewers the calling thread owns and runs each menu's `closed` with `left = false` itself, since no close event arrives while the plugin disables. From `0.3.0` it also sends each viewer whose menu it closed their inventory again, through `Player.updateInventory()`. Nothing opens and nothing is asked afterwards, and a second call does nothing. From `0.4.3`, prompts built over a `Menus.Parts` with no menus are ended by their own `prompts.shutdown()`, see [Text outside a menu](/docs/modules/gui/prompts#text-outside-a-menu).
+
+<Callout type="warn" title="Folia">
+On Folia the disabling thread does not own every player. The menus and anvils of viewers it does not own are forgotten and stay open with no listener guarding them. From `0.3.0`, `shutdown()` empties the inventory of each such menu and anvil, so its viewer is left with an empty menu and has no copy to take. From `0.3.0`, while the plugin stays enabled after `shutdown()`, as in a reload command, the listener still cancels the clicks in such a menu and runs no handler; before `0.3.0` such a click ran the handler of the button its slot had held. Before `0.3.0` such a menu stayed stocked, and a copy taken from it was deleted only when a click met it outside a menu after a later enable. On Paper the disabling thread owns every player, so this does not happen.
+</Callout>
+
+## Failure reporting
+
+Every handled failure is logged with its stack through the plugin's logger and reported to its `ErrorReports` under one source:
+
+| Source | Failure |
+|---|---|
+| `gui.click` | A button's `ClickHandler` threw. |
+| `gui.load` | A load's `source` or `apply` failed. |
+| `gui.render` | A menu failed to draw in a task `openLater` or `rerenderLater` scheduled. From `0.4.15`, also a `step` or a draw of `animate` that threw. |
+| `gui.close` | A menu's `closed` threw. |
+| `gui.prompt` | A prompt's answer function threw or returned `null`, the future of an `Answer.Later` failed or completed with `null`, or prompt work on the player's entity thread failed. From `0.4.3`, also a refusal check of a `TextRequest` that threw or whose future failed, and an `accepted` or `ended` step that threw. |
+
+A menu that throws from `render` or `initial` during a direct `open` or `rerender` passes the exception to the caller.

@@ -1,0 +1,60 @@
+---
+title: "Click safety"
+description: "What the menu listener cancels and which clicks reach a button."
+---
+
+The menu listener keeps menu views safe. From `0.3.0` the menus register it themselves when they are built, as [Enable and disable](/docs/modules/gui/lifecycle#enable-and-disable) states. `menus.listener()` and `prompts.listener()` are deprecated: each returns a listener with no event handler, so a `registerEvents` call left in a plugin registers nothing and cannot register the menus or the prompts twice. From `0.4.17` both are marked `@Deprecated(forRemoval = true)` and are removed no earlier than `0.5.0`: delete the `registerEvents` calls that take them. A call now gets javac's `[removal]` warning, which `@SuppressWarnings("deprecation")` does not silence, so a build that compiles with `-Werror` fails on it.
+
+- Every click and drag in a menu view is cancelled at `LOWEST`, and again at `HIGHEST` in case another plugin uncancelled it.
+- From `0.3.0`, a session belongs to the `Menus` that opened it. A plugin with two `Menus`, such as one for player menus and one for admin menus, has two listeners: each cancels the clicks and drags in a menu of either, and only the listener of the owning `Menus` runs the button's handler, plays `Cue.CLICK` and `Cue.FAIL` and ends the session, so a click runs its handler once and `closed` is called once. Before `0.3.0` both listeners dispatched every click and a handler ran twice. From `0.3.0`, the anvil of a prompt is left alone by the listener of every `Menus`; before `0.3.0` the listener of a second `Menus` with the same preview key deleted the anvil's paper as a leaked menu copy and logged a `preview.leak` warning.
+- Only a click of a type in `ClickGuard.ANY_PLAIN` (`LEFT`, `SHIFT_LEFT`, `RIGHT`, `SHIFT_RIGHT`), by the session's own viewer, on a slot of the menu inventory whose button accepts that type, reaches a button. Number keys, drops, double clicks and creative clicks never do. `ClickGuard.LEFT_ONLY` is a plain left click alone.
+- A click within the click debounce window after the menu opened is dropped, an exclusive button is dropped while the session is busy (see [Exclusive buttons](#exclusive-buttons)), and a second click on the same button within the debounce window is dropped. Slots of one layout item share one debounce. From `0.3.0`, these windows and the deadline of a prompt are measured with `System.nanoTime()`, so a step of the server's wall clock neither drops clicks nor lets one through early.
+- From `0.3.0`, a click on a slot is also dropped for the click debounce window after a redraw (`rerender`, or a load that applied) put another button in that slot. Before `0.3.0` the click ran the handler of whatever the slot showed by then, so when a sold listing shifted the rows up, a viewer aiming at one listing bought the next. Another button is a list row with another `Frame.Entry.key`, for a row with no key a row with another icon, a button of another layout item, or any button in a slot that had none. A layout action that redraws with other text or another icon keeps taking clicks, and so does a keyed row that stays in its slot, whatever its icon shows. A row with no key whose icon changes on every redraw, such as a countdown, drops the clicks of the window after each redraw, so give each clickable row a key. From `0.3.0` the click debounce of a keyed row follows its key, and that of a row with no key its slot.
+- An accepted click plays `Cue.CLICK`. A handler that throws a `RuntimeException` leaves the event cancelled, is logged and reported under `gui.click`, clears `busy` and plays `Cue.FAIL`. From `0.3.0` it leaves `busy` as it is when the session was busy before the handler ran, so a failing button that is not exclusive does not release the hold of another button's work.
+- In any view that is neither a menu nor a prompt anvil, a stack carrying the preview key on the clicked slot, the cursor, a number key's hotbar slot or the offhand is deleted, the click is cancelled and a `preview.leak` warning naming the player is logged. A drag outside menus with a marked cursor is cancelled and the cursor cleared on the next tick.
+- A close ends the session (watched at `MONITOR`), and a quit forgets the player's debounce, view memory, session and pending prompt.
+- From `0.3.0`, the listener sends a player's inventory again, through `Player.updateInventory()` on the next tick on the player's entity thread, after it cancelled the player's shift-click in a menu view and after the viewer's menu closed. The client moves a stack on its own screen before the server answers, so it could keep showing a stack the server never moved. A menu that another inventory replaces sends nothing more, since the server sends the new inventory in full.
+
+A `Click` record carries `session()`, `player()`, `type()` (the `ClickType`) and `slot()` (the raw slot), so one handler can act on left and right clicks differently:
+
+```java
+// In the render of a Menu<Integer> whose state is the amount
+MenuSession<Integer> session = frame.session();
+frame.action("amount", Frame.Spec.click(click -> {
+    int step = click.type().isShiftClick() ? 10 : 1;
+    session.state(session.state() + (click.type().isLeftClick() ? step : -step));
+    menus.rerenderLater(session);
+}).with(Placeholder.unparsed("amount", Integer.toString(frame.state()))));
+```
+
+`Click.session()` is a `MenuSession<?>`, so a handler that sets the state uses the typed session from `frame.session()`.
+
+`MenuSettings` holds the shared limits: `pageSize` from 1 to `MenuSettings.MAX_PAGE_SIZE` (45), `filler`, `clickDebounce` from `MIN_DEBOUNCE` (50 ms) to `MAX_DEBOUNCE` (2 s), and `loadingItem`. `MenuSettings.DEFAULTS` is a page size of 45, `GRAY_STAINED_GLASS_PANE` as filler, a 250 ms debounce and `CLOCK` while loading. From `0.3.0`, a plugin starts from `MenuSettings.DEFAULTS` and replaces what its config sets, such as `MenuSettings.DEFAULTS.pageSize(28).clickDebounce(Duration.ofMillis(400))`; before `0.3.0` it called `new MenuSettings(pageSize, filler, clickDebounce, loadingItem)`. A method throws `IllegalArgumentException` for a value outside its range.
+
+## Exclusive buttons
+
+An exclusive button (`Frame.Spec.exclusively()`, `Frame.Entry.exclusively()` and the footer's refresh) is for an action that must not run twice at once, such as a purchase. A click on any exclusive button of the session is dropped while `session.busy()`; other buttons still act.
+
+From `0.3.0`, a handler that does its work through `menus.load` calls nothing else. When the handler of an exclusive button returns with a load it started still in flight, the session is busy until that load applies, fails or is cancelled. A load another button starts, such as a page turn, does not free a purchase still in flight when it ends, and neither does it stop the purchase's own load from freeing the session:
+
+```java
+frame.action("buy", Frame.Spec.click(click ->
+    menus.load(session, shop.buy(click.player().getUniqueId(), item), (s, receipt) -> s.data(receipt)))
+    .exclusively());
+```
+
+Before `0.3.0`, `exclusively()` did nothing unless the handler called `session.busy(true)` itself, so the handler above ran a second purchase once the click debounce passed. A handler that calls `busy(true)` before its load keeps working: a hold taken in the same handler as a `menus.load` call is released when that load ends.
+
+A handler whose work runs outside `menus.load`, such as a service that calls back when it is done, holds the session itself. `session.busy(true)` in the handler lasts past the handler's return, and nothing releases it but `session.busy(false)` or that handler throwing; a load another button starts does not release it. Before `0.3.0` any load of the session that ended, and any handler that threw, released it. Release it on the viewer's entity thread when the work ends, on success and on failure:
+
+```java
+frame.action("claim", Frame.Spec.click(click -> {
+    session.busy(true);
+    stash.claim(click.player(), card, () -> {   // runs on the player's entity thread
+        session.busy(false);
+        menus.rerenderLater(session);
+    });
+}).exclusively());
+```
+
+A callback that runs on another thread hops to the viewer's thread first, through the `EntityThread` the menus were built with, since a session is read and written on the viewer's entity thread only. `session.busy()` reads `false` inside the handler of the first click, so a handler that starts with `if (session.busy()) return;` keeps working. A hold on a session that closed needs no release: the next open is a new session.
