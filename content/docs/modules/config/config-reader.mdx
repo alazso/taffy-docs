@@ -261,7 +261,9 @@ The methods need a running server. `overMaterial` and `overStack` read only the 
 
 #### Through an ItemSource
 
-From `0.4.21`, `build` builds the base item from `reference()` through an `ItemSource` of [`taffy-platform`](/docs/modules/platform/items#itemsource) the plugin passes, so `taffy-config` still does not depend on `taffy-hooks`. `ItemSource.vanilla()` reads the forms the server builds without an item plugin, `serialized:<base64>` and `minecraft:<item>` with or without data components in the syntax of the `/give` command, for a plugin that does not use `taffy-hooks`. The plugin's [`CustomItems`](/docs/modules/hooks/custom-items#as-an-itemsource) reads those forms the same way and also the references of the custom item plugins, such as `nexo:ruby`.
+<Since version="0.4.21" />
+
+`build` builds the base item from `reference()` through an `ItemSource` of [`taffy-platform`](/docs/modules/platform/items#itemsource) the plugin passes, so `taffy-config` still does not depend on `taffy-hooks`. `ItemSource.vanilla()` reads the forms the server builds without an item plugin, `serialized:<base64>` and `minecraft:<item>` with or without data components in the syntax of the `/give` command, for a plugin that does not use `taffy-hooks`. The plugin's [`CustomItems`](/docs/modules/hooks/custom-items#as-an-itemsource) reads those forms the same way and also the references of the custom item plugins, such as `nexo:ruby`.
 
 A `/give` text goes in the reference key, in single quotes, since its components can hold `"`, `: ` and `#`. A `'` inside it is written twice, as `''`, which YAML reads as one. The material key reads only a material name, as above, and is the fallback of a reference that gives no item:
 

@@ -114,7 +114,9 @@ A later version may add reasons, so a `switch` over `Built.Reason` keeps a `defa
 
 ## As an ItemSource
 
-From `0.4.21`, `CustomItems` implements [`ItemSource`](/docs/modules/platform/items#itemsource) of `taffy-platform`, so one call reads the references of the custom item plugins and the `serialized:` and `minecraft:` forms the server builds without an item plugin. `lookup(String reference)` returns an `ItemSource.Lookup(@Nullable ItemStack item, @Nullable ItemSource.Miss miss, @Nullable String detail)` with the item, or with the miss and, for some misses, a detail. It throws `NullPointerException` for a `null` reference and never throws for a reference it cannot build.
+<Since version="0.4.21" />
+
+`CustomItems` implements [`ItemSource`](/docs/modules/platform/items#itemsource) of `taffy-platform`, so one call reads the references of the custom item plugins and the `serialized:` and `minecraft:` forms the server builds without an item plugin. `lookup(String reference)` returns an `ItemSource.Lookup(@Nullable ItemStack item, @Nullable ItemSource.Miss miss, @Nullable String detail)` with the item, or with the miss and, for some misses, a detail. It throws `NullPointerException` for a `null` reference and never throws for a reference it cannot build.
 
 | Reference | What `lookup` does |
 |---|---|

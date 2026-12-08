@@ -184,7 +184,9 @@ The YAML keys of `items` become the item ids, and a YAML section holds no key tw
 
 ### Drawing a layout with a slot pattern
 
-From `0.4.21`, `SlotPattern` reads a chest menu drawn as rows of characters, so a layout file draws the menu in place of listing slot numbers. `SlotPattern.of(rows)` takes the rows, top row first, and the pattern gives the slots each character stands for:
+<Since version="0.4.21" />
+
+`SlotPattern` reads a chest menu drawn as rows of characters, so a layout file draws the menu in place of listing slot numbers. `SlotPattern.of(rows)` takes the rows, top row first, and the pattern gives the slots each character stands for:
 
 | Method | Gives |
 |---|---|
@@ -322,7 +324,9 @@ YAML changes a row written without quotes:
 
 ### Item models, item references and head textures
 
-From `0.4.21`, a layout item can show more than its material:
+<Since version="0.4.21" />
+
+A layout item can show more than its material:
 
 | Method of `ItemLayout` | What the item shows |
 |---|---|

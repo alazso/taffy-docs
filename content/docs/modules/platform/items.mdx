@@ -133,7 +133,9 @@ empty stack (air, or an amount of 0) has no reference: the server throws for it,
 
 ## ItemSource
 
-From `0.4.21`, `ItemSource` builds the item that a reference in a configuration names, or says why it builds none.
+<Since version="0.4.21" />
+
+`ItemSource` builds the item that a reference in a configuration names, or says why it builds none.
 One source reads every form of reference a plugin accepts, so the plugin makes one call for every form, and so do
 the Taffy classes that build items from configuration:
 
@@ -343,7 +345,9 @@ or a chunk. An `ItemStack` is not one, so read and write an item through its met
 
 ## RecipeGuard
 
-From `0.4.21`, `RecipeGuard` keeps a plugin's own items, such as vouchers, keys and tokens, out of the recipes of
+<Since version="0.4.21" />
+
+`RecipeGuard` keeps a plugin's own items, such as vouchers, keys and tokens, out of the recipes of
 the `minecraft` namespace, which would otherwise take one as the plain material it is made of: without it, a
 voucher made of `PAPER` crafts into a book like any paper.
 
