@@ -5,6 +5,7 @@
   "scripts": {
     "build": "next build",
     "dev": "next dev",
+    "links:check": "node scripts/check-links.mjs",
     "start": "next start",
     "types:check": "next typegen && tsc --noEmit"
   },
