@@ -5,7 +5,18 @@ description: Taffy is a Java 25 library for Paper plugins that each plugin shade
 
 Taffy is a set of Java 25 modules for Paper plugins: Folia-safe scheduling, strict YAML config loading, database storage, integrations with other plugins, chest menus, metrics, ComfiConf support and test helpers. It comes with Gradle plugins and a version catalog that set up a plugin build around those modules.
 
-The [Quickstart](/docs/quickstart) builds a first plugin on one module in six small files, and [Getting started](/docs/getting-started) is the full tutorial.
+There are two ways in, and both end with the same modules shaded into the plugin's jar:
+
+<Cards>
+  <Card title="A new plugin" href="/docs/quickstart">
+    Start from an empty directory with the Taffy Gradle plugins and the `alaz` catalog. Six small files and one command give a jar on a server.
+  </Card>
+  <Card title="An existing plugin" href="/docs/consuming-by-coordinates">
+    Keep the plugin's own Gradle build and add the Taffy modules by their Maven coordinates: one repository, one dependency and one relocation.
+  </Card>
+</Cards>
+
+After the [Quickstart](/docs/quickstart), [Getting started](/docs/getting-started) is the full tutorial for a new plugin, with a config file, metrics and a test.
 
 ## How a plugin uses Taffy
 
@@ -15,6 +26,8 @@ Taffy is not a server plugin. Nothing is installed on the server besides the plu
 - The `so.alaz.taffy.paper-plugin` Gradle plugin builds one shadow jar that carries those modules, and relocates `so.alaz.taffy` to `<group>.libs.taffy`, `org.bstats` to `<group>.libs.bstats` and `dev.faststats` to `<group>.libs.faststats`, where `<group>` is the plugin project's Gradle `group`.
 - Each plugin therefore holds its own relocated copy of Taffy under its own package, so plugins built on different Taffy versions run side by side on one server.
 - The server owner installs one jar per plugin and nothing else.
+
+<ShadingDiagram />
 
 Some libraries are not bundled. `taffy-storage` ships neither HikariCP nor the JDBC drivers: the plugin lists them in `paperPlugin.runtimeLibraries`, the build generates a `RuntimeLibraries` class with their coordinates in `RuntimeLibraries.COORDINATES` (in the package named by the project group), and the plugin's `PluginLoader` reads it so Paper downloads them before the plugin loads. The bStats and FastStats SDKs behind `taffy-metrics` are the opposite: they are shaded and relocated into the plugin jar and are never listed as runtime libraries. `taffy-hooks` and `taffy-comficonf` compile against the APIs of the plugins they integrate with and ship none of them; those APIs come from the installed plugins at runtime. Each module page states what it needs from the plugin build.
 
@@ -127,9 +140,17 @@ dependencies {
 
 [Gradle plugins](/docs/gradle-plugins) covers each plugin, its extension and its defaults.
 
+The Gradle plugins are optional. A plugin that keeps its own Gradle build declares the modules by their coordinates and sets up the repository and the relocation itself, as [Add Taffy to an existing plugin](/docs/consuming-by-coordinates) describes.
+
 ## Next steps
 
 <Cards>
+  <Card title="Quickstart" href="/docs/quickstart">
+    A new plugin on one module, from an empty directory to a jar on a server.
+  </Card>
+  <Card title="Add Taffy to an existing plugin" href="/docs/consuming-by-coordinates">
+    The Taffy modules by their coordinates in a plugin that keeps its own Gradle build.
+  </Card>
   <Card title="Getting started" href="/docs/getting-started">
     Set up a plugin build on Taffy, from `settings.gradle.kts` to the shaded jar.
   </Card>

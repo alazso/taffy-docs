@@ -47,6 +47,8 @@ public final class MyPlugin extends JavaPlugin {
 }
 ```
 
+## What a config reload does
+
 When the reader has errors, the loader logs each error line and throws a `ConfigLoadException` with a one-line summary. At startup the exception stops the start. On a reload the holder keeps the settings in effect and passes its failure line to the consumer given to `ConfigHolder.load`. The owner sees every error line, then one line that says what happened. The loader, the reader's warning consumer and the failure consumer are all fixed when the holder is built, so a reload reports to the same place every time and its caller learns only whether it succeeded.
 
 A reload of a data folder without `config.yml` writes the shipped file and succeeds, so the shipped defaults take effect.

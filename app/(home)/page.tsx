@@ -1,60 +1,10 @@
 import Link from 'next/link';
 import { TaffyMark } from '@/components/brand';
 import release from '@/lib/release.json';
+import { modules } from '@/lib/modules';
 import { appName, discordUrl, libraryRepo } from '@/lib/shared';
 
 const version = release.version;
-
-const modules: { title: string; name: string; body: string; href: string }[] = [
-  {
-    title: 'Platform',
-    name: 'taffy-platform',
-    body: 'The Folia-safe Scheduler, shutdown helpers, Text and Messages, item and skull builders, durations, cooldowns and a Discord webhook.',
-    href: '/docs/modules/platform',
-  },
-  {
-    title: 'Config',
-    name: 'taffy-config',
-    body: 'Strict YAML loading that writes and upgrades config.yml, reports every problem at once and keeps the last good settings on a failed reload.',
-    href: '/docs/modules/config',
-  },
-  {
-    title: 'Storage',
-    name: 'taffy-storage',
-    body: 'SQLite, MySQL, MariaDB and PostgreSQL over HikariCP, with transactions on their own threads and schema migrations from the plugin’s scripts.',
-    href: '/docs/modules/storage',
-  },
-  {
-    title: 'Hooks',
-    name: 'taffy-hooks',
-    body: 'Custom items, Vault, LuckPerms, WorldGuard, PlaceholderAPI and MiniPlaceholders behind Taffy interfaces, each one optional.',
-    href: '/docs/modules/hooks',
-  },
-  {
-    title: 'GUI',
-    name: 'taffy-gui',
-    body: 'Chest menus from code or the plugin’s own files, with pagination, click safety and text prompts in chat or an anvil.',
-    href: '/docs/modules/gui',
-  },
-  {
-    title: 'Metrics',
-    name: 'taffy-metrics',
-    body: 'bStats and FastStats from one set of charts, with handled errors sent to FastStats error tracking.',
-    href: '/docs/modules/metrics',
-  },
-  {
-    title: 'ComfiConf',
-    name: 'taffy-comficonf',
-    body: 'Registers a settings file with the ComfiConf bridge, so the server owner edits it in the web config editor.',
-    href: '/docs/modules/comficonf',
-  },
-  {
-    title: 'Test',
-    name: 'taffy-test',
-    body: 'Stand-ins for testing plugin code without a server: fake items and folders, fault-injecting JDBC connections and thread races.',
-    href: '/docs/modules/test',
-  },
-];
 
 const footerLinks: { label: string; href: string }[] = [
   { label: 'GitHub', href: libraryRepo },
@@ -121,6 +71,15 @@ export default function HomePage() {
             Documentation
           </Link>
         </div>
+        <p className="mt-4 text-sm text-fd-muted-foreground">
+          Already have a plugin?{' '}
+          <Link
+            href="/docs/consuming-by-coordinates"
+            className="font-medium text-fd-primary underline-offset-4 hover:underline"
+          >
+            Add Taffy to its existing build
+          </Link>
+        </p>
       </section>
 
       <section className="mx-auto w-full max-w-3xl px-4">
@@ -148,13 +107,13 @@ export default function HomePage() {
         <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {modules.map((m) => (
             <Link
-              key={m.name}
+              key={m.id}
               href={m.href}
               className="rounded-xl border border-fd-border bg-fd-card p-5 transition-colors hover:border-fd-primary/40"
             >
               <h3 className="text-base font-semibold text-fd-foreground">{m.title}</h3>
-              <p className="mt-0.5 font-mono text-xs text-fd-muted-foreground">{m.name}</p>
-              <p className="mt-2 text-sm text-fd-muted-foreground">{m.body}</p>
+              <p className="mt-0.5 font-mono text-xs text-fd-muted-foreground">{m.artifact}</p>
+              <p className="mt-2 text-sm text-fd-muted-foreground">{m.summary}</p>
             </Link>
           ))}
         </div>

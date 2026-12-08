@@ -1,0 +1,549 @@
+---
+title: Upgrading to 0.3
+description: What changes for a plugin in Taffy 0.3.0, 0.3.1 and 0.3.2, with who each change affects and the line that migrates.
+---
+
+## 0.3.0
+
+**Modules:** `taffy-gui`, `taffy-hooks`. **Action needed:** yes, for every plugin that builds a `Menus`, and the other plugins the table names.
+
+Change the version of the settings plugin:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.3.0"
+}
+```
+
+| Change | Affects | Action |
+|---|---|---|
+| [Menus refuse a material that is not an item](#menus-refuse-a-material-that-is-not-an-item) | a plugin whose menu layouts or `MenuSettings` name a material that is not an item, or air | give an item material, and catch the exception where layouts are read |
+| [Menu settings, layouts and parts are built through factories](#menu-settings-layouts-and-parts-are-built-through-factories) | every plugin that builds a `MenuSettings`, `ItemLayout`, `MenuLayout`, `PagerLayout` or `Menus.Parts` with `new` | replace each `new` with the factory and the methods for the values that differ from the defaults |
+| [MenuLayout takes its items as a collection](#menulayout-takes-its-items-as-a-collection) | a plugin that passed a map of items to `MenuLayout` | pass `map.values()` or a list |
+| [Menus and Prompts register their own listeners](#menus-and-prompts-register-their-own-listeners) | every plugin that builds a `Menus` | pass the plugin to `Menus.Parts.of` and delete both `registerEvents` calls |
+| [Menus.listener() and Prompts.listener() register nothing](#menuslistener-and-promptslistener-register-nothing) | a plugin that passes `menus.listener()` or `prompts.listener()` to `registerEvents` | delete the `registerEvents` calls |
+| [A click just after a redraw is dropped](#a-click-just-after-a-redraw-is-dropped) | a menu whose list rows change their icon on a redraw, such as an animated row, and a plugin with a record pattern over `Frame.Entry` | give each clickable row a `key`, and add a fifth component to the pattern |
+| [Menus and Prompts check the calling thread](#menus-and-prompts-check-the-calling-thread) | a plugin that calls `Menus.open`, `Menus.rerender`, `Menus.load` or `Prompts.ask` from a thread that does not own the viewer, such as a storage callback | call `openLater`, `rerenderLater` or `askLater`, and hop to the viewer's thread before `load` |
+| [A load releases only its own hold](#a-load-releases-only-its-own-hold) | a handler that takes `session.busy(true)` for work outside `Menus.load` and never calls `busy(false)` | call `session.busy(false)` when the work ends |
+| [PromptRequest has a fifth component](#promptrequest-has-a-fifth-component) | a plugin with a record pattern over `PromptRequest`; every `new PromptRequest(question, initial, origin, answer)` still compiles | add a fifth component to the pattern |
+| [Menus read their text through a TextSource](#menus-read-their-text-through-a-textsource) | a plugin that calls `Menus.Parts.messages()` or `MenuText.messages()` | call `MenuText.source()`, or keep the plugin's own `Messages` |
+| [Answer has a third result](#answer-has-a-third-result) | a plugin with a `switch` over `Answer` that has no `default` branch | add a `default` branch, or a case for `Answer.Later` |
+| [EconomyProvider.vault takes a folia flag](#economyprovidervault-takes-a-folia-flag) | a plugin that calls `EconomyProvider.vault`; the old call still compiles, with a deprecation warning | pass `scheduler.mode() == Scheduler.Mode.FOLIA` |
+
+### Menus refuse a material that is not an item
+
+`Menus.register` and `Menus.reload` throw `IllegalArgumentException` for a material that is not an item a slot
+can show, air included: the material of an `ItemLayout` (shown or not), the `filler` of a `MenuLayout`, the
+`emptyMaterial` of a `PagerLayout`, and, in `register`, the `filler` and `loadingItem` of the `MenuSettings`. The
+message names the menu and the item. In `0.2` such a layout registered and every open of the menu failed with a
+stack trace.
+
+**Migration:** give each of these an item material. A plugin that reads layouts or settings from a file catches
+the `IllegalArgumentException` of `register` and `reload` and shows its message to the owner, as
+[Reload](/docs/modules/gui/lifecycle#reload) shows; a refused `reload` leaves the layouts as they were.
+
+```java title="0.2"
+// MenuLayouts.shop() holds ItemLayout.of("buy", List.of(13), Material.WALL_TORCH).action("buy")
+menus.register(new ShopMenu(menus));   // registers, and every open of the shop menu fails
+```
+
+```java title="0.3.0"
+// MenuLayouts.shop() holds ItemLayout.of("buy", List.of(13), Material.TORCH).action("buy")
+try {
+    menus.register(new ShopMenu(menus));
+} catch (IllegalArgumentException e) {
+    // "item buy of the shop menu has the material WALL_TORCH, which is not an item" for the layout of 0.2
+    getLogger().warning("The shop menu is not registered: " + e.getMessage());
+}
+```
+
+### Menu settings, layouts and parts are built through factories
+
+`MenuSettings`, `ItemLayout`, `MenuLayout`, `PagerLayout` and `Menus.Parts` are final classes with no public
+constructor and are no longer records, so a value a later release adds to one breaks no plugin. Each is built
+through a static factory that takes what has no default, and a method named after each other value gives a copy
+with that value replaced. The methods that read a value keep their names, the layouts and `MenuSettings` still
+compare by value, and every check a constructor made is made by the factory or the method that takes the value.
+`Menus.Parts` compares by identity, and a record pattern over one of the five no longer compiles.
+
+**Migration:** replace each `new` with the factory, and add a method call for each value that differs from the
+default.
+
+| `0.2` | `0.3.0` | Defaults left out |
+|---|---|---|
+| `new MenuSettings(28, filler, debounce, loading)` | `MenuSettings.DEFAULTS.pageSize(28).filler(filler).clickDebounce(debounce).loadingItem(loading)` | the values of `MenuSettings.DEFAULTS` |
+| `new ItemLayout(id, slots, material, action, permission, enabled, name, lore)` | `ItemLayout.of(id, slots, material).action(action).permission(permission).enabled(enabled).name(name).lore(lore)` | no action, permission, name or lore, and shown |
+| `new PagerLayout(slots, emptySlot, emptyMaterial)` | `PagerLayout.of(slots).emptySlot(emptySlot).emptyMaterial(emptyMaterial)` | no empty state |
+| `new MenuLayout(menu, rows, filler, pager, items, title)` | `MenuLayout.of(menu, rows).filler(filler).pager(pager).items(items.values()).title(title)` | no filler, list, items or title |
+| `new Menus.Parts(layouts, settings, messages, locales, server, preview, tasks, entity, sounds, home, logger, errors)` | `Menus.Parts.of(plugin, messages, tasks, entity, errors).layouts(layouts).settings(settings).locales(locales).sounds(sounds).home(home)` | no layouts, `MenuSettings.DEFAULTS`, `Player::locale`, no sounds, no home menu, and the plugin's own server, logger and `new NamespacedKey(plugin, "preview")` |
+
+```java title="0.2"
+MenuSettings settings = new MenuSettings(28, Material.GRAY_STAINED_GLASS_PANE, Duration.ofMillis(400),
+    Material.CLOCK);
+PagerLayout list = new PagerLayout(List.of(10, 11, 12, 13, 14, 15, 16), 13, Material.PAPER);
+ItemLayout close = new ItemLayout("close", List.of(26), Material.BARRIER, MenuKind.CLOSE, null, true, null, null);
+```
+
+```java title="0.3.0"
+MenuSettings settings = MenuSettings.DEFAULTS.pageSize(28).clickDebounce(Duration.ofMillis(400));
+PagerLayout list = PagerLayout.of(List.of(10, 11, 12, 13, 14, 15, 16)).emptySlot(13).emptyMaterial(Material.PAPER);
+ItemLayout close = ItemLayout.of("close", List.of(26), Material.BARRIER).action(MenuKind.CLOSE);
+```
+
+`ItemLayout.of(id, slots, material)` and the `ItemLayout` methods that replace a value are there in `0.2` too, so
+an item built through them needs no change. [Building a layout in code](/docs/modules/gui/layouts#building-a-layout-in-code)
+and [Enable and disable](/docs/modules/gui/lifecycle#enable-and-disable) show each type in a plugin.
+
+### MenuLayout takes its items as a collection
+
+`MenuLayout.items(Collection<ItemLayout>)` takes the items themselves, in the order `MenuLayout.items()` keeps,
+and keys each by its own id. In `0.2` the constructor took a map and refused a key that differed from its item's
+id. Two items with one id are refused with an `IllegalArgumentException` such as "item buy is in the shop menu
+twice". `MenuLayout.item(ItemLayout)` adds one item, or replaces the item of the same id in its place.
+`MenuLayout.items()` still returns the map.
+
+**Migration:** pass `map.values()` where the plugin built a map, or build a list.
+
+```java title="0.2"
+Map<String, ItemLayout> items = new LinkedHashMap<>();
+items.put("back", ItemLayout.of("back", List.of(45), Material.ARROW).action(MenuKind.BACK));
+items.put("close", ItemLayout.of("close", List.of(53), Material.BARRIER).action(MenuKind.CLOSE));
+MenuLayout layout = new MenuLayout("warps", 6, Material.BLACK_STAINED_GLASS_PANE, list, items, null);
+```
+
+```java title="0.3.0"
+MenuLayout layout = MenuLayout.of("warps", 6)
+    .filler(Material.BLACK_STAINED_GLASS_PANE)
+    .pager(list)
+    .items(List.of(
+        ItemLayout.of("back", List.of(45), Material.ARROW).action(MenuKind.BACK),
+        ItemLayout.of("close", List.of(53), Material.BARRIER).action(MenuKind.CLOSE)));
+```
+
+### Menus and Prompts register their own listeners
+
+`Menus.Parts.of` takes the owning `Plugin` first. `new Menus(parts)` registers the menu listener with the plugin
+manager of `Parts.server()` as a listener of that plugin, and `new Prompts(menus, ...)` registers the prompt
+listener the same way before it links to the menus. In `0.2` the plugin registered `menus.listener()` and
+`prompts.listener()` itself, and a plugin that forgot the call opened menus whose icons players could take.
+
+The server, the logger and the preview key are no longer required: they default to `plugin.getServer()`,
+`plugin.getLogger()` and `new NamespacedKey(plugin, "preview")`, and `Parts.server(Server)`,
+`Parts.logger(Logger)` and `Parts.preview(NamespacedKey)` replace them. The server refuses a listener of a plugin
+that is not enabled with an `IllegalPluginAccessException`, so the menus are built while the plugin is enabled,
+such as in `onEnable`.
+
+**Migration:** pass the plugin to `Menus.Parts.of`, add `.preview(key)` when the plugin's preview key is not
+`new NamespacedKey(plugin, "preview")`, and delete both `registerEvents` calls.
+
+```java title="0.2"
+menus = new Menus(new Menus.Parts(layouts, MenuSettings.DEFAULTS, messages, Player::locale, getServer(),
+    new NamespacedKey(this, "preview"), scheduler::entity, EntityThread.on(scheduler, getServer()),
+    () -> sounds, null, getLogger(), errors));
+Prompts prompts = new Prompts(menus, PromptMode.ANVIL, BedrockPlayers.NONE, scheduler::delayedAsync);
+getServer().getPluginManager().registerEvents(menus.listener(), this);
+getServer().getPluginManager().registerEvents(prompts.listener(), this);
+```
+
+```java title="0.3.0"
+menus = new Menus(Menus.Parts.of(this, messages, scheduler::entity, EntityThread.on(scheduler, getServer()), errors)
+    .layouts(layouts)
+    .sounds(() -> sounds));
+Prompts prompts = new Prompts(menus, PromptMode.ANVIL, BedrockPlayers.NONE, scheduler::delayedAsync);
+```
+
+### Menus.listener() and Prompts.listener() register nothing
+
+`Menus.listener()` and `Prompts.listener()` are deprecated and are removed no earlier than `0.5.0`. Each returns a
+listener with no event handler, so a `registerEvents` call left in a plugin registers nothing and cannot register
+the menus or the prompts twice. In `0.2` each returned the listener that guards the menus or takes the prompt
+answers, for the plugin to register.
+
+**Migration:** delete the calls that pass them to `registerEvents`. `new Menus(parts)` and
+`new Prompts(menus, ...)` have registered both listeners by then.
+
+```java title="0.2"
+Prompts prompts = new Prompts(menus, PromptMode.CHAT, BedrockPlayers.NONE, scheduler::delayedAsync);
+getServer().getPluginManager().registerEvents(menus.listener(), this);
+getServer().getPluginManager().registerEvents(prompts.listener(), this);
+```
+
+```java title="0.3.0"
+Prompts prompts = new Prompts(menus, PromptMode.CHAT, BedrockPlayers.NONE, scheduler::delayedAsync);
+```
+
+### Menus and Prompts check the calling thread
+
+`Menus.open`, `Menus.rerender`, `Menus.load` and `Prompts.ask` throw `IllegalStateException` on a thread that
+does not own the viewer, before they change anything. The message names the method and what to call instead,
+such as "Menus.open must run on the viewer's entity thread; use Menus.openLater". In `0.2` the call went on off
+the viewer's thread, where it changed the session and the inventory unguarded on Paper and failed part way inside
+the server on Folia. `rerender` still does nothing for a closed session, and `open` and `ask` still do nothing
+once `Menus.shutdown` ran.
+
+**Migration:** from a callback on another thread, such as `thenRun` of a storage future, call
+`Menus.openLater`, `Menus.rerenderLater` or `Prompts.askLater`, which schedule the work on the viewer's entity
+thread. Call `Menus.load` from `Menu.opened` or a click handler, or hop to the viewer's thread first through
+`EntityThread.call`.
+
+```java title="0.2"
+storage.save(warp).thenRun(() -> menus.rerender(session));
+storage.find(name).thenAccept(warp -> menus.open(player, new Route("warp", warp, null)));
+storage.count(owner).thenRun(() -> prompts.ask(player, request));
+```
+
+```java title="0.3.0"
+storage.save(warp).thenRun(() -> menus.rerenderLater(session));
+storage.find(name).thenAccept(warp -> menus.openLater(player, new Route("warp", warp, null)));
+storage.count(owner).thenRun(() -> prompts.askLater(player, request));
+```
+
+### A click just after a redraw is dropped
+
+A click on a menu slot is dropped for the click debounce window (250 ms by default) after a redraw put another
+button in that slot, as a click within that window of the menu opening already is. In `0.2` a click that arrived
+just after `Menus.rerender` or a load redrew the menu ran the handler of whatever the slot showed by then, so a
+viewer aiming at one listing bought the one that had moved into its slot. Another button is a list row with
+another `Frame.Entry.key`, for a row with no key a row with another icon, a button of another layout item, or any
+button in a slot that had none. A layout action that redraws with other text or another icon keeps taking clicks.
+
+`Frame.Entry` has `key` as a fifth record component. `Entry.click`, `Entry.display` and the four-argument
+constructor still compile and give a row with no key; a record pattern over `Frame.Entry` needs a fifth
+component.
+
+**Migration:** give each clickable row a key that stays the same while the row shows the same thing, as in
+`Frame.Entry.click(icon, handler).key(listing.id().toString())`. A row with no key whose icon changes on every
+redraw, such as an animated one, otherwise drops the clicks of the window after each redraw.
+[Frame](/docs/modules/gui/writing-a-menu#frame) shows a keyed list.
+
+```java title="0.2"
+Frame.Entry row = Frame.Entry.click(icon(listing), click -> buy(click, listing));
+if (row instanceof Frame.Entry(var icon, var handler, var clicks, var exclusive)) {
+    // ...
+}
+```
+
+```java title="0.3.0"
+Frame.Entry row = Frame.Entry.click(icon(listing), click -> buy(click, listing)).key(listing.id().toString());
+if (row instanceof Frame.Entry(var icon, var handler, var clicks, var exclusive, var key)) {
+    // ...
+}
+```
+
+### A load releases only its own hold
+
+A load clears `MenuSession.busy()` only for the hold that belongs to it: the exclusive button whose handler
+started the load, or a `busy(true)` taken in the same handler or `Menu.opened` as the `Menus.load` call. It
+clears that hold when it applies, fails or is cancelled, also when a later load started meanwhile. In `0.2` the
+end of the latest load of a session released every hold, so a refresh or a page turn that ended while a claim
+held the session with `busy(true)` let the same claim run a second time. A handler that throws likewise clears
+`busy()` only when the session was not busy before it ran. A handler that calls `busy(true)` and then
+`Menus.load` needs no change.
+
+**Migration:** a handler that takes `busy(true)` for work outside `Menus.load`, and relied on a later load or a
+failing handler to release it, calls `session.busy(false)` on the viewer's entity thread when its work ends, on
+success and on failure. [Exclusive buttons](/docs/modules/gui/click-safety#exclusive-buttons) shows such a handler.
+
+```java title="0.2"
+frame.action("claim", Frame.Spec.click(click -> {
+    session.busy(true);
+    stash.claim(click.player(), card, () -> menus.load(session, stash.cards(owner), (s, cards) -> s.data(cards)));
+}).exclusively());
+```
+
+```java title="0.3.0"
+frame.action("claim", Frame.Spec.click(click -> {
+    session.busy(true);
+    stash.claim(click.player(), card, () -> {
+        session.busy(false);
+        menus.load(session, stash.cards(owner), (s, cards) -> s.data(cards));
+    });
+}).exclusively());
+```
+
+### PromptRequest has a fifth component
+
+`PromptRequest` has `abandoned` as a fifth record component: a `Consumer<PromptEnd>` that runs once when an ask
+ended and the prompts opened no menu for it, as
+[When an ask opens no menu](/docs/modules/gui/prompts#when-an-ask-opens-no-menu) describes. Every
+`new PromptRequest(question, initial, origin, answer)` compiles and behaves as in `0.2`, with a step that does
+nothing, and `request.abandoned(step)` gives a copy with a step. `PromptEnd` and `PromptMode` may gain constants
+in a later release.
+
+**Migration:** a record pattern over `PromptRequest` takes a fifth component, as in
+`PromptRequest(var question, var initial, var origin, var answer, var abandoned)`, and a `switch` over
+`PromptMode` keeps a `default` branch. A menu that hands something to an ask, such as escrowed items, releases it
+in the `abandoned` step.
+
+```java title="0.2"
+if (request instanceof PromptRequest(var question, var initial, var origin, var answer)) {
+    // ...
+}
+```
+
+```java title="0.3.0"
+if (request instanceof PromptRequest(var question, var initial, var origin, var answer, var abandoned)) {
+    // ...
+}
+```
+
+### Menus read their text through a TextSource
+
+The menus and prompts hold a [`TextSource`](/docs/modules/gui/text#text-source), a function from a locale, a lang key
+and its placeholders to a `Component`, and no longer the `Messages`. `Menus.Parts.of` still takes the plugin's
+`Messages` and reads them as before, so a plugin that passes them changes nothing there. `Menus.Parts.messages()`
+and `MenuText.messages()` are gone; `Menus.Parts.text()` and `MenuText.source()` give the `TextSource`, whose
+`render`, `has` and `lines` take the same arguments as those of `Messages`.
+
+**Migration:** call `menus.text().source().render(locale, key)` where a menu called
+`menus.text().messages().render(locale, key)`, and keep the plugin's own `Messages` field for anything else it
+read from them.
+
+```java title="0.2"
+Component note = menus.text().messages().render(locale, "gui.shop.note");
+```
+
+```java title="0.3.0"
+Component note = menus.text().source().render(locale, "gui.shop.note");
+```
+
+### Answer has a third result
+
+`Answer.Later(CompletableFuture<Answer>)` is a third result of a `PromptRequest` answer function, as
+[Text prompts](/docs/modules/gui/prompts) describes. `Answer` is sealed, so a `switch` over it that names
+`Accept` and `Retry` and has no `default` branch no longer compiles, and one compiled against `0.2.2` throws a
+`MatchException` when it is given a `Later`. An answer function that returns an `Accept` or a `Retry` needs no
+change.
+
+**Migration:** give the `switch` a `default` branch, which also covers a result a later release adds, or a case
+for `Answer.Later`.
+
+```java title="0.2"
+String outcome = switch (answer) {
+    case Answer.Accept accept -> "accepted";
+    case Answer.Retry retry -> "refused";
+};
+```
+
+```java title="0.3.0"
+String outcome = switch (answer) {
+    case Answer.Accept accept -> "accepted";
+    case Answer.Retry retry -> "refused";
+    default -> "pending";
+};
+```
+
+### EconomyProvider.vault takes a folia flag
+
+`EconomyProvider.vault(Plugin, ErrorReports, boolean switchedOn, boolean folia, Integer scale)` takes the server
+kind as a flag, `true` on Folia, so a plugin with no Taffy `Scheduler` can look the economy up. The overload that
+takes a `Scheduler.Mode` still works, gives the same result and is deprecated; it is removed no earlier than `0.5.0`.
+
+**Migration:** pass `scheduler.mode() == Scheduler.Mode.FOLIA` in place of `scheduler.mode()`.
+
+```java title="0.2"
+Detected<EconomyProvider> economy = EconomyProvider.vault(this, errors, true, scheduler.mode(), null);
+```
+
+```java title="0.3.0"
+Detected<EconomyProvider> economy =
+    EconomyProvider.vault(this, errors, true, scheduler.mode() == Scheduler.Mode.FOLIA, null);
+```
+
+## 0.3.1
+
+**Modules:** `taffy-hooks`, `taffy-platform`. **Action needed:** yes, for a plugin that waits for `CustomItems.ready()`.
+
+`0.3.1` needs no change to a call: change the version of the settings plugin and rebuild. Every signature of
+`0.3.0` is still there. Every change but one is in
+[taffy-hooks](/docs/modules/hooks), and each addition is unused until a plugin calls it. One case needs a look: a
+plugin that waits for `CustomItems.ready()` on a server whose Nexo, Oraxen or HeadDatabase holds nothing, described
+under the table.
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.3.1"
+}
+```
+
+A plugin that uses `CustomItems`, `Detected` or `RegionProvider` reads four things differently after the upgrade:
+
+| Change | What the plugin reads |
+|---|---|
+| [Nexo, Oraxen and HeadDatabase have a loading state](/docs/modules/hooks/custom-items#per-plugin) | Each of the three is `LOADING` in `statuses()` and makes `ready()` `false` until it has loaded its items, where it read `ON` and `ready()` read `true` during the load. `create` returns `null` for their ids during the load, as before. `resolve` and `idOrNull` read Nexo and Oraxen ids during the load, as before. |
+| [A reference whose hint names no plugin is offered to each plugin](/docs/modules/hooks/custom-items#ids-and-references) | `create("gems:ruby")` builds the ItemsAdder item `gems:ruby`, where it returned `null` without asking any plugin. A reference that starts with a plugin's key or alias goes only to that plugin, as before. |
+| [A replaced plugin instance has a reason](/docs/modules/hooks/wiring#detected) | The `NOT_ENABLED` status of an integration whose plugin was loaded again as a new instance carries a reason for the owner, where it had none. The state and the provider are unchanged. |
+| [WorldGuard without WorldEdit is not visible](/docs/modules/hooks/regions) | `RegionProvider.worldGuard` gives `NOT_VISIBLE` with a reason that names the missing `WorldEdit` entry and reports nothing, where it gave `FAILED` with a report under `hook.worldguard`. The integration was off in both versions, and a plugin that lists `WorldEdit` beside `WorldGuard` under `dependencies.server` reads `ON`. |
+
+The Nexo, Oraxen and HeadDatabase integrations each register a listener for the plugin, as the ItemsAdder one
+already did, so `CustomItems.detect` still runs while the plugin is enabled, normally in `onEnable`.
+
+A Nexo or Oraxen that loaded with no item at all, and a HeadDatabase whose database holds no head, give `detect`
+nothing to tell a finished load from one still running. When `detect` runs after their load, and no earlier `detect`
+of the plugin heard that load end in this server run, the integration reads `LOADING` and `ready()` reads `false`
+until their next items-loaded event, where `0.3.0` read `ON` and `true`. A plugin that waits for `ready()` before it
+builds bounds the wait, and builds what it can once the wait ends.
+[Per plugin](/docs/modules/hooks/custom-items#per-plugin) describes each of the three.
+
+Three additions let a plugin deliver custom items it could only guess at before:
+
+- **Wait for item plugins to load.** `ready()` is `true` only once ItemsAdder, Nexo, Oraxen and HeadDatabase have
+  each loaded their items, so a plugin that builds its menus or rewards once `ready()` is `true` no longer builds
+  them while one of the four knows no item. [Per plugin](/docs/modules/hooks/custom-items#per-plugin) names the event that ends
+  each load.
+- **Read why an item did not build.** `CustomItems.build(String reference)` returns the item or a `Built.Reason`:
+  `UNKNOWN_PLUGIN`, `PLUGIN_OFF`, `NOT_READY`, `UNKNOWN_ID` or `FAILED`. `create` still returns `null` for each of
+  them. [Why no item was built](/docs/modules/hooks/custom-items#why-no-item-was-built) lists the reasons.
+- **Close `CustomItems` on reload.** `CustomItems.close()` unregisters every listener `detect` registered, so a
+  reload command that detects again calls it first on the `CustomItems` it holds, as
+  [Detecting again](/docs/modules/hooks/custom-items#detecting-again) shows. A plugin that detects once needs no `close()`.
+
+One addition is in [taffy-platform](/docs/modules/platform/items#itembuilder):
+`ItemBuilder.deserializeOrThrow(String reference)` rebuilds the item of a `serialized:<base64>` reference or throws
+`IllegalArgumentException` with the cause, so a plugin that stores items can log why a stored item is gone.
+`ItemBuilder.deserialize` still returns `null` for every failure.
+
+## 0.3.2
+
+**Modules:** `taffy-hooks`, `taffy-storage`. **Action needed:** yes, for a plugin that calls the Vault economy off the thread `thread(player)` names, or writes to LuckPerms on a server thread.
+
+Change the version of the settings plugin:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.3.2"
+}
+```
+
+Every signature of `0.3.1` is still there, and a plugin that follows the two thread rules the Javadoc already
+stated recompiles with no change. `0.3.2` enforces both rules, so a call that broke one ran before and throws now.
+Every change is in [taffy-hooks](/docs/modules/hooks) and [taffy-storage](/docs/modules/storage).
+
+| Change | Affects | Action |
+|---|---|---|
+| [An economy call off its thread throws](#an-economy-call-off-its-thread-throws) | a plugin that calls `balance`, `has`, `withdraw` or `deposit` of the Vault economy on a thread other than the one `thread(player)` names: an async thread on Paper, and under the default rule every region thread on Folia | run the call through `Scheduler.dispatch`, or look the economy up with the entity thread rule |
+| [A LuckPerms write on a server thread throws](#a-luckperms-write-on-a-server-thread-throws) | a plugin that calls `addGroup`, `addTempGroup`, `removeGroup`, `setPermission` or `unsetPermission` on the main thread, a region thread or the global region thread, or in `onDisable`, directly or through `Scheduler.asyncOrRun` | run the write through `Scheduler.async`; a write made in `onDisable` moves to before the plugin disables |
+
+[What a plugin can now do](#what-a-plugin-can-now-do) lists the additions and the calls that answer differently
+with no change in the plugin.
+
+### An economy call off its thread throws
+
+`balance`, `has`, `withdraw` and `deposit` of the Vault economy throw `IllegalStateException` when the calling
+thread is not the one `EconomyProvider.thread(player)` names. The message names `thread(player)` and
+`Scheduler.dispatch`. The rule itself is not new: the `EconomyProvider` Javadoc states that every call runs on
+that thread. Until `0.3.1` nothing enforced it, so a call from a Folia region thread or an async thread ran
+unordered against the other callers of the economy. The check comes before anything in the economy is called, so
+a refused call moves no money. [The thread rule](/docs/modules/hooks/economy#the-thread-rule) names the server check
+behind each tag.
+
+A call made on the main thread of a Paper server, or through `Scheduler.dispatch` on the thread `thread(player)`
+names, is unchanged. The mistake shows mostly on Folia, where a click handler or a command runs on a region
+thread and `thread(player)` names the global region thread: the same code passes on Paper, where both are the
+main thread.
+
+**Migration:** run each call through `Scheduler.dispatch` on the thread `thread(player)` names, and hop back to
+the player's thread for the result.
+
+```java title="0.3.1"
+EconomyResult result = money.withdraw(player.getUniqueId(), price);
+```
+
+```java title="0.3.2"
+UUID id = player.getUniqueId();
+scheduler.dispatch(money.thread(id), () -> money.withdraw(id, price))
+    .whenComplete((result, failure) -> scheduler.entity(player, () -> deliver(player, result, failure)));
+```
+
+A plugin that must call the economy inline on the player's region thread, with an economy plugin that is safe
+there, opts in to the entity thread rule at the lookup. `thread(player)` then names the player's own thread
+while the player is online, and the inline call passes the check:
+
+```java title="0.3.2"
+Detected<EconomyProvider> economy = EconomyProvider.vault(
+    VaultOptions.of(this, errors, scheduler.mode() == Scheduler.Mode.FOLIA)
+        .threadRule(VaultOptions.ThreadRule.ENTITY));
+```
+
+### A LuckPerms write on a server thread throws
+
+`addGroup`, `addTempGroup`, `removeGroup`, `setPermission` and `unsetPermission` of `PermissionProvider.luckPerms`
+throw `IllegalStateException` when called on a server thread: the main thread on Paper, and every region thread
+and the global region thread on Folia (a thread `Server.isPrimaryThread()` is `true` on). The rule itself is not
+new: the `PermissionProvider` Javadoc states that writes run off the server thread, since a write loads the
+player's data when it is not cached and blocks until the change is saved. Until `0.3.1` nothing enforced it. The
+check comes before LuckPerms is asked, so a refused write changes nothing. `available`, `primaryGroup` and
+`groups` are not checked.
+
+A write made on an async thread is unchanged.
+
+**Migration:** move each write to an async thread and take its result there, hopping back to the player's thread
+for anything that touches the player.
+
+A write made in `onDisable` runs on a server thread and throws too, where it blocked and saved until `0.3.1`.
+`Scheduler.async` returns `false` once the plugin is disabling and never runs the task, and
+`Scheduler.asyncOrRun` then runs it on the calling thread, where the write throws. Make the write before the
+plugin disables, on an async thread, for example when the player quits or when the state it reflects changes.
+
+```java title="0.3.1"
+boolean added = permissions.addGroup(player.getUniqueId(), "vip");
+```
+
+```java title="0.3.2"
+UUID id = player.getUniqueId();
+boolean accepted = scheduler.async(() -> {
+    boolean added = permissions.addGroup(id, "vip");
+    scheduler.entity(player, () -> confirm(player, added));
+});
+if (!accepted) {
+    getLogger().warning("The vip group was not added: the plugin is disabling");
+}
+```
+
+### What a plugin can now do
+
+Each addition is unused until a plugin calls it:
+
+- **Ask whether the money moved.** `EconomyResult.moved()` is `true` for `OK` and `OVERDRAWN`. A plugin that
+  refuses a purchase on `status() != Status.OK` keeps the money of an `OVERDRAWN` withdraw and delivers nothing, so
+  branch on `moved()`, as [Charging a player](/docs/modules/hooks/economy#charging-a-player-on-paper-and-folia) does.
+- **Look the economy up with options.** `EconomyProvider.vault(VaultOptions options)` takes the owner, the error
+  reports, the switch, the server kind and the scale as one object, with the two options below. The entry point of
+  `0.3.0` is unchanged and gives the same result.
+- **Call the economy inline on the player's thread.** `VaultOptions.ThreadRule.ENTITY` makes `thread(player)`
+  name the player's own thread while the player is online, for an economy plugin that is safe on region threads.
+  [The thread rule](/docs/modules/hooks/economy#the-thread-rule) states what is no longer ordered under it.
+- **Let the economy decide an overdraft or a loan.** `VaultOptions.FundsCheck.NATIVE` answers `has` through Vault's
+  `Economy.has` and lets `withdrawPlayer` decide a withdraw. A withdraw the economy refuses then gives `FAILED`,
+  for a short balance too, and never `INSUFFICIENT` or `OVERDRAWN`, as
+  [The funds check](/docs/modules/hooks/economy#the-funds-check) describes.
+- **Store a balance above the money ceiling.** `Params.decimal(BigDecimal)` and `Row.decimal(String)` bind and
+  read a decimal number of any magnitude, for a balance that passes `MoneyColumn.MAX` (about 9.22e14).
+  [Amounts above the money ceiling](/docs/modules/storage/running-work#amounts-above-the-money-ceiling) gives the column of each
+  dialect and the limits on SQLite.
+- **Refuse a signed amount that is out of range.** `Params.signedMoney(BigDecimal)` binds like `moneyOrNull` and
+  throws `MoneyOutOfRangeException` above `MoneyColumn.MAX` in magnitude, where `moneyOrNull` stores `NULL`.
+  `moneyOrNull` is unchanged.
+
+Six calls answer differently after the upgrade and need no change in the plugin. A plugin that worked around one of
+them can drop the workaround:
+
+- **Revoke a temporary rank.** `PermissionProvider.removeGroup` removes a membership `addTempGroup` added, and one
+  held in a context, and returns `true`, where it left the membership and returned `false`.
+- **Flip a permission.** `PermissionProvider.setPermission` replaces a node the player already holds without
+  context, so a granted node becomes denied and a denied one granted, where it returned `false` and saved nothing.
+- **Reach the other servers of a network.** A saved LuckPerms write is pushed through LuckPerms' messaging service
+  when one is set up, so the plugin needs no push of its own.
+- **Charge a balance kept as a `double`.** A balance read from Vault is rounded to 8 decimal places before it is
+  compared, and one within 16 units in the last place of the `double` of an amount at `scale()` reads as that
+  amount, so a stored `0.09999999999999998` covers `0.10` and a stored `1000000428.0799999` covers
+  `1000000428.08`, where `has` answered `false` and `withdraw` gave `INSUFFICIENT`. From about 1e13 at 2 decimal
+  places, and about 1e11 at 4, a `double` no longer holds the amount and a comparison can be off by one unit of
+  `scale()`.
+- **Read a confirmed withdraw as `OK`.** A withdraw the economy confirmed returns `OK` when the balance read that
+  follows it throws, where the throwable left `withdraw` and the outcome read as unknown.
+- **Read a disabled economy plugin as `FAILED`.** `withdraw` and `deposit` return `FAILED` with the message
+  `the economy plugin <name> is disabled` while the plugin that registered the economy is disabled, where the call
+  reached that plugin. No money moves.
+
+[Economy](/docs/modules/hooks/economy) and [Permissions](/docs/modules/hooks/permissions) describe each of them.

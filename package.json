@@ -6,6 +6,9 @@
     "build": "next build",
     "dev": "next dev",
     "links:check": "node scripts/check-links.mjs",
+    "search:check": "node scripts/check-search.mjs",
+    "meta:check": "node scripts/check-meta.mjs",
+    "javadoc:index": "node scripts/update-javadoc-index.mjs",
     "start": "next start",
     "types:check": "next typegen && tsc --noEmit"
   },

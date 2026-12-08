@@ -3,6 +3,8 @@ title: taffy-comficonf
 description: Registers a plugin's YAML settings file with the ComfiConf bridge so the server owner edits it in the ComfiConf web config editor.
 ---
 
+<ModuleHeader module="comficonf" />
+
 `taffy-comficonf` connects one settings file of a plugin to ComfiConf, so the server owner edits it in the web config editor instead of by hand. It gives the plugin:
 
 - `ComfiConfConnection`, which checks that the connection is switched on and that the ComfiConf bridge is installed, enabled and visible to the plugin, runs the plugin's registration, and reports the outcome as a `ComfiConfStatus` the owner can read.

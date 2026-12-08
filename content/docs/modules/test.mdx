@@ -3,6 +3,8 @@ title: taffy-test
 description: Helpers for testing Paper plugin code without a server, from fake items and folders to fault-injecting JDBC connections and thread races.
 ---
 
+<ModuleHeader module="test" />
+
 `taffy-test` gives a plugin's test suite stand-ins for the parts of a Paper server that unit tests cannot reach: item stacks that stack and compare, a folder whose listing fails, a logger that keeps its records, a data source that fails statements and commits on demand, a gate that starts threads at the same moment, and class loaders on which an integration's API is present or absent. No server and no mock server library is involved: the item and folder stand-ins are Mockito mocks.
 
 | Helper | What it is for |

@@ -3,6 +3,8 @@ title: taffy-storage
 description: JDBC storage over HikariCP for SQLite, MySQL, MariaDB and PostgreSQL, with transactions on its own threads and migrations from the plugin's scripts.
 ---
 
+<ModuleHeader module="storage" />
+
 `taffy-storage` gives a plugin one `Storage` object for its database. It connects through HikariCP to SQLite, MySQL, MariaDB or PostgreSQL, brings the schema up to date from SQL scripts the plugin ships, and runs every piece of work in a transaction of its own on database threads that storage owns. The plugin never touches a `Connection`, never passes an executor, and never writes its own migration runner.
 
 | Type | What it is |

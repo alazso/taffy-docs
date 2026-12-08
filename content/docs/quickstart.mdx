@@ -5,6 +5,8 @@ description: Build a Paper plugin that shades one Taffy module, from an empty di
 
 This page builds the smallest plugin that uses Taffy: one module, `taffy-platform`, and one repeating task. It takes six files and one command. [Getting started](/docs/getting-started) is the longer tutorial, with a config file, metrics and a test.
 
+This page is for a new plugin, built with the Taffy Gradle plugins. A plugin that already has its own Gradle build takes the other path: [Add Taffy to an existing plugin](/docs/consuming-by-coordinates) adds the same modules by their coordinates and leaves that build as it is.
+
 You need a Java %release.java% JDK on the machine, and a Paper %release.paper.minecraft% (build %release.paper.build% or newer) or Folia %release.folia.minecraft% (build %release.folia.build% or newer) server to run the jar on.
 
 <Steps>
@@ -163,8 +165,8 @@ The jar carries its own copy of `taffy-platform` under `com/example/myplugin/lib
   <Card title="Getting started" href="/docs/getting-started">
     The full tutorial: a strict `config.yml`, metrics, a test and a published API module.
   </Card>
-  <Card title="Without the Gradle plugins" href="/docs/consuming-by-coordinates">
-    Add Taffy to a plugin that keeps its own build.
+  <Card title="Add Taffy to an existing plugin" href="/docs/consuming-by-coordinates">
+    The same modules by their coordinates, in a plugin that keeps its own Gradle build.
   </Card>
   <Card title="Modules" href="/docs/modules/platform">
     What each module gives a plugin, starting with `taffy-platform`.

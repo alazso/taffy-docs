@@ -5,6 +5,8 @@ description: "TxWork and Tx. Each piece of work runs in one transaction that com
 
 Each piece of work is a `TxWork<T>`, a function from an open `Tx` to a result that may throw `SQLException`. It runs in one transaction with a connection of its own. The transaction commits when the work returns and rolls back when it throws.
 
+<TransactionDiagram />
+
 | Method | Use |
 |---|---|
 | `<T> CompletableFuture<T> async(TxWork<T> work)` | Work that may write. |
