@@ -1,4 +1,12 @@
 import Link from 'next/link';
+import { FullSearchTrigger } from 'fumadocs-ui/layouts/shared/slots/search-trigger';
+
+const destinations = [
+  { href: '/docs/quickstart', title: 'Quickstart', text: 'A plugin with one module, in six files.' },
+  { href: '/docs/getting-started', title: 'Getting started', text: 'The full tutorial.' },
+  { href: '/docs#modules', title: 'Modules', text: 'What each module gives a plugin.' },
+  { href: '/docs', title: 'Documentation', text: 'The index of every page.' },
+];
 
 export default function NotFound() {
   return (
@@ -6,22 +14,25 @@ export default function NotFound() {
       <p className="text-sm font-medium text-fd-muted-foreground">404</p>
       <h1 className="text-gradient text-4xl font-bold tracking-tight">Page not found</h1>
       <p className="max-w-md text-fd-muted-foreground">
-        This page does not exist or has moved. The documentation index lists every page.
+        This page does not exist or has moved. Search the docs, or start from one of these pages.
       </p>
-      <div className="mt-2 flex gap-3">
-        <Link
-          href="/docs"
-          className="rounded-lg bg-fd-primary px-4 py-2 text-sm font-medium text-fd-primary-foreground transition-opacity hover:opacity-90"
-        >
-          Open the docs
-        </Link>
-        <Link
-          href="/"
-          className="rounded-lg border border-fd-border px-4 py-2 text-sm font-medium transition-colors hover:bg-fd-accent"
-        >
-          Home
-        </Link>
-      </div>
+      <FullSearchTrigger hideIfDisabled className="mt-2 w-full max-w-sm" />
+      <ul className="mt-2 grid w-full max-w-xl gap-3 text-left sm:grid-cols-2">
+        {destinations.map((destination) => (
+          <li key={destination.href}>
+            <Link
+              href={destination.href}
+              className="block h-full rounded-lg border border-fd-border p-3 transition-colors hover:bg-fd-accent"
+            >
+              <span className="block text-sm font-medium">{destination.title}</span>
+              <span className="mt-1 block text-sm text-fd-muted-foreground">{destination.text}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <Link href="/" className="text-sm text-fd-muted-foreground underline underline-offset-4 hover:text-fd-foreground">
+        Home
+      </Link>
     </main>
   );
 }
