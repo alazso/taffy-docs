@@ -33,7 +33,7 @@ pluginManagement {
 }
 
 plugins {
-    id("so.alaz.taffy.settings") version "0.4.20"
+    id("so.alaz.taffy.settings") version "%release.version%"
 }
 
 rootProject.name = "myplugin"
@@ -57,7 +57,7 @@ group=com.example.myplugin
 version=1.0.0
 ```
 
-The plugins are Java 25 class files loaded into Gradle's own JVM, so Gradle itself runs on Java 25. A file `gradle/gradle-daemon-jvm.properties` holding `toolchainVersion=25` makes Gradle pick a Java 25 JVM whatever `JAVA_HOME` points to.
+The plugins are Java 25 class files loaded into Gradle's own JVM, so Gradle itself runs on Java 25. A file `gradle/gradle-daemon-jvm.properties` holding `toolchainVersion=%release.java%` makes Gradle pick a Java 25 JVM whatever `JAVA_HOME` points to.
 
 The plugins need Gradle 9.2.0 or newer. Gradle 9.1.0 is the first release that runs on Java 25, and on 9.1.0 the Shadow plugin that `so.alaz.taffy.paper-plugin` applies fails with a `NoSuchMethodError` for `AdhocComponentWithVariants.addVariantsFromConfiguration`. Taffy's own build and the examples use 9.9.3, and Taffy's tests build a plugin on 9.2.0. From `0.4.1`, `so.alaz.taffy.settings` stops a build on an older Gradle before it applies anything:
 
@@ -71,7 +71,7 @@ Every push to Taffy's `main` branch publishes the next version as a `-SNAPSHOT` 
 
 ## so.alaz.taffy.settings
 
-Applies `so.alaz.taffy.repositories` and creates the version catalog `alaz` from `so.alaz.taffy:taffy-catalog` at the same version as the plugin. Applying `so.alaz.taffy.settings` version `0.4.20` gives catalog `0.4.20`, which in turn pins every Taffy module to `0.4.20`. The plugins, the catalog and the runtime modules share one version, as [Versioning](/docs/versioning) describes. The catalog's aliases are listed at the end of this page.
+Applies `so.alaz.taffy.repositories` and creates the version catalog `alaz` from `so.alaz.taffy:taffy-catalog` at the same version as the plugin. Applying `so.alaz.taffy.settings` version `%release.version%` gives catalog `%release.version%`, which in turn pins every Taffy module to `%release.version%`. The plugins, the catalog and the runtime modules share one version, as [Versioning](/docs/versioning) describes. The catalog's aliases are listed at the end of this page.
 
 From `0.4.1`, it first checks the Gradle version and fails on a Gradle older than 9.2.0 with the message shown under [Applying the plugins](#applying-the-plugins). A release candidate or milestone of 9.2.0 passes.
 
@@ -173,8 +173,8 @@ From `0.4.1`, the shadow jar of `so.alaz.taffy.paper-plugin` keeps that copy whe
 
 ```text
 META-INF/LICENSE
-META-INF/licenses/taffy-platform-0.4.20/LICENSE
-META-INF/licenses/taffy-config-0.4.20/LICENSE
+META-INF/licenses/taffy-platform-%release.version%/LICENSE
+META-INF/licenses/taffy-config-%release.version%/LICENSE
 ```
 
 Two shaded jars with one file name, compared without case, get `META-INF/licenses/<name>/` and `META-INF/licenses/<name>-2/`, in runtime classpath order, and a third gets `-3`. A second license file of one jar whose name differs only in case, such as `license` beside `LICENSE`, gets the same suffix. A `META-INF/LICENSE*` file the build adds to `shadowJar` by hand, such as `from("LICENSE.md") { into("META-INF") }`, still ships: only the copies from the shaded jars move.

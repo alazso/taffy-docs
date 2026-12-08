@@ -48,7 +48,7 @@ dependencies {
 
 ```kotlin title="build.gradle.kts"
 dependencies {
-    testImplementation("so.alaz.taffy:taffy-test:0.4.20")
+    testImplementation("so.alaz.taffy:taffy-test:%release.version%")
 }
 ```
 
@@ -732,9 +732,9 @@ dependencies {
 
 ```kotlin title="build.gradle.kts"
 dependencies {
-    implementation("so.alaz.taffy:taffy-platform:0.4.20")
+    implementation("so.alaz.taffy:taffy-platform:%release.version%")
 
-    testImplementation(testFixtures("so.alaz.taffy:taffy-platform:0.4.20"))
+    testImplementation(testFixtures("so.alaz.taffy:taffy-platform:%release.version%"))
 }
 ```
 

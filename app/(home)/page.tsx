@@ -1,8 +1,9 @@
 import Link from 'next/link';
 import { TaffyMark } from '@/components/brand';
+import release from '@/lib/release.json';
 import { appName, discordUrl, libraryRepo } from '@/lib/shared';
 
-const version = '0.4.20';
+const version = release.version;
 
 const modules: { title: string; name: string; body: string; href: string }[] = [
   {
@@ -83,7 +84,7 @@ export default function HomePage() {
         <TaffyMark size={64} />
         <div className="mt-6 mb-5 flex flex-wrap items-center justify-center gap-2 text-xs font-medium text-fd-muted-foreground">
           <span className="rounded-full border border-fd-border px-3 py-1">Paper / Folia</span>
-          <span className="rounded-full border border-fd-border px-3 py-1">Java 25</span>
+          <span className="rounded-full border border-fd-border px-3 py-1">Java {release.java}</span>
           <span className="rounded-full border border-fd-border px-3 py-1">Gradle plugins</span>
           <a
             href={`${libraryRepo}/releases/tag/v${version}`}

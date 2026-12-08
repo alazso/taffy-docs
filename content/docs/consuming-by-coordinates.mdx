@@ -52,7 +52,7 @@ Declare the modules in the plugin's own version catalog, beside its third-party 
 ```toml title="gradle/libs.versions.toml"
 [versions]
 paper = "26.3.build.256-stable"
-taffy = "0.4.20"
+taffy = "%release.version%"
 shadow = "9.6.1"
 
 [libraries]
@@ -309,7 +309,7 @@ Each convention plugin brings the defaults of `so.alaz.taffy.java`, which [Gradl
 The Taffy Gradle plugins are Java 25 class files loaded into Gradle's own JVM, so a build that applies one runs Gradle itself on Java 25. The rest of this page has no such need: without the Taffy Gradle plugins, Gradle runs on any JVM it supports, and the Java 25 toolchain compiles the plugin's code. This file makes Gradle pick a Java 25 JVM whatever `JAVA_HOME` points to:
 
 ```properties title="gradle/gradle-daemon-jvm.properties"
-toolchainVersion=25
+toolchainVersion=%release.java%
 ```
 
 On an older JVM, Gradle stops while it configures the build, with `Dependency requires at least JVM runtime version 25`. [Getting started](/docs/getting-started#run-gradle-on-java-25) shows the same file.
