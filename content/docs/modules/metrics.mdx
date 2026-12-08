@@ -3,6 +3,8 @@ title: taffy-metrics
 description: bStats and FastStats charts from one definition, with the plugin's handled errors sent from ErrorReports to FastStats error tracking.
 ---
 
+<ModuleHeader module="metrics" />
+
 `taffy-metrics` starts bStats and FastStats for a plugin from one set of chart definitions. A chart is declared once as a `MetricChart` and reported to every provider that starts. When FastStats starts, the plugin's handled errors, reported through the `ErrorReports` sink from [taffy-platform](/docs/modules/platform), go to FastStats error tracking under their source.
 
 A plugin names three types from the module: `MetricChart`, `MetricsBuilder` and `Metrics`, all in `so.alaz.taffy.metrics`. No public signature names a bStats or FastStats type, so plugin code never imports either SDK.
@@ -47,7 +49,7 @@ dependencyResolutionManagement {
 }
 ```
 
-The filter makes Gradle ask `repo.alaz.so` for releases of the `so.alaz.taffy` group and its subgroups only, as [Consuming by coordinates](/docs/consuming-by-coordinates) describes.
+The filter makes Gradle ask `repo.alaz.so` for releases of the `so.alaz.taffy` group and its subgroups only, as [Add Taffy to an existing plugin](/docs/consuming-by-coordinates) describes.
 
 ### Relocation
 
@@ -255,7 +257,9 @@ On bStats the mark advances when bStats reads the chart, and an increase above `
 
 ### Drilldown charts
 
-From `0.4.20`, `MetricChart.drilldown(String id, Supplier<Map<String, String>> supplier)` reports a value under a category, such as the version of each integration under its name. Each entry of the map is a category and the one value the server has in it. The supplier returns an empty map, never `null`, when there is nothing to report.
+<Since version="0.4.20" />
+
+`MetricChart.drilldown(String id, Supplier<Map<String, String>> supplier)` reports a value under a category, such as the version of each integration under its name. Each entry of the map is a category and the one value the server has in it. The supplier returns an empty map, never `null`, when there is nothing to report.
 
 This chart reports the version of each [taffy-hooks](/docs/modules/hooks/wiring#logging-and-charting-the-integrations) integration that is on or still loading its items, where `statuses()` is the plugin's own method that reads every `HookStatus` again on each call:
 

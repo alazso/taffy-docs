@@ -1,0 +1,76 @@
+---
+title: Using the docs with coding agents
+description: The plain-text forms of this site, llms.txt, llms-full.txt, one bundle per module and a Markdown copy of every page, with a prompt that points a coding agent at them.
+---
+
+This site serves its pages as plain text next to the HTML. A coding agent reads those files faster and more accurately than the rendered pages, and a bundle gives it one module's documentation in a single request.
+
+## The files
+
+| File | URL | Contents |
+| --- | --- | --- |
+| Index | `https://alaz.so/taffy/llms.txt` | The title, description and Markdown URL of every page, in sidebar order, followed by the list of bundles. |
+| Everything | `https://alaz.so/taffy/llms-full.txt` | The full Markdown of every page in one file. |
+| Bundle | `https://alaz.so/taffy/llms/<name>.txt` | The full Markdown of one group of pages. |
+| Page | The page URL followed by `.md` | The Markdown of one page. |
+
+Every file describes Taffy %release.version%, the release this site documents. Each page in a file starts with a heading that holds the page title and its URL.
+
+## Bundles
+
+A bundle holds every page of one module, in sidebar order, or the pages of one task.
+
+| Bundle | URL | Pages |
+| --- | --- | --- |
+| `platform` | `https://alaz.so/taffy/llms/platform.txt` | [taffy-platform](/docs/modules/platform) |
+| `config` | `https://alaz.so/taffy/llms/config.txt` | [taffy-config](/docs/modules/config) |
+| `storage` | `https://alaz.so/taffy/llms/storage.txt` | [taffy-storage](/docs/modules/storage) |
+| `hooks` | `https://alaz.so/taffy/llms/hooks.txt` | [taffy-hooks](/docs/modules/hooks) |
+| `gui` | `https://alaz.so/taffy/llms/gui.txt` | [taffy-gui](/docs/modules/gui) |
+| `metrics` | `https://alaz.so/taffy/llms/metrics.txt` | [taffy-metrics](/docs/modules/metrics) |
+| `comficonf` | `https://alaz.so/taffy/llms/comficonf.txt` | [taffy-comficonf](/docs/modules/comficonf) |
+| `test` | `https://alaz.so/taffy/llms/test.txt` | [taffy-test](/docs/modules/test) |
+| `quickstart` | `https://alaz.so/taffy/llms/quickstart.txt` | [Quickstart](/docs/quickstart), [Getting started](/docs/getting-started), [Add Taffy to an existing plugin](/docs/consuming-by-coordinates) and [Gradle plugins](/docs/gradle-plugins) |
+| `migration` | `https://alaz.so/taffy/llms/migration.txt` | [Versions and compatibility](/docs/versioning) and [Upgrading from 0.1](/docs/upgrading-from-0-1) |
+
+A plugin that shades `taffy-platform` and `taffy-storage` needs the `platform` and `storage` bundles. `llms-full.txt` holds every bundle and the guides, and is much larger than any one of them.
+
+## One page as Markdown
+
+Every docs page has a Markdown copy at its own URL followed by `.md`. The scheduler page of `taffy-platform` is at `https://alaz.so/taffy/docs/modules/platform/scheduler`, and its Markdown copy is at:
+
+```text
+https://alaz.so/taffy/docs/modules/platform/scheduler.md
+```
+
+`llms.txt` lists the Markdown URL of every page, so an agent that starts there can fetch a single page without loading a whole bundle.
+
+## A prompt to copy
+
+Paste this prompt into the agent at the start of a task, and delete the lines of the modules the plugin does not use.
+
+```text
+This plugin uses Taffy %release.version%, a library for Paper and Folia plugins.
+Before writing or changing code that uses Taffy, read the documentation bundle of
+each Taffy module this plugin depends on:
+
+- taffy-platform: https://alaz.so/taffy/llms/platform.txt
+- taffy-config: https://alaz.so/taffy/llms/config.txt
+- taffy-storage: https://alaz.so/taffy/llms/storage.txt
+- taffy-hooks: https://alaz.so/taffy/llms/hooks.txt
+- taffy-gui: https://alaz.so/taffy/llms/gui.txt
+- taffy-metrics: https://alaz.so/taffy/llms/metrics.txt
+- taffy-comficonf: https://alaz.so/taffy/llms/comficonf.txt
+- taffy-test: https://alaz.so/taffy/llms/test.txt
+
+For build setup, read https://alaz.so/taffy/llms/quickstart.txt.
+When changing the Taffy version, read https://alaz.so/taffy/llms/migration.txt.
+
+The bundles describe Taffy %release.version%. Check the Taffy version in
+settings.gradle.kts, or the Taffy coordinates in build.gradle.kts or
+gradle/libs.versions.toml, first, and say so if it is not %release.version%.
+Use only the classes and methods these files document. For a page outside the
+bundles, find its Markdown URL in https://alaz.so/taffy/llms.txt.
+```
+
+The bundles describe the newest release only. For a plugin on an older Taffy version, [Versions and compatibility](/docs/versioning) states what a version change can break.

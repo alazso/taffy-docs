@@ -3,6 +3,8 @@ title: taffy-gui
 description: Chest menus with layouts from code or the plugin's own files, pagination, a footer, click safety and text prompts in chat, an anvil or a Paper dialog.
 ---
 
+<ModuleHeader module="gui" />
+
 `taffy-gui` gives a plugin chest menus. A menu's look (its rows, filler, list slots and items) is a layout the plugin builds in code or reads from its own files, and the menu's code only says what each action does and what the list holds. From `0.4.21`, a layout file can draw the menu as rows of characters that `SlotPattern` reads, and a layout item can show an item model, a player head texture or the item a reference names, such as a custom item through `CustomItems` of [taffy-hooks](/docs/modules/hooks/custom-items#as-an-itemsource). The module opens every menu on the viewer's entity thread, pages lists, draws a footer with back, page arrows, refresh and close, loads slow data in the background, and keeps the items a menu shows from leaving it. `Prompts` asks a player for one line of text in chat or in an anvil and returns to the menu with the answer. From `0.4.3` it also asks in a Paper dialog (experimental) and, with a `TextRequest`, from a command or a plugin's own screen with no menu to return to. Names and lore come from the plugin's lang files through `Messages` from [taffy-platform](/docs/modules/platform), where a YAML list is one lore line per entry. From `0.3.0`, a plugin that keeps its text elsewhere passes its own [`TextSource`](/docs/modules/gui/text#text-source) in their place.
 
 Every type is in `so.alaz.taffy.gui`.

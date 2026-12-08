@@ -57,7 +57,7 @@ StorageSettings settings = StorageSettings.server(Dialect.MARIADB, server)
 </Tab>
 </Tabs>
 
-A factory or a method that takes a value throws `NullPointerException` for a `null` argument and `IllegalArgumentException` with a message naming the bad value, so a plugin can show that message to the server owner. `StorageSettings`, `Server` and `Pool` compare by value. Before `0.4.0` the three were records built with `new`; [Upgrading](/docs/upgrading-from-0-1#storage-settings-are-built-through-factories) shows each replacement.
+A factory or a method that takes a value throws `NullPointerException` for a `null` argument and `IllegalArgumentException` with a message naming the bad value, so a plugin can show that message to the server owner. `StorageSettings`, `Server` and `Pool` compare by value. Before `0.4.0` the three were records built with `new`; [Upgrading](/docs/upgrading-from-0-1/0-4-0#storage-settings-are-built-through-factories) shows each replacement.
 
 ## SSL modes
 

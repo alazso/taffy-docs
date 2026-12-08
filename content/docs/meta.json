@@ -1,4 +1,21 @@
 {
   "title": "Taffy",
-  "pages": ["index", "quickstart", "getting-started", "gradle-plugins", "consuming-by-coordinates", "modules", "porting-a-jdbc-store", "money-safe-transactions", "versioning", "upgrading-from-0-1"]
+  "pages": [
+    "---Getting started---",
+    "index",
+    "quickstart",
+    "getting-started",
+    "consuming-by-coordinates",
+    "---Guides---",
+    "porting-a-jdbc-store",
+    "money-safe-transactions",
+    "using-with-coding-agents",
+    "---Modules---",
+    "...modules",
+    "---Build tooling---",
+    "gradle-plugins",
+    "---Releases---",
+    "versioning",
+    "upgrading-from-0-1"
+  ]
 }

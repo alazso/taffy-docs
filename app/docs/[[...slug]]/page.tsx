@@ -1,15 +1,9 @@
 import { source } from '@/lib/source';
-import {
-  DocsBody,
-  DocsDescription,
-  DocsPage,
-  DocsTitle,
-  MarkdownCopyButton,
-  ViewOptionsPopover,
-} from 'fumadocs-ui/layouts/docs/page';
+import { DocsBody, DocsDescription, DocsPage, DocsTitle } from 'fumadocs-ui/layouts/docs/page';
 import { notFound } from 'next/navigation';
 import { getMDXComponents } from '@/components/mdx';
 import { MovedAnchors } from '@/components/moved-anchors';
+import { PageActions } from '@/components/page-actions';
 import { movedAnchors } from '@/lib/moved-anchors';
 import type { Metadata } from 'next';
 import { createRelativeLink } from 'fumadocs-ui/mdx';
@@ -22,19 +16,30 @@ export default async function Page(props: PageProps<'/docs/[[...slug]]'>) {
 
   const MDX = page.data.body;
   const markdownUrl = `${basePath}${page.url}.md`;
+  const githubUrl = `https://github.com/${gitConfig.user}/${gitConfig.repo}/blob/${gitConfig.branch}/content/docs/${encodeURI(page.path)}`;
+  // The table of contents column exists from the xl breakpoint, on a page with headings that is not full width.
+  const actionsInToc = !page.data.full && page.data.toc.length > 0;
 
   return (
-    <DocsPage toc={page.data.toc} full={page.data.full}>
+    <DocsPage
+      toc={page.data.toc}
+      full={page.data.full}
+      tableOfContent={
+        actionsInToc
+          ? { header: <PageActions markdownUrl={markdownUrl} githubUrl={githubUrl} className="mb-4" /> }
+          : undefined
+      }
+    >
       {movedAnchors[page.url] && <MovedAnchors moved={movedAnchors[page.url]} />}
-      <DocsTitle>{page.data.title}</DocsTitle>
-      <DocsDescription className="mb-0">{page.data.description}</DocsDescription>
-      <div className="flex flex-row gap-2 items-center border-b pb-6">
-        <MarkdownCopyButton markdownUrl={markdownUrl} />
-        <ViewOptionsPopover
+      <div className="flex flex-row flex-wrap items-start justify-between gap-x-4 gap-y-2">
+        <DocsTitle className="min-w-0">{page.data.title}</DocsTitle>
+        <PageActions
           markdownUrl={markdownUrl}
-          githubUrl={`https://github.com/${gitConfig.user}/${gitConfig.repo}/blob/${gitConfig.branch}/content/docs/${encodeURI(page.path)}`}
+          githubUrl={githubUrl}
+          className={actionsInToc ? 'xl:hidden' : ''}
         />
       </div>
+      <DocsDescription className="mb-2">{page.data.description}</DocsDescription>
       <DocsBody>
         <MDX
           components={getMDXComponents({

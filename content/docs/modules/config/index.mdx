@@ -3,6 +3,8 @@ title: taffy-config
 description: Strict YAML loading, typed reading that reports every problem at once, and a reload that never replaces working settings with broken ones.
 ---
 
+<ModuleHeader module="config" />
+
 `taffy-config` turns a plugin's YAML files into an immutable settings object. It gives the plugin:
 
 - `ConfigLoader`, which writes the `config.yml` shipped in the jar on first start and upgrades an older file to the shipped layout, keeping the owner's values and comments.

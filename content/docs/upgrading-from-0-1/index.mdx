@@ -1,0 +1,66 @@
+---
+title: Upgrading from 0.1
+description: Every Taffy release since 0.1 with the modules it touches and whether a plugin must act, a reader for the releases between two versions, and a link to each release's section.
+---
+
+This guide lists every change since `0.1.0` that needs an action from a plugin, release by release. Each release
+has a section that says what changed, who it affects and what to do, and the line under its heading names the
+modules it touches and whether a plugin must act. No patch of `0.1` (`0.1.1`, `0.1.2`) needs an action: the one
+entry `0.1.1` lists under Changed is about how Taffy is released, in a build job that holds no credentials. The
+[changelog](/docs/versioning#reading-the-changelog) holds every other change, and each later release adds its own
+section to this guide.
+
+A plugin that skips releases reads the section of each release in between, oldest first: a later section
+describes its changes against the release before it.
+
+## Reading a range
+
+Choose the version a plugin is on and the version it moves to. The list shows each release after the first
+version, up to and including the second.
+
+<UpgradeRange />
+
+## Releases
+
+"Action needed" is "yes" when some plugin has to change its source, its build or its files to move to the release,
+and the section names which plugins. It is "no" when the section names no change a plugin has to make.
+
+| Release | Modules | Action needed |
+|---|---|---|
+| [0.2.0](/docs/upgrading-from-0-1/0-2#020) | `taffy-platform`, Gradle plugins, `alaz` catalog, supported servers | yes, for every plugin |
+| [0.2.1](/docs/upgrading-from-0-1/0-2#021) | `taffy-metrics`, `taffy-platform` | no |
+| [0.2.2](/docs/upgrading-from-0-1/0-2#022) | `taffy-comficonf` | yes, for a plugin whose own test expects `applied` from a live-only apply while a restart-only change waits |
+| [0.3.0](/docs/upgrading-from-0-1/0-3#030) | `taffy-gui`, `taffy-hooks` | yes, for every plugin that builds a `Menus`, and the other plugins the table names |
+| [0.3.1](/docs/upgrading-from-0-1/0-3#031) | `taffy-hooks`, `taffy-platform` | yes, for a plugin that waits for `CustomItems.ready()` |
+| [0.3.2](/docs/upgrading-from-0-1/0-3#032) | `taffy-hooks`, `taffy-storage` | yes, for a plugin that calls the Vault economy off the thread `thread(player)` names, or writes to LuckPerms on a server thread |
+| [0.4.0](/docs/upgrading-from-0-1/0-4-0#040) | `taffy-storage`, `taffy-config`, `taffy-hooks`, `taffy-platform` | yes, for every plugin that builds a `StorageSettings` with `new`, and the other plugins the table names |
+| [0.4.1](/docs/upgrading-from-0-1/0-4-1-to-0-4-10#041) | Gradle plugins, `taffy-platform`, `taffy-config`, `taffy-test` | yes, for a build on a Gradle older than 9.2.0, a plugin that leaves Taffy in `so.alaz.taffy`, and the other builds and tests the table names |
+| [0.4.2](/docs/upgrading-from-0-1/0-4-1-to-0-4-10#042) | Gradle plugins, `taffy-gui`, `taffy-metrics` | yes, for a build whose group is `so.alaz.taffy` or a package inside it, and the other plugins the table names |
+| [0.4.3](/docs/upgrading-from-0-1/0-4-1-to-0-4-10#043) | `taffy-gui`, `taffy-hooks`, `taffy-metrics`, Gradle plugins | yes, for a plugin that passes the literal `null` to `Prompts.ask`, `Prompts.askLater` or `new Prompts(...)`, has a `switch` expression over `PromptMode` with no `default` branch, or lists a runtime library beside a `loader:` key that has no value |
+| [0.4.4](/docs/upgrading-from-0-1/0-4-1-to-0-4-10#044) | `taffy-platform` | no |
+| [0.4.5](/docs/upgrading-from-0-1/0-4-1-to-0-4-10#045) | `taffy-platform`, `taffy-test`, `taffy-gui`, Gradle plugins | no |
+| [0.4.6](/docs/upgrading-from-0-1/0-4-1-to-0-4-10#046) | `taffy-platform` | no |
+| [0.4.7](/docs/upgrading-from-0-1/0-4-1-to-0-4-10#047) | `taffy-hooks`, `taffy-platform` | yes, for a plugin with a method reference to `Text.resolve` or `Text.plain` that has no target type |
+| [0.4.8](/docs/upgrading-from-0-1/0-4-1-to-0-4-10#048) | `taffy-platform`, `taffy-config`, Gradle plugins | no |
+| [0.4.9](/docs/upgrading-from-0-1/0-4-1-to-0-4-10#049) | `taffy-storage`, `taffy-config` | no |
+| [0.4.10](/docs/upgrading-from-0-1/0-4-1-to-0-4-10#0410) | `taffy-metrics`, `taffy-platform`, `taffy-hooks`, `taffy-comficonf`, `taffy-storage`, `taffy-test`, `alaz` catalog | yes, for a plugin that uses `taffy-metrics` and pins its own FastStats version |
+| [0.4.11](/docs/upgrading-from-0-1/0-4-11-and-later#0411) | `taffy-hooks` | no |
+| [0.4.12](/docs/upgrading-from-0-1/0-4-11-and-later#0412) | `taffy-hooks` | yes, for a plugin that uses `CustomItems` |
+| [0.4.13](/docs/upgrading-from-0-1/0-4-11-and-later#0413) | `taffy-hooks` | yes, for a plugin whose own `EconomyProvider` declares one of the seven new methods with another return type |
+| [0.4.14](/docs/upgrading-from-0-1/0-4-11-and-later#0414) | `taffy-config`, `taffy-hooks`, `taffy-platform` | no |
+| [0.4.15](/docs/upgrading-from-0-1/0-4-11-and-later#0415) | `taffy-storage`, `taffy-platform`, `taffy-gui` | no |
+| [0.4.16](/docs/upgrading-from-0-1/0-4-11-and-later#0416) | `taffy-hooks`, `taffy-comficonf` | no |
+| [0.4.17](/docs/upgrading-from-0-1/0-4-11-and-later#0417) | `taffy-gui`, `taffy-hooks`, Gradle plugins | yes, for a build that compiles with `-Werror` and calls `Menus.listener()`, `Prompts.listener()` or the `EconomyProvider.vault` overload that takes a `Scheduler.Mode`, and the builds the list names |
+| [0.4.18](/docs/upgrading-from-0-1/0-4-11-and-later#0418) | supported servers, Gradle plugins | yes, for a plugin that supports Paper 26.1.2, or runs `compileAgainstPaperFloor` |
+| [0.4.19](/docs/upgrading-from-0-1/0-4-11-and-later#0419) | `taffy-platform`, `taffy-test`, `taffy-storage`, `alaz` catalog | no |
+| [0.4.20](/docs/upgrading-from-0-1/0-4-11-and-later#0420) | `taffy-hooks`, `taffy-metrics`, `taffy-platform`, `taffy-storage` | no |
+
+## Pages
+
+| Page | Releases |
+|---|---|
+| [Upgrading to 0.2](/docs/upgrading-from-0-1/0-2) | `0.2.0` to `0.2.2` |
+| [Upgrading to 0.3](/docs/upgrading-from-0-1/0-3) | `0.3.0` to `0.3.2` |
+| [Upgrading to 0.4.0](/docs/upgrading-from-0-1/0-4-0) | `0.4.0` |
+| [Upgrading to 0.4.1 through 0.4.10](/docs/upgrading-from-0-1/0-4-1-to-0-4-10) | `0.4.1` to `0.4.10` |
+| [Upgrading to 0.4.11 and later](/docs/upgrading-from-0-1/0-4-11-and-later) | `0.4.11` to `0.4.20` |

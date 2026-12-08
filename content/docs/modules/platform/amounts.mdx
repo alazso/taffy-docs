@@ -3,7 +3,9 @@ title: Amounts
 description: AmountFormat writes an amount of money for a player, Amounts reads one a player typed, and MinorUnits converts to and from whole minor units, all on BigDecimal.
 ---
 
-From `0.4.6`, `AmountFormat` writes an amount of money for a player and `Amounts` reads one a player typed. Both
+<Since version="0.4.6" />
+
+`AmountFormat` writes an amount of money for a player and `Amounts` reads one a player typed. Both
 work on `BigDecimal` and never on a `double`.
 
 ## AmountFormat
@@ -134,7 +136,9 @@ later release may add a reason, so give a `switch` over the reasons a `default` 
 
 ## MinorUnits
 
-From `0.4.19`, `MinorUnits` converts between an amount as a `BigDecimal` and a whole number of minor units as a
+<Since version="0.4.19" />
+
+`MinorUnits` converts between an amount as a `BigDecimal` and a whole number of minor units as a
 `long`, at a scale the caller names: the decimal places of the currency, from 0 to `MinorUnits.MAX_SCALE` (18, the
 same as `AmountFormat.MAX_SCALE`). At scale 2, `12.50` is 1250 units. The conversion is exact in both directions and
 never rounds: an amount that does not fit is refused.

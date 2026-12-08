@@ -3,6 +3,8 @@ title: taffy-comficonf
 description: Registers a plugin's YAML settings file with the ComfiConf bridge so the server owner edits it in the ComfiConf web config editor.
 ---
 
+<ModuleHeader module="comficonf" />
+
 `taffy-comficonf` connects one settings file of a plugin to ComfiConf, so the server owner edits it in the web config editor instead of by hand. It gives the plugin:
 
 - `ComfiConfConnection`, which checks that the connection is switched on and that the ComfiConf bridge is installed, enabled and visible to the plugin, runs the plugin's registration, and reports the outcome as a `ComfiConfStatus` the owner can read.
@@ -205,7 +207,9 @@ The supplier runs, at most once, on the calling thread. A `LinkageError` from it
 | `Lock lockFor(Path file)` | The lock the plugin holds around its own writes of `file`. Never `null`. |
 | `void close()` | Unregisters the resource. A second call has no further effect. |
 
-Every method other than `connect` may be called from any thread. `status()`, `notifyChanged()`, `lockFor(Path)` and `close()` never pass on a `RuntimeException` or `LinkageError` from the link, so a broken bridge cannot break `onDisable`, a reload command or a diagnostics command. Each logs its first such failure as one warning with the stack on the plugin's logger; later failures of the same method are not logged. `notifyChanged()` and `close()` do nothing when no resource was registered and while the bridge plugin is disabled, and `notifyChanged()` also does nothing once the resource is no longer registered.
+<ThreadContext of="Every method other than `connect`" call="any" />
+
+`status()`, `notifyChanged()`, `lockFor(Path)` and `close()` never pass on a `RuntimeException` or `LinkageError` from the link, so a broken bridge cannot break `onDisable`, a reload command or a diagnostics command. Each logs its first such failure as one warning with the stack on the plugin's logger; later failures of the same method are not logged. `notifyChanged()` and `close()` do nothing when no resource was registered and while the bridge plugin is disabled, and `notifyChanged()` also does nothing once the resource is no longer registered.
 
 ## ComfiConfLink
 

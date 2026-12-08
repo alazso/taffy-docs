@@ -1,9 +1,76 @@
 ---
-title: Without the Gradle plugins
-description: Use the Taffy modules in a plugin that keeps its own Gradle build, with the repository, the catalog entries, the relocations, the jar contents and the Dependabot setup that build needs.
+title: Add Taffy to an existing plugin
+description: Add the Taffy modules by their Maven coordinates to a plugin that keeps its own Gradle build, with the repository, the dependency, the relocations, the jar contents and the Dependabot setup that build needs.
 ---
 
-The Taffy Gradle plugins are optional. A plugin that keeps its own Gradle build declares the Taffy modules by their Maven coordinates, like any other library, and sets up the few things the conventions would otherwise do for it: a filtered repository, one Taffy version, three relocations and two files in the shadow jar. This page covers each of them, then a task that compiles the plugin against the oldest supported Paper, the FastStats and bStats versions each release is tested with, and what a build that applies a Taffy convention plugin anyway needs: Gradle on Java 25, a duplicates strategy for `META-INF/LICENSE`, and the javadoc and test defaults it may override.
+A plugin that already has a Gradle build adds Taffy like any other library: by its Maven coordinates, with no Taffy Gradle plugin. The build keeps its own plugins, tasks and layout. A new plugin can start on the Taffy Gradle plugins instead, as the [Quickstart](/docs/quickstart) shows. Both paths ship the same modules, relocated into the plugin's jar.
+
+## Quick setup
+
+These steps add one module, `taffy-platform`, to a build that compiles with a Java 25 toolchain and builds its server jar with the Shadow plugin (`com.gradleup.shadow`). The sections after them cover each part in full.
+
+<Steps>
+<Step>
+
+### Add the Taffy repository
+
+Add this entry where the build declares its repositories, in `dependencyResolutionManagement` of `settings.gradle.kts` or in the `repositories` block of `build.gradle.kts`, beside Maven Central and Paper's repository:
+
+```kotlin
+maven("https://repo.alaz.so/releases") {
+    name = "alazso"
+    mavenContent { releasesOnly() }
+    content { includeGroupAndSubgroups("so.alaz.taffy") }
+}
+```
+
+[Repository](#repository) has the whole block and the FastStats repository that `taffy-metrics` needs.
+
+</Step>
+<Step>
+
+### Declare the module
+
+```kotlin title="build.gradle.kts"
+dependencies {
+    implementation("so.alaz.taffy:taffy-platform:%release.version%")
+}
+```
+
+`implementation` puts the module in the shadow jar. A plugin that uses more than one module keeps them at one version through its version catalog, as [Modules at one release](#modules-at-one-release) shows.
+
+</Step>
+<Step>
+
+### Relocate Taffy
+
+```kotlin title="build.gradle.kts"
+tasks.shadowJar {
+    relocate("so.alaz.taffy", "com.example.myplugin.libs.taffy") {
+        include("so.alaz.taffy.**")
+    }
+}
+```
+
+Replace `com.example.myplugin` with the plugin's own base package. From `0.4.1`, Taffy refuses to run from its original package `so.alaz.taffy` inside a plugin and throws `IllegalStateException` on the server. [Relocation](#relocation) has the message and the rule. A plugin that adds `taffy-metrics` also relocates bStats and FastStats, with the block in [The shadow jar](#the-shadow-jar). The jar also carries the plugin's own `LICENSE` in `META-INF`, copied there as [The shadow jar](#the-shadow-jar) and [META-INF/LICENSE](#meta-inflicense) show.
+
+</Step>
+<Step>
+
+### Build and use it
+
+```bash
+./gradlew shadowJar
+```
+
+The shadow jar holds Taffy under `com/example/myplugin/libs/taffy/` and nothing under `so/alaz/taffy/`. [Checking the jar](#checking-the-jar) lists what to look for. The plugin's code imports the classes from `so.alaz.taffy`, and Shadow rewrites those references in the jar. The main class in the [Quickstart](/docs/quickstart#write-the-descriptor-and-the-main-class) uses `taffy-platform` the same way in either build.
+
+</Step>
+</Steps>
+
+## What the build sets up itself
+
+The Taffy Gradle plugins are optional. A plugin that keeps its own Gradle build declares the Taffy modules by their Maven coordinates, like any other library, and sets up the few things the conventions would otherwise do for it: a filtered repository, one Taffy version, three relocations and two files in the shadow jar. The rest of this page covers each of them, then a task that compiles the plugin against the oldest supported Paper, the FastStats and bStats versions each release is tested with, and what a build that applies a Taffy convention plugin anyway needs: Gradle on Java 25, a duplicates strategy for `META-INF/LICENSE`, and the javadoc and test defaults it may override.
 
 ## Repository
 
@@ -52,7 +119,7 @@ Declare the modules in the plugin's own version catalog, beside its third-party 
 ```toml title="gradle/libs.versions.toml"
 [versions]
 paper = "26.3.build.256-stable"
-taffy = "0.4.20"
+taffy = "%release.version%"
 shadow = "9.6.1"
 
 [libraries]
@@ -309,7 +376,7 @@ Each convention plugin brings the defaults of `so.alaz.taffy.java`, which [Gradl
 The Taffy Gradle plugins are Java 25 class files loaded into Gradle's own JVM, so a build that applies one runs Gradle itself on Java 25. The rest of this page has no such need: without the Taffy Gradle plugins, Gradle runs on any JVM it supports, and the Java 25 toolchain compiles the plugin's code. This file makes Gradle pick a Java 25 JVM whatever `JAVA_HOME` points to:
 
 ```properties title="gradle/gradle-daemon-jvm.properties"
-toolchainVersion=25
+toolchainVersion=%release.java%
 ```
 
 On an older JVM, Gradle stops while it configures the build, with `Dependency requires at least JVM runtime version 25`. [Getting started](/docs/getting-started#run-gradle-on-java-25) shows the same file.

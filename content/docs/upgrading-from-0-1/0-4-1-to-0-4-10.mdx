@@ -1,0 +1,272 @@
+---
+title: Upgrading to 0.4.1 through 0.4.10
+description: What changes for a plugin in each Taffy release from 0.4.1 to 0.4.10, with who each change affects and what to do.
+---
+
+## 0.4.1
+
+**Modules:** Gradle plugins, `taffy-platform`, `taffy-config`, `taffy-test`. **Action needed:** yes, for a build on a Gradle older than 9.2.0, a plugin that leaves Taffy in `so.alaz.taffy`, and the other builds and tests the table names.
+
+Change the version of the settings plugin:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.4.1"
+}
+```
+
+Every signature of `0.4.0` is still there, and a plugin built with `so.alaz.taffy.paper-plugin` on Gradle 9.2.0 or
+newer, with a group set, rebuilds with no change. `0.4.1` stops two things that worked on `0.4.0` (a Gradle
+older than 9.2.0 and Taffy left in its original package), moves three failures from the server to the build with
+a message that names the fix, corrects three answers of `FakeItems`, and makes two checks of `ApiRules` find more.
+
+| Change | Affects | Action |
+|---|---|---|
+| [Gradle older than 9.2.0 is refused](/docs/gradle-plugins#applying-the-plugins) | a build whose wrapper is older than Gradle 9.2.0: `so.alaz.taffy.settings` fails with `so.alaz.taffy.settings needs Gradle 9.2.0 or newer, and this build runs on Gradle 9.1.0.` where a build without `so.alaz.taffy.paper-plugin` ran on 9.1.0 | set a newer version in `distributionUrl` in `gradle/wrapper/gradle-wrapper.properties`, as [Add the Gradle wrapper](/docs/getting-started#add-the-gradle-wrapper) shows |
+| [Taffy refuses to run unrelocated](/docs/consuming-by-coordinates#relocation) | a plugin with a hand-written `shadowJar` that leaves Taffy in `so.alaz.taffy`: it ran on `0.4.0` and now throws `IllegalStateException` from `new ErrorReports()`, `new Text(Logger)`, `Messages.load`, `Messages.loadLenient`, `new ConfigLoader(...)` or `new YamlFolder(...)` | add `relocate("so.alaz.taffy", "<group>.libs.taffy")` with `include("so.alaz.taffy.**")` to `shadowJar`, or apply `so.alaz.taffy.paper-plugin` |
+| [Runtime libraries need a loader key](/docs/gradle-plugins#runtime-libraries) | a build that lists `paperPlugin.runtimeLibraries` while its `paper-plugin.yml` has no top-level `loader` key: `verifyPluginLoader` fails the build, where the plugin failed on the server with a `NoClassDefFoundError` | add `loader:` with the name of the `PluginLoader` class that reads `RuntimeLibraries.COORDINATES` |
+| [A runtime library is `group:name:version`](/docs/gradle-plugins#runtime-libraries) | a build that passes `runtimeLibrary` a catalog entry without a version: `generateRuntimeLibraries` fails and names the entry, where Paper rejected the coordinate at server start | pass an entry that has a version |
+| [The group is checked](/docs/gradle-plugins#the-shadow-jar) | a build with a blank group or one with an empty segment: `shadowJar` and `generateRuntimeLibraries` fail, where the jar held Taffy under `/libs/taffy/`; a build that lists a runtime library under a group that is not a Java package name: `generateRuntimeLibraries` fails before javac does | set `group` in `gradle.properties`, as [Set the group and version](/docs/getting-started#set-the-group-and-version) shows |
+| [FakeItems answers add, subtract and isEmpty like an ItemStack](/docs/modules/test#fakeitems) | a test that expected `add()`, `add(int)`, `subtract()` or `subtract(int)` of a `FakeItems` item to return `null` and leave the amount, or `item(Material.AIR, 1).isEmpty()` to be `false` | expect the item back with the amount changed, and `true` for an item made from `Material.AIR`, `Material.CAVE_AIR` or `Material.VOID_AIR` |
+| [ApiRules walks inherited interfaces and follows static fields](/docs/modules/test#apirules) | a test that runs `ApiRules` over a module in a subpackage of `so.alaz.taffy`, the only code the checks accept: `ApiRules.signatureViolations` also checks the module interfaces an exported class inherits members from, whatever their visibility, and `ApiRules.staticHolderViolations` follows a static field that names a module class into the instance fields of that class, so a test that passed on `0.4.0` can report a violation. No Taffy module does, and a plugin's own classes are not checked with `ApiRules` | change the signature or the field the reported line names |
+
+A plugin built with `so.alaz.taffy.paper-plugin` gets four corrections in its jar with no change in the build: the
+`META-INF/services` files of shaded jars are merged, `META-INF/LICENSE` is the root project's own file with each
+dependency's license under `META-INF/licenses/`, a package such as `so.alaz.taffyshop` is no longer relocated with
+`so.alaz.taffy`, and a backslash in `paper-plugin.yml` stays as written.
+[The shadow jar](/docs/gradle-plugins#the-shadow-jar) and [paper-plugin.yml](/docs/gradle-plugins#paper-pluginyml)
+describe them. A server owner changes nothing for `0.4.1`.
+
+## 0.4.2
+
+**Modules:** Gradle plugins, `taffy-gui`, `taffy-metrics`. **Action needed:** yes, for a build whose group is `so.alaz.taffy` or a package inside it, and the other plugins the table names.
+
+Change the version of the settings plugin:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.4.2"
+}
+```
+
+Every signature of `0.4.1` is still there, and a plugin whose group is outside `so.alaz.taffy` rebuilds with no
+change. `0.4.2` moves one failure from the server to the build and corrects two behaviours a plugin can see.
+
+| Change | Affects | Action |
+|---|---|---|
+| [A group inside so.alaz.taffy is refused](/docs/gradle-plugins#the-shadow-jar) | a build whose project group is `so.alaz.taffy` or a package inside it, such as `so.alaz.taffy.shop`: `shadowJar` fails, where the build passed and the plugin threw `IllegalStateException` from `Relocation.check()` when it enabled | set `group` in `gradle.properties` to a package outside `so.alaz.taffy` |
+| [The Prompts of one plugin share a player's ask](/docs/modules/gui/prompts) | a plugin that builds a `Prompts` over each of two `Menus`: `ask` and `askLater` of one also end the ask the other holds for the player, whose `PromptRequest.abandoned()` gets `PromptEnd.REPLACED`, where the player held one ask in each and one chat line answered both | nothing, unless the plugin counted on a player holding two asks at once: ask one question at a time |
+| [The secret key rule leaves a plain token word as written](/docs/modules/metrics#anonymizing) | a plugin whose own exception message writes a secret after another word, a space, the plain word `token`, `tokens`, `secret` or `secrets` and a `:`, such as `the token: abc`: the value was sent as `[redacted]` and is now sent when it is shorter than 6 characters or has no digit among its first 65. A value such as the one in `Bot token: abc123`, and a value after any other character, as in `login failed, token: abc`, is still `[redacted]` | name the key in full, as in `bot-token: abc`, or leave the value out of the message |
+
+The error reports of `taffy-metrics` also hide more with no change in the plugin: a Windows path with a space or
+forward slashes, a `file:` URL, a jdbc URL of a path with a space, an email address with a long last label, a URI
+password that holds a `/`, the database name of PostgreSQL's `pg_hba.conf` message, the host of a URI, and a
+dotted name after a connection word such as `Connection to` or a key such as `host=`. Package names such as
+`java.io` and two-letter pairs such as `pt.br` are no longer hidden as host names, so a host such as `mc.gg` is
+sent outside a URI and those words. Reports whose messages differ only in a value these rules hide merge into one
+kind.
+[Anonymizing](/docs/modules/metrics#anonymizing) lists the rules. A server owner changes nothing for `0.4.2`.
+
+## 0.4.3
+
+**Modules:** `taffy-gui`, `taffy-hooks`, `taffy-metrics`, Gradle plugins. **Action needed:** yes, for a plugin that passes the literal `null` to `Prompts.ask`, `Prompts.askLater` or `new Prompts(...)`, has a `switch` expression over `PromptMode` with no `default` branch, or lists a runtime library beside a `loader:` key that has no value.
+
+Change the version of the settings plugin:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.4.3"
+}
+```
+
+Every signature of `0.4.2` is still there. Two things in a plugin's source can need a change to compile:
+
+- A call that passes the literal `null` to `Prompts.ask`, `Prompts.askLater` or as the first argument of
+  `new Prompts(...)` needs a cast, such as `(PromptRequest) null`, since each now has a second overload. Such a
+  call threw `NullPointerException` before and still does.
+- A `switch` expression over `PromptMode` with no `default` branch needs one, or a branch for the new
+  `PromptMode.DIALOG`.
+
+The release adds [`BedrockProvider`](/docs/modules/hooks/bedrock) to `taffy-hooks`, which needs no
+dependency in the plugin's build, only `floodgate` and `Geyser-Spigot` in `paper-plugin.yml`, and to `taffy-gui`
+[text asked outside a menu](/docs/modules/gui/prompts#text-outside-a-menu) with `TextRequest`, prompts built over
+`Menus.Parts`, the public `Prompts.shutdown()` and the experimental
+[`PromptMode.DIALOG`](/docs/modules/gui/prompts#dialog-prompts).
+
+One build that passed now fails. With a runtime library listed, a `loader:` key that has no value in
+`paper-plugin.yml` (nothing, spaces or only a comment after the colon, or one of `""`, `''`, `~` and `null`)
+fails `verifyPluginLoader` with the message of a missing key. Such a jar held `RuntimeLibraries` and no loader, so the plugin already failed on
+the server at its first use of a library. Give the key the name of the loader class, as
+[Runtime libraries](/docs/gradle-plugins#runtime-libraries) shows.
+
+The `pluginManagement` block in these docs now wraps `repo.alaz.so` in `exclusiveContent` for the
+`so.alaz.taffy` group and its subgroups, so Gradle asks the Gradle Plugin Portal for no Taffy plugin and
+`repo.alaz.so` for nothing else. A build that keeps the block without it resolves as before; copy the block
+from [Applying the plugins](/docs/gradle-plugins#applying-the-plugins) to take the filter.
+
+The error reports of `taffy-metrics` hide more with no change in the plugin: an email address with a `+` in its
+name, a Unix path with a space in a folder name, a UNC path, a relative Windows path from its `Users` folder on,
+the list items on the lines below a key such as `tokens:`, the words of a password that starts its line, a bare
+GitHub, Slack or Stripe live token, a JSON Web Token, the credentials after `Authorization: Basic`, the values of
+`pass=`, `passphrase:` and `license-key:`, the id and token of a Discord webhook URL on `http://`, and the
+database name in the `Unknown database 'survival_prod'` of MySQL and MariaDB. A Unix path whose last name has no
+file extension takes up to three following words with it when a slash comes after them, so
+`Saved /srv/data and logs/x now` is sent as `Saved [path hidden] now`. A count of 1 to 3 digits after a `pass`
+key, as in `pass=3 fail=2`, is sent as written.
+
+One kind of message is no longer cut: a sentence with `the`, `an`, `this`, `that`, `these`, `those`, `your`, `my`,
+`our` or `their` after `select ... from`, `delete from`, `insert into`, `replace into` or `merge into`.
+`Please select a kit from the list` was sent as `Please [sql hidden]` and is now sent whole, so a message of that
+shape leaves out what must not be sent. A statement whose table is named by one of those ten words is still
+hidden when it holds a clause such as `WHERE`, `VALUES (` or `SET` with a `=`, and is now sent without one, as
+`SELECT name FROM the t` is. Every other SQL statement is hidden as before. Reports whose messages differ only in
+a value these rules hide merge into one kind.
+[Anonymizing](/docs/modules/metrics#anonymizing) lists the rules. A server owner changes nothing for `0.4.3`.
+
+## 0.4.4
+
+**Modules:** `taffy-platform`. **Action needed:** no.
+
+Change the version of the settings plugin:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.4.4"
+}
+```
+
+Every signature of `0.4.3` is still there, and a plugin rebuilds with no change. `0.4.4` only adds: the
+[`Scheduler`](/docs/modules/platform) tasks that return Paper's `ScheduledTask`, on the global, entity and region
+threads, `CooldownManager.tryStart` and `purgeExpired`, and `PdcKey.remove`, `getOrDefault` and `key`.
+
+`Scheduler.global`, `async`, `delayedAsync` and `repeatingAsync` now carry `@CheckReturnValue`, so IntelliJ IDEA
+can flag a call that drops their `boolean`. Nothing fails to compile, and the result says whether the task was
+accepted. A server owner changes nothing for `0.4.4`.
+
+## 0.4.5
+
+**Modules:** `taffy-platform`, `taffy-test`, `taffy-gui`, Gradle plugins. **Action needed:** no.
+
+Change the version of the settings plugin:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.4.5"
+}
+```
+
+Every signature of `0.4.4` is still there, and a plugin rebuilds with no change. `0.4.5` only adds:
+[`PlayerCache`](/docs/modules/platform) in `taffy-platform`, `FakeDispatcher` as test fixtures of `taffy-platform`
+and a `FaultyDataSource` over an existing `DataSource` ([Test kit](/docs/modules/test)), `MenuTesting` in
+`taffy-gui` ([GUI](/docs/modules/gui)), and the opt-in `paperPlugin.generateLoader`
+([Gradle plugins](/docs/gradle-plugins#runtime-libraries)). A build that sets none of them produces the same jar
+as on `0.4.4`. A server owner changes nothing for `0.4.5`.
+
+## 0.4.6
+
+**Modules:** `taffy-platform`. **Action needed:** no.
+
+Change the version of the settings plugin:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.4.6"
+}
+```
+
+Every signature of `0.4.5` is still there, and a plugin rebuilds with no change. `0.4.6` only adds, all in
+[`taffy-platform`](/docs/modules/platform): an `ItemBuilder` that starts from an existing `ItemStack`, its item
+model, model data, enchantment, colour, tag and glow style setters, `ItemBuilder.deserializeAnyOrThrow`, which
+also reads bare base64, `AmountFormat` and `Amounts.parse`. `ItemBuilder(Material)` builds the same item as on
+`0.4.5`. A server owner changes nothing for `0.4.6`.
+
+## 0.4.7
+
+**Modules:** `taffy-hooks`, `taffy-platform`. **Action needed:** yes, for a plugin with a method reference to `Text.resolve` or `Text.plain` that has no target type.
+
+Change the version of the settings plugin:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.4.7"
+}
+```
+
+Every signature of `0.4.6` is still there. One thing in a plugin's source can need a change to compile: a method
+reference to `Text.resolve` or `Text.plain` with no target type, such as one assigned to `var`, since each now has
+an `OfflinePlayer` overload. A call with arguments compiles as before.
+
+`0.4.7` adds, in [`taffy-hooks`](/docs/modules/hooks): prefix placeholders, `PlaceholderCache`,
+`EconomyProvider.playerPoints`, the `vault` lookup that takes the previous result, `VaultWatch`, and the
+`CustomItems.detect` callback for a custom item plugin that loads or reloads its items. In
+[`taffy-platform`](/docs/modules/platform), `Text` renders for an `OfflinePlayer` and, with `renderGlobal`, for no
+player. A server owner changes nothing for `0.4.7`.
+
+## 0.4.8
+
+**Modules:** `taffy-platform`, `taffy-config`, Gradle plugins. **Action needed:** no.
+
+Change the version of the settings plugin:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.4.8"
+}
+```
+
+Every signature of `0.4.7` is still there, and a plugin changes nothing to move to `0.4.8`. Each addition is
+switched on by the plugin: with none of them used, every message and every config line is the one `0.4.7` gave.
+
+`0.4.8` adds, in [`taffy-platform`](/docs/modules/platform): a `Messages` load that names its folder, a load with
+bundled languages, `addMissingKeys`, `send`, `sendActionBar` and `showTitle` by key, `withChatPrefix`, and
+`withBracedNamesIgnoringCase` on `Text` and `Messages`. In [`taffy-config`](/docs/modules/config):
+`ConfigReader.sections`, `choiceWithHyphens`, problems as `ConfigProblem` records, `YamlFolder.loadReport` and
+`ConfigLoadException.withProblems`. A Kotlin plugin beside `so.alaz.taffy.paper-plugin` is now tested, and
+[Gradle plugins](/docs/gradle-plugins) has its recipe. A server owner changes nothing for `0.4.8`.
+
+## 0.4.9
+
+**Modules:** `taffy-storage`, `taffy-config`. **Action needed:** no.
+
+Change the version of the settings plugin:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.4.9"
+}
+```
+
+Every signature of `0.4.8` is still there, and a plugin changes nothing to move to `0.4.9`. Each addition is
+switched on by the plugin. The MySQL connection now sets `rewriteBatchedStatements=true`, which only `Tx.batch`
+uses.
+
+`0.4.9` adds, in [`taffy-storage`](/docs/modules/storage): `Tx.batch`, `intValue` and `bool` on `Params` and
+`Row`, `Storage.backup` for a copy of a running SQLite database, and `Baseline.checkSchema` and
+`Baseline.takeOverSameName`. [Porting a JDBC store](/docs/porting-a-jdbc-store) is a new guide. In
+[`taffy-config`](/docs/modules/config): `AtomicWriter`, `ConfigUpgrade` steps that move and remove keys,
+`ConfigLoader.refuseNewer`, and file versions and a recursive scan in `YamlFolder`. A server owner changes
+nothing for `0.4.9`.
+
+## 0.4.10
+
+**Modules:** `taffy-metrics`, `taffy-platform`, `taffy-hooks`, `taffy-comficonf`, `taffy-storage`, `taffy-test`, `alaz` catalog. **Action needed:** yes, for a plugin that uses `taffy-metrics` and pins its own FastStats version.
+
+Change the version of the settings plugin:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.4.10"
+}
+```
+
+Every signature of `0.4.9` is still there. One thing changes for a plugin that uses
+[`taffy-metrics`](/docs/modules/metrics): `0.4.10` is built for FastStats `0.33.0`, so the plugin jar must
+shade FastStats `0.33.0` or newer. The convention plugin and the catalog of `0.4.10` do that without a change
+in the build. A plugin that pins its own FastStats version raises it with this release, and a plugin that stays
+on Taffy `0.4.9` stays on FastStats `0.32.2`.
+
+`0.4.10` adds, in [`taffy-platform`](/docs/modules/platform): `DiagnosticReport`, `Redaction`,
+`CommandHelpers`, and `UpdateCheck` with `UpdateSource`. `HookStatus.line()` and `ComfiConfStatus.line()` give
+the owner's line of a status, `Storage.diagnostics()` and `Metrics.diagnostics()` give the lines of a report
+section, and `ApiRules` in [`taffy-test`](/docs/modules/test) also accepts Brigadier types. A server owner
+changes nothing for `0.4.10`.

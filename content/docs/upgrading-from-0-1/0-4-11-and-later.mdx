@@ -1,0 +1,455 @@
+---
+title: Upgrading to 0.4.11 and later
+description: What changes for a plugin in each Taffy release from 0.4.11 on, with who each change affects and what to do.
+---
+
+## 0.4.11
+
+**Modules:** `taffy-hooks`. **Action needed:** no.
+
+Change the version of the settings plugin:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.4.11"
+}
+```
+
+Every signature of `0.4.10` is still there, and a plugin changes nothing to move to `0.4.11`.
+
+`0.4.11` adds, in [`taffy-hooks`](/docs/modules/hooks): `HologramProvider.displays`, which gives a
+`DisplayHolograms` provider that shows holograms as display entities with no hologram plugin installed, with an
+optional item above the lines. `HologramProvider.detect` answers as before, so a plugin gets display holograms
+only where it asks for them. A server owner changes nothing for `0.4.11`.
+
+## 0.4.12
+
+**Modules:** `taffy-hooks`. **Action needed:** yes, for a plugin that uses `CustomItems`.
+
+Change the version of the settings plugin:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.4.12"
+}
+```
+
+Every signature of `0.4.11` is still there. `0.4.12` adds `CustomItemPlugin.CRAFTENGINE` and
+`CustomItemPlugin.MMOITEMS`, which a plugin that uses [`CustomItems`](/docs/modules/hooks/custom-items) meets in
+three places.
+
+### craftengine: and mmoitems: name a plugin
+
+From `0.4.12`, a reference that starts with `craftengine:` or `mmoitems:` goes only to that plugin, whatever set
+`CustomItems.detect` was given, and `CustomItemRef.hasKnownProvider()` is `true` for it. Before `0.4.12` neither
+key names a plugin and the whole reference is offered to each plugin, so `mmoitems:ruby` builds an ItemsAdder
+item of the namespace `mmoitems`. From `0.4.12` `create` returns `null` for it and `build` gives `PLUGIN_OFF`
+while MMOItems has no integration on, where `0.4.11` builds the other plugin's item or gives `UNKNOWN_PLUGIN`.
+
+**Migration:** write an id of another plugin that itself starts with `craftengine:` or `mmoitems:` with that
+plugin's key, as in `itemsadder:mmoitems:ruby` or `ia:mmoitems:ruby`. No other reference changes.
+
+### statuses() holds six entries
+
+From `0.4.12`, `CustomItems.statuses()` holds six entries where it held four and the detection log line names six
+plugins, for every plugin: CraftEngine and MMOItems come after HeadDatabase and are `SWITCHED_OFF` unless the set
+given to `CustomItems.detect` holds them.
+
+**Migration:** find a status by `HookStatus.plugin()`, not by its position from the end. `statuses().getLast()`
+gives MMOItems' status, and HeadDatabase's is at index 3.
+
+### EnumSet.allOf detects both
+
+A plugin that passes `EnumSet.allOf(CustomItemPlugin.class)` to `CustomItems.detect` detects CraftEngine and
+MMOItems from `0.4.12`. An installed one that the plugin's `paper-plugin.yml` does not list is `NOT_VISIBLE` and
+warned about.
+
+**Migration:** list both under `dependencies.server`, or pass the set of plugins the plugin supports.
+
+```yaml title="src/main/resources/paper-plugin.yml"
+dependencies:
+  server:
+    CraftEngine:
+      load: BEFORE
+      required: false
+    MMOItems:
+      load: BEFORE
+      required: false
+```
+
+### Additions that change nothing
+
+`0.4.12` also adds, in [`taffy-hooks`](/docs/modules/hooks): `RegionProvider.canBuild`, a default method that
+answers `true` and that the WorldGuard provider answers from the `build` flag, and `NpcProvider` with `NpcPlugin`,
+which give the location of an NPC and its clicks for Citizens, FancyNpcs and ZNPCsPlus. A plugin that calls
+neither behaves as on `0.4.11`. A server owner changes nothing for `0.4.12`.
+
+## 0.4.13
+
+**Modules:** `taffy-hooks`. **Action needed:** yes, for a plugin whose own `EconomyProvider` declares one of the seven new methods with another return type.
+
+Change the version of the settings plugin:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.4.13"
+}
+```
+
+Every signature of `0.4.12` is still there, and a plugin changes nothing to move to `0.4.13`, with one exception
+for a plugin that has its own `EconomyProvider`, named below.
+
+`0.4.13` adds, in [`taffy-hooks`](/docs/modules/hooks/economy#setting-a-balance-currency-names-and-receipts), seven default
+methods on `EconomyProvider`: `setBalance`, `currencyNameSingular`, `currencyNamePlural`, `currencySymbol`, `format`,
+`withdrawReceipt` and `depositReceipt`, with the record `EconomyReceipt`. A plugin's or a test's own
+`EconomyProvider` compiles unchanged and answers `UNSUPPORTED`, `null` and a receipt with no transaction id. A
+plugin that calls none of them behaves as on `0.4.12`. A server owner changes nothing for `0.4.13`.
+
+The exception: an `EconomyProvider` implementation that already declares `setBalance(UUID, BigDecimal)`,
+`currencyNameSingular()`, `currencyNamePlural()`, `currencySymbol()`, `format(BigDecimal)`,
+`withdrawReceipt(UUID, BigDecimal, BooleanSupplier)` or `depositReceipt(UUID, BigDecimal)` with another return type
+than the new method has, such as `void setBalance(UUID, BigDecimal)`, no longer compiles against `0.4.13`. Rename
+that method or give it the new return type: `EconomyResult` for `setBalance`, `String` for the names, the symbol and
+`format`, and `EconomyReceipt` for the two receipts. A method with the same return type overrides the default and
+needs no change, and a plugin jar built against `0.4.12` keeps running on `0.4.13`.
+
+The names, the symbol and `format` return the economy's own text, unchanged. It can hold legacy colour codes or the
+economy plugin's own tags, which are not MiniMessage, so show it with `Component.text`.
+
+`0.4.13` also adds two economy backends, each for one named currency:
+[`EconomyProvider.vaultUnlocked`](/docs/modules/hooks/economy#vaultunlocked-currencies) over the VaultUnlocked economy API
+and [`EconomyProvider.coinsEngine`](/docs/modules/hooks/economy#excellenteconomy-coinsengine) over ExcellentEconomy, the
+plugin CoinsEngine was renamed to, with `EconomyWatcher.vaultUnlocked`, the record `EconomyCurrency` and the two
+calls that [list a backend's currencies](/docs/modules/hooks/economy#listing-currencies). `EconomyProvider.vault` and a
+watcher made by `new EconomyWatcher(...)` read the Vault API only, exactly as on `0.4.12`.
+
+A plugin that adds one of the two backends lists its plugin under `dependencies.server`: `Vault` for VaultUnlocked,
+whose plugin has that name, and `ExcellentEconomy` with `nightcore` for ExcellentEconomy. An entry named
+`VaultUnlocked` or `CoinsEngine` matches neither plugin.
+
+```yaml title="src/main/resources/paper-plugin.yml"
+dependencies:
+  server:
+    Vault:
+      load: BEFORE
+      required: false
+    ExcellentEconomy:
+      load: BEFORE
+      required: false
+    nightcore:
+      load: BEFORE
+      required: false
+```
+
+## 0.4.14
+
+**Modules:** `taffy-config`, `taffy-hooks`, `taffy-platform`. **Action needed:** no.
+
+Change the version of the settings plugin:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.4.14"
+}
+```
+
+Every signature of `0.4.13` is still there, and a plugin changes nothing to move to `0.4.14`.
+
+`0.4.14` adds, in [`taffy-config`](/docs/modules/config/config-reader#items), `ConfigReader.item(String)` and
+`item(String, ItemKeys)`, which read an item definition out of a group of keys into the class `ItemSpec` without a
+running server, and `ItemSpec.overMaterial` and `overStack`, which give an `ItemBuilder` with the spec applied.
+`ItemKeys` names the keys to read, so a plugin that adopts the reader passes the key names its files already have
+and no owner file changes. A plugin that does not call `item` reads its files as on `0.4.13`.
+
+`0.4.14` adds, in [`taffy-hooks`](/docs/modules/hooks/conditions), `ConditionRegistry`, which builds the conditions
+an owner lists in a config file (a `type`, the keys of that type and an optional `deny` text for each entry) into
+one `Condition` and tests them for a player in file order, stopping at the first denial. It holds the types
+`permission`, `world`, `papi` and `region`, and a plugin registers its own, an economy type included. A mistake in
+the list is an error with its path, passed to the `ConditionProblems` the plugin gives, and never an exception. The
+keys are read only through `ConditionRegistry.build`, so a plugin that does not call it reads its files as on
+`0.4.13`.
+
+`0.4.14` lets a lang entry name where `Messages.send` shows it, in
+[`taffy-platform`](/docs/modules/platform/messages#delivery-in-the-lang-file): a message written as a section named
+`delivery` under its key, with any of `chat`, `actionbar`, `title`, `subtitle`, `times` and `sound`, is shown to a
+player as those entries say, and a sender that is not a player gets one chat message. The call is the `send` a
+plugin already makes, so an owner moves a message to the action bar in the lang file alone. A message written as a
+value is sent as chat as on `0.4.13`, and `render`, `lines`, `has`, `template`, `sendActionBar` and `showTitle`
+read every file as on `0.4.13`. A `delivery` section with any other entry, such as a menu item named `delivery`
+with a `name`, stays a plain section, as does a key named `delivery` at the top of a file. The load and `reload()`
+log nothing new: a warning about a bad `times`, a bad `sound` or a section with another entry is logged by the
+first `send` that reads the section. The warning about the keys a file lacks and `addMissingKeys` treat each entry
+of a bundled delivery section as the key it is, as on `0.4.13`, so a section a file has in part is listed and
+completed key by key. They leave out two shapes: the entries of a bundled delivery section whose message the file
+has as a value, and a message the bundled file has as a value and the file has as a delivery section. On `0.4.13`
+a file of either shape got the warning at each load and made `addMissingKeys` change nothing.
+
+## 0.4.15
+
+**Modules:** `taffy-storage`, `taffy-platform`, `taffy-gui`. **Action needed:** no.
+
+Change the version of the settings plugin:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.4.15"
+}
+```
+
+`0.4.15` adds, in [`taffy-storage`](/docs/modules/storage/running-work#generated-keys), `Tx.insert(String sql, String keyColumn,
+Tx.Binder binder)`, which runs an `INSERT` of one row and returns the key the database generated for it as a
+`long`. The key column is named in the call, so PostgreSQL returns that column and not the first one of the table;
+MySQL and MariaDB return the `AUTO_INCREMENT` value and SQLite the rowid. A statement that is not an `INSERT`, that
+counts another number of rows than 1, that generated no key or that on PostgreSQL has a `RETURNING` clause of its
+own for another column throws `SQLException`. `update` and `batch` run as on `0.4.14`, so a plugin that does not
+call `insert` changes nothing.
+
+`0.4.15` adds, in [`taffy-platform`](/docs/modules/platform/importers), the shape of an import from another
+plugin: the interface `Importer` with `id()`, `displayName()`, `present()` and `run(boolean dryRun)`, which
+returns a `CompletableFuture<ImportReport>`; the class `ImportReport`, built with `ImportReport.builder()`, which
+holds the count of entries read, the counts and lines of the imported and the skipped entries and the warnings;
+and the registry `Importers`, whose `byId` finds an importer without regard to case and whose `presentIds()` and
+`allIds()` give the ids a command suggests. The reading of the source, the writing of the result and the backup
+before a real run stay in the plugin, so a plugin with an import of its own keeps it until it moves to these types,
+and a plugin without one changes nothing.
+
+`0.4.15` adds, in [`taffy-gui`](/docs/modules/gui/opening#animating-a-menu), `Menus.animate(MenuSession<S> session,
+Duration period, Predicate<MenuSession<S>> step)`, which runs `step` and redraws an open menu every `period`
+(whole ticks, at least one) until `step` returns `false`, the session closes, `Menus.shutdown` runs or `animate` is
+called again for the session. It is called on the viewer's entity thread like `rerender` and counts its ticks through
+the `tasks` the menus already have, so `Menus.Parts` is built as on `0.4.14`. `rerender`, `rerenderLater` and the
+click rules run as on `0.4.14`, so a plugin that does not call `animate` changes nothing, and one that chains
+`rerenderLater` by hand keeps working.
+
+## 0.4.16
+
+**Modules:** `taffy-hooks`, `taffy-comficonf`. **Action needed:** no.
+
+Change the version of the settings plugin:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.4.16"
+}
+```
+
+Every signature of `0.4.15` is still there, and `0.4.16` adds none. It holds fixes only, found on Paper 26.3,
+Paper 26.2 and Folia 26.3, and a plugin changes nothing to move to it, with these differences to know about:
+
+- In [`taffy-hooks`](/docs/modules/hooks) and [`taffy-comficonf`](/docs/modules/comficonf), an integration whose
+  class lookup throws because another plugin on the server is broken reads `FAILED`, with a reason that says so, one
+  warning and a report under `hook.<plugin>`. On `0.4.15` it read `NOT_VISIBLE` or `API_MISSING` and nothing was
+  reported. A plugin that switches over `HookState` or `ComfiConfState` sees `FAILED` there now.
+- `HologramProvider.create` and `move` of the DecentHolograms, FancyHolograms and Holograms providers return
+  `false` for a `Location` whose world has unloaded, as documented, and the WorldGuard `RegionProvider` reads such
+  a location as unloaded.
+- The LuckPerms `PermissionProvider.setPermission` and `unsetPermission` refuse a key LuckPerms keeps as another
+  kind of node, such as `group.<name>`, with `false` and one warning, and report nothing. Use `addGroup`,
+  `addTempGroup` or `removeGroup` for a group.
+- The display provider of `HologramProvider.displays` removes no entity while a Folia server stops, and logs and
+  reports nothing then.
+
+## 0.4.17
+
+**Modules:** `taffy-gui`, `taffy-hooks`, Gradle plugins. **Action needed:** yes, for a build that compiles with `-Werror` and calls `Menus.listener()`, `Prompts.listener()` or the `EconomyProvider.vault` overload that takes a `Scheduler.Mode`, and the builds the list names.
+
+Change the version of the settings plugin:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.4.17"
+}
+```
+
+Every signature of `0.4.16` is still there, and `0.4.17` adds none. It marks three deprecated members for removal
+and fixes four conventions of the Gradle plugins, with these differences to know about:
+
+- `Menus.listener()`, `Prompts.listener()` and the `EconomyProvider.vault` overload that takes a `Scheduler.Mode`
+  are marked `@Deprecated(forRemoval = true)` and are removed no earlier than `0.5.0`. A call to one of them gets
+  javac's `[removal]` warning, which `@SuppressWarnings("deprecation")` does not silence, so a build that compiles
+  with `-Werror` fails on it. Delete the `registerEvents` call that takes the listener, and pass
+  `scheduler.mode() == Scheduler.Mode.FOLIA` to `EconomyProvider.vault` in place of the mode.
+- `so.alaz.taffy.paper-plugin`: `generateRuntimeLibraries` fails for a project group that is `so.alaz.taffy` or a
+  package inside it, so `compileJava` and `test` of such a project fail too. On `0.4.16` only `shadowJar` failed.
+- `so.alaz.taffy.repositories` and `so.alaz.taffy.paper-plugin` fail on a Gradle older than 9.2.0 with the message
+  `so.alaz.taffy.settings` gives, also in a build that does not apply the settings plugin.
+- `so.alaz.taffy.repositories` never asks Maven Central for a snapshot version, on every supported Gradle.
+- `so.alaz.taffy.paper-api` and `so.alaz.taffy.library` publish a version that ends in `-SNAPSHOT` in any letter
+  case to `https://repo.alaz.so/snapshots`. Write the suffix in upper case: Gradle resolves no other form as a
+  snapshot.
+
+## 0.4.18
+
+**Modules:** supported servers, Gradle plugins. **Action needed:** yes, for a plugin that supports Paper 26.1.2, or runs `compileAgainstPaperFloor`.
+
+Change the version of the settings plugin:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.4.18"
+}
+```
+
+Every signature of `0.4.17` is still there, and `0.4.18` adds none. It lowers the oldest supported Paper server,
+with these differences to know about:
+
+- The oldest supported Paper server is Paper 26.1.2 build 66, in place of Paper 26.2 build 135. The oldest
+  supported Folia server stays Folia 26.3 build 8, and Taffy is still compiled against `paper-api`
+  `26.3.build.256-stable`. [Paper 26.1.2](/docs/versioning#paper-2612) lists what was checked there and what was
+  not.
+- A plugin that supports Paper 26.1.2 declares `api-version: "26.1"` in its `paper-plugin.yml`.
+- `compileAgainstPaperFloor` of `so.alaz.taffy.paper-plugin` compiles against `paper-api`
+  `26.1.2.build.66-stable`, in place of `26.2.build.135-stable`. A plugin that runs the task and calls an API
+  newer than Paper 26.1.2 now fails it. Paper 26.1.2 ships Adventure 4.26.1, where `ClickEvent` takes no type
+  parameter, so `ClickEvent<?>` fails there with `type ClickEvent does not take parameters`: write `ClickEvent`
+  with `@SuppressWarnings("rawtypes")` in a source that has to compile on both.
+
+## 0.4.19
+
+**Modules:** `taffy-platform`, `taffy-test`, `taffy-storage`, `alaz` catalog. **Action needed:** no.
+
+Change the version of the settings plugin:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.4.19"
+}
+```
+
+Every signature of `0.4.18` is still there. `0.4.19` adds two things, fixes one and moves four versions of the
+`alaz` catalog, and a plugin that uses neither addition changes no code to move to it.
+
+`0.4.19` adds, in [`taffy-platform`](/docs/modules/platform/amounts#minorunits), `MinorUnits`, an exact conversion between
+a `BigDecimal` amount and a `long` of minor units at a scale from 0 to 18: `of(BigDecimal amount, int scale)` and
+`ofNonNegative(BigDecimal amount, int scale)` return a `MinorUnits.Result`, which is a `MinorUnits.Units` or a
+`MinorUnits.Refused` with the reason `TOO_PRECISE`, `OUT_OF_RANGE` or `NEGATIVE`; `exact(BigDecimal amount, int
+scale)` returns the `long` or throws `IllegalArgumentException`; `toAmount(long units, int scale)` converts back;
+and `max(int scale)` is the largest amount that fits. It never rounds. `MoneyColumn`, `Params.money` and `Row.money`
+store and read as on `0.4.18`.
+
+`0.4.19` adds, in [`taffy-test`](/docs/modules/test#a-plugins-own-api-module), `ApiRules.of(String rootPackage,
+List<String> allowedPackagePrefixes)`, whose `classesOf`, `signatureViolationsOf`, `staticHoldersOf` and
+`resourceFilesOf` run the checks of `ApiRules` over a plugin's own API module with the plugin's own list of allowed
+packages. The static methods check Taffy modules only, as on `0.4.18`.
+
+In [`taffy-storage`](/docs/modules/storage/running-work#failures), these are the differences to know about:
+
+- A connection whose rollback fails, after work that threw or after a failed commit, is closed and never used
+  again, and its pool opens another for the next work. A warning is logged and the failure of the rollback is
+  reported once to the plugin's `ErrorReports` under `storage`. The future completes as on `0.4.18`: with the
+  failure of the work or of the commit, and the failure of the rollback as a suppressed exception. On `0.4.18` the
+  connection went back to its pool, where the commit of later work could write a transaction the failed rollback
+  had left open. A connection lost to a database restart or a network failure is already closed when its rollback
+  fails with `Connection is closed`: it is discarded the same way, but no warning is logged and nothing is
+  reported; [Failures](/docs/modules/storage/running-work#failures) has the details.
+- The Javadoc of `Storage.async`, `read`, `asyncRetrying`, `readRetrying` and `backup` now states that completing
+  or cancelling the returned future does not stop the work. The behaviour is that of `0.4.18`.
+- [A money-safe transaction on Storage](/docs/money-safe-transactions) is a new guide for a plugin that keeps
+  balances in storage: reject by throwing, read back after a `CommitUnknownException`, hand off from `afterCommit`,
+  and what `close` returning `false` means.
+
+The [`alaz` catalog](/docs/gradle-plugins#the-alaz-version-catalog) of `0.4.19` raises four of the versions that
+`0.4.18` pins, the exception that [What a patch changes](/docs/versioning#what-a-patch-changes) names. A plugin that
+takes these libraries from the catalog gets the new versions with the settings plugin, and one that declares a
+version of its own keeps it. The exception is Mockito in a plugin that uses `taffy-test`, which brings
+`mockito-core` `5.25.0` to the test runtime classpath: Gradle resolves the two requests to the higher version.
+`taffy-hooks` is built against the new Oraxen and CraftEngine versions.
+
+| Aliases | `0.4.18` | `0.4.19` |
+|---|---|---|
+| `alaz.postgresql.jdbc` | `42.7.14` | `42.7.15` |
+| `alaz.oraxen` | `1.220.1` | `1.221.0` |
+| `alaz.craftengine.bukkit`, `alaz.craftengine.core` | `26.10` | `26.11` |
+| `alaz.mockito.core` | `5.24.0` | `5.25.0` |
+
+## 0.4.20
+
+**Modules:** `taffy-hooks`, `taffy-metrics`, `taffy-platform`, `taffy-storage`. **Action needed:** no.
+
+Change the version of the settings plugin:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.4.20"
+}
+```
+
+Every signature of `0.4.19` is still there. `0.4.20` adds to `taffy-hooks`, `taffy-metrics` and `taffy-platform` and
+fixes `taffy-storage` and rule 10 of `Redaction`, and a plugin that uses none of the additions changes no code to
+move to it.
+
+`0.4.20` adds, in [`taffy-hooks`](/docs/modules/hooks/wiring#logging-and-charting-the-integrations), the static
+`HookStatus.summary(String label, List<HookStatus> statuses)`, which joins the `describe()` of each status into one
+line for the log, such as `Economy: Vault on; PlayerPoints not installed.`, and never includes a `reason()`, and the
+static `HookStatus.active(Collection<HookStatus> statuses)`, which names each integration that is `ON` or `LOADING`
+once, for a chart.
+
+`0.4.20` adds, in [`taffy-metrics`](/docs/modules/metrics#drilldown-charts), `MetricChart.drilldown(String id,
+Supplier<Map<String, String>> supplier)`, which reports one value under each category, such as the version of each
+integration under its name: bStats receives a `DrilldownPie` and FastStats a string map metric. The other charts
+report as on `0.4.19`. The Javadoc of `MetricChart` now also lists the version of a plugin the plugin integrates with
+among the values a chart may report.
+
+`0.4.20` adds, in [`taffy-platform`](/docs/modules/platform/diagnostics#diagnosticfile), `DiagnosticFile`, which writes a
+`DiagnosticReport`, the plugin's config files with secrets hidden and the recent lines of its log to
+`diagnostics/diagnostics-<yyyy-MM-dd-HH-mm-ss>.txt` in the plugin's data folder, on an async thread, and
+[`RecentLog`](/docs/modules/platform/diagnostics#recentlog), which keeps the newest entries of `Plugin.getLogger()` in memory for
+that file.
+
+These are the differences to know about:
+
+- `Redaction.hide`, `DiagnosticReport.Line.redacted` and the error reports of `taffy-metrics` no longer take the
+  first word or quoted text below a secret key that ends its line as the value of that key. On `0.4.19` they did, so
+  `token:` above `secret: s3cr3t-value` came out as `token:` and `[redacted] s3cr3t-value`. It now comes out as
+  `token:` and `secret: [redacted]`, and `username: root` below an empty `password:` stays as written. Outside a
+  list below the key and the block cases of a key that starts its line, a value written alone on the line below its
+  key is now shown too: `password=` above `hunter2`, `token:` above `abc123` at the key's indentation and
+  `Error, token:` above an indented `abc123` came out with `[redacted]` in place of `hunter2` and `abc123` on
+  `0.4.19`, and now stay as written.
+- They hide the block below a key that holds a secret word and starts its line, when only a `|` or `>` block
+  indicator, a `#` comment or nothing follows its `:`, as one `[redacted]`. On `0.4.19`, `private-key: |` above the
+  lines of a private key came out as `private-key: [redacted]` with every line of the key shown, and
+  `value: s3cr3tvalue` below `token:` as `[redacted] s3cr3tvalue`. Each now comes out as its key's line,
+  `private-key: |` or `token:`, above one indented `[redacted]`. A longer key name with a secret word, such as
+  `tokens-per-player:`, hides its whole section too, and a class name such as `so.alaz.shop.TokenException` at the
+  start of a stack trace starts no block.
+- A list below a secret key also holds each line indented deeper than its first `-`, may start past `#` comment
+  lines below a key that starts its line when its first `-` stands at the key's indentation, and is hidden below a
+  `password:` whose line ends in `\r\n` as below one whose line ends in `\n`. A `#` comment line in which a secret
+  word, a `:`, `=` or `=>` and a `- ` follow each other, such as `# tokens: - x`, now continues the list above it, so
+  the comment lines between the list and it are hidden with the list: `tokens:` above `- abc`, `# plain comment` and
+  `# tokens: - x` came out on `0.4.19` as `tokens:`, `[redacted]`, `# plain comment` and `# tokens: [redacted]`, and
+  now as `tokens:` and one `[redacted]`. Many such comment lines no longer make rule 10 take time that grows with the
+  square of the text's length. [Anonymizing](/docs/modules/metrics#anonymizing) has rule 10 in full and what each
+  change hid or showed before, and `Redaction.rules()` returns the new rule.
+- `Storage.start` no longer commits a migration transaction whose rollback fails. On `0.4.19` storage then switched
+  the connection back to autocommit mode, which on MySQL and MariaDB could write a statement of the migration
+  without its progress record, so the next start ran that statement again. The connection is now closed beneath its
+  pool and the pool drops it, and the start fails with the failure of the migration, which holds the failure of the
+  rollback as a suppressed exception. Nothing is logged or reported for it. On SQLite and PostgreSQL `0.4.19` wrote
+  nothing in this case either.
+  [A migration whose rollback fails](/docs/modules/storage/migrations#a-migration-whose-rollback-fails) lists the transactions
+  a migration runs in.
+- After a failed rollback of work, storage logs that it closed the connection and `could not make its connection
+  pool drop it`, in place of the warning that it closed the connection `for good`, in two more cases: a rollback that
+  fails after the HikariCP pool was closed, as in work that outlives the drain of `Storage.close`, and storage from
+  `Storage.over` over a source that is or leads to a `HikariDataSource` when a connection's
+  `unwrap(Connection.class)` returns that connection itself, so closing it hands it back to the pool. In every other
+  case the warning is the one of `0.4.19`, and [Failures](/docs/modules/storage/running-work#failures) lists the cases.
+- `CustomItems.detect` builds its `Custom item plugins:` line with `HookStatus.summary`, and the line is the same as
+  on `0.4.19`.
+- The Javadoc of `Params.decimal` now states that the value is unbounded: the method sets no limit on its precision,
+  its scale or its magnitude, so on MySQL, MariaDB and PostgreSQL a value such as `1e999999999` reaches the driver's
+  `setBigDecimal`, and a plugin checks the magnitude of a value it did not compute itself, such as player input.
+  The behaviour is that of `0.4.19`;
+  [Amounts above the money ceiling](/docs/modules/storage/running-work#amounts-above-the-money-ceiling) covers the decimal column.
+- The Javadoc of `Relocation` now states that no switch, system property or setting turns the relocation check off,
+  and that a plugin that fails it fixes its build. The behaviour is that of `0.4.19`;
+  [Relocation](/docs/consuming-by-coordinates#relocation) has the rule.
+- The Javadoc of `Storage.async` and `Storage.over` now states when a failed rollback is neither logged nor
+  reported: when the connection is closed once its rollback has failed, which includes a rollback that itself fails
+  with an SQLState or error code that HikariCP reads as a broken connection. The behaviour is that of `0.4.19`.
+
+The [`alaz` catalog](/docs/gradle-plugins#the-alaz-version-catalog) of `0.4.20` pins the same versions as `0.4.19`.
+Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with FastStats `0.33.0` and bStats
+`3.2.1`.

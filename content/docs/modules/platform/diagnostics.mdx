@@ -3,7 +3,9 @@ title: Diagnostics
 description: DiagnosticReport builds the report of a diagnostics command, Redaction hides secrets in it, and DiagnosticFile writes it to a file with recent log lines from RecentLog.
 ---
 
-From `0.4.10`, `DiagnosticReport` builds the report a plugin's diagnostics command shows to the server owner: titled
+<Since version="0.4.10" />
+
+`DiagnosticReport` builds the report a plugin's diagnostics command shows to the server owner: titled
 sections of lines, rendered as Adventure components for a command sender or as plain text for the console.
 
 ```java
@@ -133,7 +135,9 @@ The texts of a report are written for the server owner and can change in any rel
 
 ## Redaction
 
-From `0.4.10`, `Redaction.hide(String text)` hides secrets and personal data in free text before it is shown where
+<Since version="0.4.10" />
+
+`Redaction.hide(String text)` hides secrets and personal data in free text before it is shown where
 others can read it. It applies the 19 rules listed under
 [Anonymizing](/docs/modules/metrics#anonymizing), in their order, then hides what is left of a path behind
 `[path hidden]`, and replaces each IPv4 and IPv6 address with `[address hidden]`.
@@ -162,7 +166,9 @@ thread.
 
 ## DiagnosticFile
 
-From `0.4.20`, `DiagnosticFile` writes a plugin's `DiagnosticReport` to a file for the server owner to attach to a
+<Since version="0.4.20" />
+
+`DiagnosticFile` writes a plugin's `DiagnosticReport` to a file for the server owner to attach to a
 support request, together with the plugin's config files, with secrets hidden, and the recent lines of its log,
 which a [`RecentLog`](#recentlog) keeps in memory. A diagnostics command builds the report and hands it to
 `DiagnosticFile`, which writes the file off the command's thread.

@@ -1,7 +1,26 @@
-import type { BaseLayoutProps } from 'fumadocs-ui/layouts/shared';
+import type { BaseLayoutProps, LinkItemType } from 'fumadocs-ui/layouts/shared';
 import { SiteTitle } from '@/components/brand';
-import { DiscordIcon, NavButton } from '@/components/nav-button';
+import { DiscordIcon } from '@/components/nav-button';
 import { discordUrl, libraryRepo } from './shared';
+
+/** The primary navigation, as text links. */
+export const primaryLinks: LinkItemType[] = [
+  { text: 'Docs', url: '/docs', active: 'nested-url' },
+  { text: 'Modules', url: '/docs#modules', active: 'none' },
+  { text: 'Versions', url: '/docs/versioning', active: 'url' },
+];
+
+/** The icon actions. A layout adds the GitHub action after these, from `githubUrl`. */
+export const actionLinks: LinkItemType[] = [
+  {
+    type: 'icon',
+    url: discordUrl,
+    label: 'Discord',
+    text: 'Discord',
+    icon: <DiscordIcon />,
+    external: true,
+  },
+];
 
 export function baseOptions(): BaseLayoutProps {
   return {
@@ -9,29 +28,7 @@ export function baseOptions(): BaseLayoutProps {
       title: <SiteTitle />,
       transparentMode: 'top',
     },
-    links: [
-      {
-        type: 'custom',
-        children: (
-          <NavButton href="/docs" except="/docs/quickstart">
-            Documentation
-          </NavButton>
-        ),
-      },
-      {
-        type: 'custom',
-        children: <NavButton href="/docs/quickstart">Quickstart</NavButton>,
-      },
-      {
-        type: 'custom',
-        children: (
-          <NavButton href={discordUrl} external brand>
-            <DiscordIcon />
-            Discord
-          </NavButton>
-        ),
-      },
-    ],
+    links: [...primaryLinks, ...actionLinks],
     githubUrl: libraryRepo,
   };
 }

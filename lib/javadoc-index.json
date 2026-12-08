@@ -1,0 +1,802 @@
+{
+  "AmountFormat": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "Amounts": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "Amounts.Amount": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "Amounts.Reason": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "Amounts.Refused": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "Amounts.Result": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "Answer": {
+    "module": "gui",
+    "package": "so.alaz.taffy.gui"
+  },
+  "Answer.Accept": {
+    "module": "gui",
+    "package": "so.alaz.taffy.gui"
+  },
+  "Answer.Later": {
+    "module": "gui",
+    "package": "so.alaz.taffy.gui"
+  },
+  "Answer.Retry": {
+    "module": "gui",
+    "package": "so.alaz.taffy.gui"
+  },
+  "ApiRules": {
+    "module": "test",
+    "package": "so.alaz.taffy.test"
+  },
+  "AtomicWriter": {
+    "module": "config",
+    "package": "so.alaz.taffy.config"
+  },
+  "AtomicWriter.Conflict": {
+    "module": "config",
+    "package": "so.alaz.taffy.config"
+  },
+  "AtomicWriter.Result": {
+    "module": "config",
+    "package": "so.alaz.taffy.config"
+  },
+  "AtomicWriter.Written": {
+    "module": "config",
+    "package": "so.alaz.taffy.config"
+  },
+  "Baseline": {
+    "module": "storage",
+    "package": "so.alaz.taffy.storage"
+  },
+  "BedrockPlayers": {
+    "module": "gui",
+    "package": "so.alaz.taffy.gui"
+  },
+  "BedrockProvider": {
+    "module": "hooks",
+    "package": "so.alaz.taffy.hooks"
+  },
+  "CapturedLog": {
+    "module": "test",
+    "package": "so.alaz.taffy.test"
+  },
+  "Classes": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "Click": {
+    "module": "gui",
+    "package": "so.alaz.taffy.gui"
+  },
+  "ClickGuard": {
+    "module": "gui",
+    "package": "so.alaz.taffy.gui"
+  },
+  "ClickHandler": {
+    "module": "gui",
+    "package": "so.alaz.taffy.gui"
+  },
+  "Colors": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "ComfiConfConnection": {
+    "module": "comficonf",
+    "package": "so.alaz.taffy.comficonf"
+  },
+  "ComfiConfLink": {
+    "module": "comficonf",
+    "package": "so.alaz.taffy.comficonf"
+  },
+  "ComfiConfRegistration": {
+    "module": "comficonf",
+    "package": "so.alaz.taffy.comficonf"
+  },
+  "ComfiConfState": {
+    "module": "comficonf",
+    "package": "so.alaz.taffy.comficonf"
+  },
+  "ComfiConfStatus": {
+    "module": "comficonf",
+    "package": "so.alaz.taffy.comficonf"
+  },
+  "CommandHelpers": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "CommitUnknownException": {
+    "module": "storage",
+    "package": "so.alaz.taffy.storage"
+  },
+  "Condition": {
+    "module": "hooks",
+    "package": "so.alaz.taffy.hooks"
+  },
+  "ConditionConfig": {
+    "module": "hooks",
+    "package": "so.alaz.taffy.hooks"
+  },
+  "ConditionDenial": {
+    "module": "hooks",
+    "package": "so.alaz.taffy.hooks"
+  },
+  "ConditionProblems": {
+    "module": "hooks",
+    "package": "so.alaz.taffy.hooks"
+  },
+  "ConditionRegistry": {
+    "module": "hooks",
+    "package": "so.alaz.taffy.hooks"
+  },
+  "ConditionResult": {
+    "module": "hooks",
+    "package": "so.alaz.taffy.hooks"
+  },
+  "ConditionType": {
+    "module": "hooks",
+    "package": "so.alaz.taffy.hooks"
+  },
+  "ConfigHolder": {
+    "module": "config",
+    "package": "so.alaz.taffy.config"
+  },
+  "ConfigHolder.Loader": {
+    "module": "config",
+    "package": "so.alaz.taffy.config"
+  },
+  "ConfigLoadException": {
+    "module": "config",
+    "package": "so.alaz.taffy.config"
+  },
+  "ConfigLoader": {
+    "module": "config",
+    "package": "so.alaz.taffy.config"
+  },
+  "ConfigProblem": {
+    "module": "config",
+    "package": "so.alaz.taffy.config"
+  },
+  "ConfigProblem.Severity": {
+    "module": "config",
+    "package": "so.alaz.taffy.config"
+  },
+  "ConfigReader": {
+    "module": "config",
+    "package": "so.alaz.taffy.config"
+  },
+  "ConfigUpgrade": {
+    "module": "config",
+    "package": "so.alaz.taffy.config"
+  },
+  "ConfigUpgrade.Keys": {
+    "module": "config",
+    "package": "so.alaz.taffy.config"
+  },
+  "CooldownManager": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "Cue": {
+    "module": "gui",
+    "package": "so.alaz.taffy.gui"
+  },
+  "CustomItemPlugin": {
+    "module": "hooks",
+    "package": "so.alaz.taffy.hooks"
+  },
+  "CustomItemRef": {
+    "module": "hooks",
+    "package": "so.alaz.taffy.hooks"
+  },
+  "CustomItems": {
+    "module": "hooks",
+    "package": "so.alaz.taffy.hooks"
+  },
+  "CustomItems.Built": {
+    "module": "hooks",
+    "package": "so.alaz.taffy.hooks"
+  },
+  "CustomItems.Built.Reason": {
+    "module": "hooks",
+    "package": "so.alaz.taffy.hooks"
+  },
+  "CustomItems.Resolution": {
+    "module": "hooks",
+    "package": "so.alaz.taffy.hooks"
+  },
+  "Detected": {
+    "module": "hooks",
+    "package": "so.alaz.taffy.hooks"
+  },
+  "DiagnosticFile": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "DiagnosticFile.Builder": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "DiagnosticReport": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "DiagnosticReport.Builder": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "DiagnosticReport.Line": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "DiagnosticReport.Section": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "Dialect": {
+    "module": "storage",
+    "package": "so.alaz.taffy.storage"
+  },
+  "DiscordWebhook": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "DiscordWebhook.Mention": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "DiscordWebhook.PostOptions": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "Dispatcher": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "DisplayHolograms": {
+    "module": "hooks",
+    "package": "so.alaz.taffy.hooks"
+  },
+  "Durations": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "EconomyCurrency": {
+    "module": "hooks",
+    "package": "so.alaz.taffy.hooks"
+  },
+  "EconomyProvider": {
+    "module": "hooks",
+    "package": "so.alaz.taffy.hooks"
+  },
+  "EconomyReceipt": {
+    "module": "hooks",
+    "package": "so.alaz.taffy.hooks"
+  },
+  "EconomyResult": {
+    "module": "hooks",
+    "package": "so.alaz.taffy.hooks"
+  },
+  "EconomyResult.Status": {
+    "module": "hooks",
+    "package": "so.alaz.taffy.hooks"
+  },
+  "EconomyWatcher": {
+    "module": "hooks",
+    "package": "so.alaz.taffy.hooks"
+  },
+  "EntityThread": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "EntityUnavailableException": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "ErrorReports": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "Expiry": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "FakeFolders": {
+    "module": "test",
+    "package": "so.alaz.taffy.test"
+  },
+  "FakeItems": {
+    "module": "test",
+    "package": "so.alaz.taffy.test"
+  },
+  "FaultyDataSource": {
+    "module": "test",
+    "package": "so.alaz.taffy.test"
+  },
+  "FaultyDataSource.Faults": {
+    "module": "test",
+    "package": "so.alaz.taffy.test"
+  },
+  "Frame": {
+    "module": "gui",
+    "package": "so.alaz.taffy.gui"
+  },
+  "Frame.Entry": {
+    "module": "gui",
+    "package": "so.alaz.taffy.gui"
+  },
+  "Frame.Spec": {
+    "module": "gui",
+    "package": "so.alaz.taffy.gui"
+  },
+  "HologramPlugin": {
+    "module": "hooks",
+    "package": "so.alaz.taffy.hooks"
+  },
+  "HologramProvider": {
+    "module": "hooks",
+    "package": "so.alaz.taffy.hooks"
+  },
+  "HookState": {
+    "module": "hooks",
+    "package": "so.alaz.taffy.hooks"
+  },
+  "HookStatus": {
+    "module": "hooks",
+    "package": "so.alaz.taffy.hooks"
+  },
+  "Icon": {
+    "module": "gui",
+    "package": "so.alaz.taffy.gui"
+  },
+  "Icon.Button": {
+    "module": "gui",
+    "package": "so.alaz.taffy.gui"
+  },
+  "Icon.Filler": {
+    "module": "gui",
+    "package": "so.alaz.taffy.gui"
+  },
+  "Icon.Real": {
+    "module": "gui",
+    "package": "so.alaz.taffy.gui"
+  },
+  "Icon.Saved": {
+    "module": "gui",
+    "package": "so.alaz.taffy.gui"
+  },
+  "ImportReport": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "ImportReport.Builder": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "Importer": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "Importers": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "InventoryFit": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "ItemBuilder": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "ItemBuilder.GlowStyle": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "ItemKeys": {
+    "module": "config",
+    "package": "so.alaz.taffy.config"
+  },
+  "ItemLayout": {
+    "module": "gui",
+    "package": "so.alaz.taffy.gui"
+  },
+  "ItemSpec": {
+    "module": "config",
+    "package": "so.alaz.taffy.config"
+  },
+  "ItemSpec.Trim": {
+    "module": "config",
+    "package": "so.alaz.taffy.config"
+  },
+  "Items": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "JvmDefaults": {
+    "module": "test",
+    "package": "so.alaz.taffy.test"
+  },
+  "JvmDefaults.Block": {
+    "module": "test",
+    "package": "so.alaz.taffy.test"
+  },
+  "LegacyText": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "Menu": {
+    "module": "gui",
+    "package": "so.alaz.taffy.gui"
+  },
+  "MenuKind": {
+    "module": "gui",
+    "package": "so.alaz.taffy.gui"
+  },
+  "MenuLayout": {
+    "module": "gui",
+    "package": "so.alaz.taffy.gui"
+  },
+  "MenuSession": {
+    "module": "gui",
+    "package": "so.alaz.taffy.gui"
+  },
+  "MenuSettings": {
+    "module": "gui",
+    "package": "so.alaz.taffy.gui"
+  },
+  "MenuTesting": {
+    "module": "gui",
+    "package": "so.alaz.taffy.gui"
+  },
+  "MenuText": {
+    "module": "gui",
+    "package": "so.alaz.taffy.gui"
+  },
+  "Menus": {
+    "module": "gui",
+    "package": "so.alaz.taffy.gui"
+  },
+  "Menus.Parts": {
+    "module": "gui",
+    "package": "so.alaz.taffy.gui"
+  },
+  "Messages": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "MetricChart": {
+    "module": "metrics",
+    "package": "so.alaz.taffy.metrics"
+  },
+  "Metrics": {
+    "module": "metrics",
+    "package": "so.alaz.taffy.metrics"
+  },
+  "MetricsBuilder": {
+    "module": "metrics",
+    "package": "so.alaz.taffy.metrics"
+  },
+  "Migration": {
+    "module": "storage",
+    "package": "so.alaz.taffy.storage"
+  },
+  "MinorUnits": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "MinorUnits.Reason": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "MinorUnits.Refused": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "MinorUnits.Result": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "MinorUnits.Units": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "MoneyColumn": {
+    "module": "storage",
+    "package": "so.alaz.taffy.storage"
+  },
+  "MoneyOutOfRangeException": {
+    "module": "storage",
+    "package": "so.alaz.taffy.storage"
+  },
+  "NpcPlugin": {
+    "module": "hooks",
+    "package": "so.alaz.taffy.hooks"
+  },
+  "NpcProvider": {
+    "module": "hooks",
+    "package": "so.alaz.taffy.hooks"
+  },
+  "Pager": {
+    "module": "gui",
+    "package": "so.alaz.taffy.gui"
+  },
+  "Pager.Page": {
+    "module": "gui",
+    "package": "so.alaz.taffy.gui"
+  },
+  "PagerLayout": {
+    "module": "gui",
+    "package": "so.alaz.taffy.gui"
+  },
+  "Params": {
+    "module": "storage",
+    "package": "so.alaz.taffy.storage"
+  },
+  "PdcKey": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "PendingSettlements": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "PermissionProvider": {
+    "module": "hooks",
+    "package": "so.alaz.taffy.hooks"
+  },
+  "PlaceholderCache": {
+    "module": "hooks",
+    "package": "so.alaz.taffy.hooks"
+  },
+  "PlaceholderExpansionBuilder": {
+    "module": "hooks",
+    "package": "so.alaz.taffy.hooks"
+  },
+  "PlaceholderRegistration": {
+    "module": "hooks",
+    "package": "so.alaz.taffy.hooks"
+  },
+  "PlayerCache": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "PromptEnd": {
+    "module": "gui",
+    "package": "so.alaz.taffy.gui"
+  },
+  "PromptMode": {
+    "module": "gui",
+    "package": "so.alaz.taffy.gui"
+  },
+  "PromptRequest": {
+    "module": "gui",
+    "package": "so.alaz.taffy.gui"
+  },
+  "Prompts": {
+    "module": "gui",
+    "package": "so.alaz.taffy.gui"
+  },
+  "RaceRunner": {
+    "module": "test",
+    "package": "so.alaz.taffy.test"
+  },
+  "RecentLog": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "Redaction": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "Redaction.Rule": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "RegionProvider": {
+    "module": "hooks",
+    "package": "so.alaz.taffy.hooks"
+  },
+  "Relocation": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "RestartKeys": {
+    "module": "config",
+    "package": "so.alaz.taffy.config"
+  },
+  "Route": {
+    "module": "gui",
+    "package": "so.alaz.taffy.gui"
+  },
+  "Row": {
+    "module": "storage",
+    "package": "so.alaz.taffy.storage"
+  },
+  "Scheduler": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "Scheduler.Mode": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "Shutdown": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "Shutdown.ShutdownStep": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "SimulatedClasspath": {
+    "module": "test",
+    "package": "so.alaz.taffy.test"
+  },
+  "SkullBuilder": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "Sounds": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "Storage": {
+    "module": "storage",
+    "package": "so.alaz.taffy.storage"
+  },
+  "StorageException": {
+    "module": "storage",
+    "package": "so.alaz.taffy.storage"
+  },
+  "StorageSettings": {
+    "module": "storage",
+    "package": "so.alaz.taffy.storage"
+  },
+  "StorageSettings.Pool": {
+    "module": "storage",
+    "package": "so.alaz.taffy.storage"
+  },
+  "StorageSettings.Server": {
+    "module": "storage",
+    "package": "so.alaz.taffy.storage"
+  },
+  "StorageSettings.SslMode": {
+    "module": "storage",
+    "package": "so.alaz.taffy.storage"
+  },
+  "StrictYaml": {
+    "module": "config",
+    "package": "so.alaz.taffy.config"
+  },
+  "TaskGate": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "Text": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "TextRequest": {
+    "module": "gui",
+    "package": "so.alaz.taffy.gui"
+  },
+  "TextSource": {
+    "module": "gui",
+    "package": "so.alaz.taffy.gui"
+  },
+  "ThreadTag": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "ThreadTag.Async": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "ThreadTag.Entity": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "ThreadTag.Global": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "ThrowLog": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "Tx": {
+    "module": "storage",
+    "package": "so.alaz.taffy.storage"
+  },
+  "Tx.Binder": {
+    "module": "storage",
+    "package": "so.alaz.taffy.storage"
+  },
+  "Tx.Mapper": {
+    "module": "storage",
+    "package": "so.alaz.taffy.storage"
+  },
+  "TxWork": {
+    "module": "storage",
+    "package": "so.alaz.taffy.storage"
+  },
+  "UpdateCheck": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "UpdateSource": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "VaultOptions": {
+    "module": "hooks",
+    "package": "so.alaz.taffy.hooks"
+  },
+  "VaultOptions.FundsCheck": {
+    "module": "hooks",
+    "package": "so.alaz.taffy.hooks"
+  },
+  "VaultOptions.ThreadRule": {
+    "module": "hooks",
+    "package": "so.alaz.taffy.hooks"
+  },
+  "VaultWatch": {
+    "module": "hooks",
+    "package": "so.alaz.taffy.hooks"
+  },
+  "ViewMemory": {
+    "module": "gui",
+    "package": "so.alaz.taffy.gui"
+  },
+  "WebhookPayload": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "YamlFileProvider": {
+    "module": "comficonf",
+    "package": "so.alaz.taffy.comficonf"
+  },
+  "YamlFileProvider.Builder": {
+    "module": "comficonf",
+    "package": "so.alaz.taffy.comficonf"
+  },
+  "YamlFolder": {
+    "module": "config",
+    "package": "so.alaz.taffy.config"
+  },
+  "YamlFolder.Loaded": {
+    "module": "config",
+    "package": "so.alaz.taffy.config"
+  },
+  "YamlFolder.Parsed": {
+    "module": "config",
+    "package": "so.alaz.taffy.config"
+  },
+  "YamlFolder.Parser": {
+    "module": "config",
+    "package": "so.alaz.taffy.config"
+  },
+  "YamlFolder.Report": {
+    "module": "config",
+    "package": "so.alaz.taffy.config"
+  },
+  "YamlFolder.ReportingParser": {
+    "module": "config",
+    "package": "so.alaz.taffy.config"
+  }
+}

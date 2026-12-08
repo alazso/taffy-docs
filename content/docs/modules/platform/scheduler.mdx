@@ -5,7 +5,9 @@ description: "Runs tasks on Paper's region-threaded schedulers with the same beh
 
 `Scheduler` runs tasks on Paper's region-threaded schedulers. It behaves the same on Paper and on Folia and never
 calls `Bukkit.getScheduler()`, which Folia does not support. Every task is owned by the plugin, so Paper cancels
-it when the plugin disables. Every method may be called from any thread.
+it when the plugin disables.
+
+<ThreadContext of="Every method" call="any" />
 
 ```java
 Scheduler scheduler = new Scheduler(plugin, errors);
@@ -16,6 +18,8 @@ either is `null`. `mode()` returns `Scheduler.Mode.FOLIA` when Folia's server cl
 otherwise `Scheduler.Mode.PAPER`. A lookup that failed reads as Paper, with a warning in the plugin's log.
 
 ## Running work
+
+<SchedulerDiagram />
 
 | Method | Runs the task | Returns |
 |---|---|---|

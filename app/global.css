@@ -68,6 +68,16 @@ body::before {
   pointer-events: none;
 }
 
+/* Inline code outside a table breaks inside a word when the word is wider than its line. */
+.prose :not(pre) > code:not(table code) {
+  overflow-wrap: anywhere;
+}
+
+/* A heading with an id is a flex row of its link and a button. The link shrinks to the row by breaking inside a word. */
+.prose :is(h1, h2, h3, h4, h5, h6) > a {
+  overflow-wrap: anywhere;
+}
+
 :root:not(.dark) figure.shiki {
   background-color: hsl(330 20% 93%);
 }
@@ -82,12 +92,41 @@ body {
 }
 
 .text-gradient {
-  background-image: linear-gradient(135deg, hsl(332 75% 44%), hsl(345 70% 46%), hsl(174 70% 30%));
+  --text-gradient-end: hsl(174 70% 30%);
+  background-image: linear-gradient(135deg, hsl(332 75% 44%), hsl(345 70% 46%), var(--text-gradient-end));
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
 
+/* For text under 24px, or under 18.66px bold: every stop has a contrast of 4.5:1 or more on the light backgrounds. */
+.text-gradient-small {
+  --text-gradient-end: hsl(174 70% 27%);
+}
+
 .dark .text-gradient {
   background-image: linear-gradient(135deg, hsl(332 95% 72%), hsl(340 90% 78%), hsl(174 65% 55%));
+}
+
+@media (forced-colors: active) {
+  .text-gradient,
+  .dark .text-gradient {
+    background-image: none;
+    color: CanvasText;
+  }
+}
+
+/*
+ * A transition of any length above zero holds visibility at its old value for a frame, so the transition
+ * duration is 0s.
+ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0s !important;
+    scroll-behavior: auto !important;
+  }
 }

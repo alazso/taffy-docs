@@ -1,0 +1,336 @@
+---
+title: Upgrading to 0.2
+description: What changes for a plugin in Taffy 0.2.0, 0.2.1 and 0.2.2, with who each change affects and the line that migrates.
+---
+
+## 0.2.0
+
+**Modules:** `taffy-platform`, Gradle plugins, `alaz` catalog, supported servers. **Action needed:** yes, for every plugin.
+
+Change the version of the settings plugin, and the rest of Taffy follows, as
+[One version for plugins, catalog and modules](/docs/versioning#one-version-for-plugins-catalog-and-modules)
+describes:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.2.0"
+}
+```
+
+| Change | Affects | Action |
+|---|---|---|
+| [Paper 26.2 build 135 and paper-api 26.3](#paper-262-build-135-and-paper-api-263) | every plugin | run on a supported server and recompile |
+| [Filtered repositories](#filtered-repositories) | a build that took another group from a Taffy repository, or uses `mavenLocal()` for Taffy | declare the repository, or point `alazsoSnapshots` at the local repository |
+| [PlaceholderAPI output is inserted as text](#placeholderapi-output-is-inserted-as-text) | a plugin that renders placeholders whose output holds MiniMessage tags, or a template with a placeholder inside a click value or a tag argument | render through `text.withPlaceholderFormatting()`; supply a click or a colour as a `Placeholder.styling` value |
+| [A colour code ends the format codes before it](#a-colour-code-ends-the-format-codes-before-it) | a config or language file with a format code written before a colour code | write the colour first |
+| [Webhook mentions ping no one](#webhook-mentions-ping-no-one) | a post or payload that is meant to ping | pass `PostOptions`, or give the template `allowed_mentions` |
+| [DiscordWebhook.close waits at most 5 seconds](#discordwebhookclose-waits-at-most-5-seconds) | a plugin whose last posts need longer | call `close(Duration)` |
+| [WebhookPayload.render refuses unknown value types](#webhookpayloadrender-refuses-unknown-value-types) | a template holding another type of value | convert the value first |
+| [SkullBuilder remembers a failed lookup](#skullbuilder-remembers-a-failed-lookup) | a plugin that retries right after a blank head | ask again later |
+| [Scheduler.close completes unstarted dispatches](#schedulerclose-completes-unstarted-dispatches) | a plugin that awaits a `dispatch` future | handle the refusal |
+| [Shutdown.closeQuietly logs the stack trace](#shutdownclosequietly-logs-the-stack-trace) | a log filter or test that matched the failure text | read the failure from the record's thrown |
+
+### Paper 26.2 build 135 and paper-api 26.3
+
+Taffy compiles against `paper-api` `26.3.build.256-stable` and supports Paper 26.2 build 135 or newer and Folia
+26.3 build 8 or newer. Paper 26.1.2 is no longer supported. The `paper` version of the `alaz` catalog moves from
+`26.1.2.build.66-stable` to `26.3.build.256-stable`, so a plugin that declares `alaz.paper.api` compiles against
+that build, which brings Adventure 5.2.0 in place of 4.26.1. [Servers](/docs/versioning#servers) lists the builds
+for each release line.
+
+**Migration:** run the plugin on Paper 26.2 build 135 or newer, or Folia 26.3 build 8 or newer, and recompile it
+against `paper-api` 26.3. Adventure 5 makes `ClickEvent` generic, so a raw `ClickEvent` compiles with a rawtypes
+warning until it is written `ClickEvent<?>`. Inside `taffy-gui` the package-private `CancelLink.link` returns
+`ClickEvent<?>` for the same reason: its erasure is the same and no public signature changes.
+
+`compileJava` accepts a call that exists in `paper-api` 26.3 and not on Paper 26.2. The new
+[`compileAgainstPaperFloor`](/docs/gradle-plugins#compiling-against-the-oldest-supported-paper) task compiles the
+plugin against `paper-api` `26.2.build.135-stable` and fails on such a call. No task depends on it, so add it to
+`check` to run it with every build:
+
+```kotlin title="build.gradle.kts"
+tasks.check {
+    dependsOn("compileAgainstPaperFloor")
+}
+```
+
+### Filtered repositories
+
+`so.alaz.taffy.repositories` asks each repository it declares, Maven Central apart, only for the groups the `alaz`
+catalog takes from it, and `jitpack` moves to the end of the list. In `0.1` only the two `repo.alaz.so`
+repositories and the three hologram repositories had a filter, so a module an earlier repository lacked was looked
+up on every other host. Every entry of the `alaz` catalog resolves to the same modules as before, and
+[so.alaz.taffy.repositories](/docs/gradle-plugins#soalaztaffyrepositories) lists the groups of each repository.
+
+**Migration:** a build that took a module of another group from one of these repositories fails with
+`Could not find` for that module. Declare the repository in `settings.gradle.kts`:
+
+```kotlin title="settings.gradle.kts"
+dependencyResolutionManagement {
+    repositories {
+        maven("https://repo.example.org/releases") { name = "example" }
+    }
+}
+```
+
+The `so.alaz` group and its subgroups resolve from `alazso` and `alazsoSnapshots` and from no other repository,
+Maven Central and a repository the build adds included. A `mavenLocal()` in
+`dependencyResolutionManagement.repositories` is therefore no longer asked for a locally published Taffy.
+
+**Migration:** a build that added `mavenLocal()` there to use a locally published Taffy sets the URL of
+`alazsoSnapshots` to the local repository instead, as
+[Build against a snapshot or a local publish](/docs/getting-started#build-against-a-snapshot-or-a-local-publish)
+shows in full:
+
+```kotlin title="settings.gradle.kts"
+dependencyResolutionManagement {
+    repositories.named<MavenArtifactRepository>("alazsoSnapshots") {
+        url = uri(File(System.getProperty("user.home"), ".m2/repository"))
+    }
+}
+```
+
+### PlaceholderAPI output is inserted as text
+
+`Text` and `Messages` insert what a PlaceholderAPI placeholder returns as text and no longer parse it as
+MiniMessage. In `0.1` a player-set value such as a nickname could carry
+`<click:run_command:'/pay Mallory 100000'>`, or the `<name>` of a supplied value, into a message. Now every tag in
+placeholder output is shown as written, on `Text.render`, `Text.send`, `Text.plain` and on the template and the
+prefix of `Messages.render(Text, ...)` and `Messages.renderTemplate`.
+
+- Section-sign colour and format codes in the output still apply, to that output only. A colour a placeholder
+  returns no longer colours the template after it: write the colour in the template.
+- Each run between two `%` signs is given to PlaceholderAPI on its own, so a placeholder inside a tag argument
+  that MiniMessage does not parse, such as a click value or an insertion, is no longer filled in and stays as
+  written: `<click:run_command:'/msg %player_name%'>` runs `/msg %player_name%`. A placeholder inside hover text
+  is still filled in.
+- A placeholder written as an unquoted tag argument, such as `<color:%team_color%>`, or inside the URL of
+  `<click:open_url:...>`, no longer forms the tag, which is then shown as text.
+- Tag names that start with `taffy_papi_` are reserved for the render.
+- `Text.resolve` is unchanged and returns what PlaceholderAPI gave, tags included.
+
+**Opt-in:** where an expansion returns MiniMessage formatting on purpose, such as a rank prefix with a gradient,
+render through `text.withPlaceholderFormatting()`. It returns a `Text` that parses colour tags, decoration tags,
+`<gradient>`, `<rainbow>` and `<reset>` in placeholder output and shows every other tag as written:
+
+```java
+Text text = new Text(getLogger());
+Text ownerText = text.withPlaceholderFormatting();
+```
+
+No option brings back click, hover or any other tag from placeholder output: write those in the template, around
+the placeholder.
+
+**Click values and tag arguments:** a template that put a placeholder inside a click value or a tag argument
+builds that part in code and supplies it as a value, with `Text.resolve` where the value comes from PlaceholderAPI:
+
+```java
+String name = text.resolve("%player_name%", player);
+text.render("<msg>Reply</msg>", player,
+    Placeholder.styling("msg", ClickEvent.runCommand("/msg " + name)));
+```
+
+[Placeholder output](/docs/modules/platform/text#placeholder-output) has the details.
+
+### A colour code ends the format codes before it
+
+`LegacyText.toMiniMessage`, `LegacyText.sectionToMiniMessage` and every `Text` and `Messages` render follow a
+legacy colour code with the negation of each decoration a format code before it opened, as legacy text does. In
+`0.1` the decoration stayed open, so text written format first, such as `&l&6Title` or a prefix of `§l§6`, was
+bold. Now the colour code ends the bold.
+
+**Migration:** write the colour first, `&6&lTitle`, where the text is meant to keep its format.
+[LegacyText](/docs/modules/platform/text#legacytext) describes the conversion.
+
+### Webhook mentions ping no one
+
+`DiscordWebhook.post(String, String, Consumer<String>)` sends `"allowed_mentions": {"parse": []}` with the content,
+and `WebhookPayload.render` adds the same key to the top level of a template that has no `allowed_mentions` key of
+its own or sets it to `null`. In `0.1` neither sent the key, so Discord's default applied and player text in a post, such as an item
+renamed to `@everyone free nitro`, pinged the guild. Now `@everyone`, `@here`, role mentions and user mentions in
+such a post are shown as text and ping no one. A template with an `allowed_mentions` key keeps its value
+unchanged, and `DiscordWebhook.postBody` still sends its body as given and adds nothing.
+
+**Opt-in:** where a post is meant to ping, name the mention types to allow:
+
+```java
+webhook.post(url, content, PostOptions.allowing(Mention.ROLES), onError);
+```
+
+For a payload template, give it its own `allowed_mentions` object, such as this one in the server owner's config:
+
+```yaml title="config.yml"
+payload:
+  content: '<@&123456789012345678> {buyer} bought {item}'
+  allowed_mentions:
+    parse: [roles]
+```
+
+[Mentions](/docs/modules/platform/discord#mentions) lists the mention types.
+
+### DiscordWebhook.close waits at most 5 seconds
+
+`DiscordWebhook.close()` waits at most 5 seconds for the posts still in flight and then aborts them, so each fails
+through its callback. In `0.1` it had no upper bound, and a Discord that sent its response headers and then stalled
+kept the disabling thread blocked.
+
+**Migration:** call `close(Duration)` with a longer wait where a plugin must give its last posts more than 5
+seconds:
+
+```java
+webhook.close(Duration.ofSeconds(15));
+```
+
+### WebhookPayload.render refuses unknown value types
+
+`WebhookPayload.render` throws `IllegalArgumentException` for a template value that is not a `String`, `Number`,
+`Boolean`, `null`, `Map`, `List` or Bukkit `ConfigurationSection`. The message names the value by its key path,
+such as `embeds[0].timestamp`. It throws the same way for a `Double` or `Float` that is `NaN` or infinite. In
+`0.1` such a value was handed to the JSON serializer, which wrote whatever its reflection found.
+
+**Migration:** turn the value into a `String`, `Number` or `Boolean` before the template is given to `render`,
+and a `NaN` or infinite number into a finite one or a `String`.
+[Discord](/docs/modules/platform/discord) lists how each type is rendered.
+
+### SkullBuilder remembers a failed lookup
+
+`SkullBuilder.fromName` and `SkullBuilder.fromUuid` remember a failed lookup for 2 minutes and reuse a resolved
+texture for 60 minutes, and one `SkullBuilder` caches at most 1000 names and uuids.
+
+- In `0.1` a failed lookup was not cached, so the next call for the same name or uuid looked it up again at once.
+  Now a lookup that found no texture or threw is kept for 2 minutes from the moment it completed: calls in that
+  time start no lookup and complete with a blank head, or exceptionally when the lookup threw an `Error`. A lookup
+  the executor rejected is still not remembered.
+- In `0.1` a resolved texture stayed for the life of the instance. Now it is looked up again once 60 minutes have
+  passed since its lookup completed, and past 1000 entries the one whose lookup started longest ago is dropped.
+
+**Migration:** a plugin that called `fromName` or `fromUuid` again right after a blank head to retry gets the same
+blank head for 2 minutes. Show the blank head and ask again later, or use a new `SkullBuilder`, which starts with
+an empty cache. [SkullBuilder](/docs/modules/platform/items#skullbuilder) has the full table.
+
+### Scheduler.close completes unstarted dispatches
+
+`Scheduler.close()` completes every future `Scheduler.dispatch` returned whose task has not started, as a refused
+call does: with `RejectedExecutionException` for `ThreadTag.GLOBAL` and `ThreadTag.ASYNC`, and with
+`EntityUnavailableException` for an entity tag, which covers `EntityThread.call` over a `Scheduler`. In `0.1` such
+a future stayed incomplete for good when Paper accepted the task and dropped it as the plugin disabled, so a caller
+waiting on it never returned. A task refused this way never runs, and a task that has started completes its future
+with its own result. A dispatch Paper accepts as the plugin stops being enabled is refused the same way.
+
+**Migration:** call `Scheduler.close()` in `onDisable`, handle the refusal where a dispatched future is awaited,
+and drop an `orTimeout` that was there only for this case.
+[Dispatcher, ThreadTag and EntityThread](/docs/modules/platform/scheduler#dispatcher-threadtag-and-entitythread) describes
+the refusals.
+
+### Shutdown.closeQuietly logs the stack trace
+
+`Shutdown.closeQuietly` logs a failed step with its stack trace. The warning reads
+`Failed to <what> during shutdown` and carries the failure as the record's thrown. In `0.1` the failure's
+`toString()` was appended to the message and no trace was logged.
+
+**Migration:** a log filter or test that matched the failure text in the message matches
+`Failed to <what> during shutdown` and reads the failure from `LogRecord.getThrown()`.
+[Shutdown.closeQuietly](/docs/modules/platform/shutdown#shutdownclosequietly) describes the step.
+
+## 0.2.1
+
+**Modules:** `taffy-metrics`, `taffy-platform`. **Action needed:** no.
+
+`0.2.1` needs no action from a plugin: change the version of the settings plugin and rebuild. Every signature of
+`0.2.0` is still there and no call needs a change. What changes is what is sent and logged, listed below, and each
+addition is unused until a plugin calls it.
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.2.1"
+}
+```
+
+The release changes what a plugin built with [taffy-metrics](/docs/modules/metrics) sends to FastStats and bStats,
+so the plugin's error list and Taffy's usage graph read differently after the upgrade:
+
+| Change | What is sent |
+|---|---|
+| [More of a message is hidden](/docs/modules/metrics#anonymizing) | The user name and password of a URI of any scheme, a UUID in upper case or without dashes, the quoted user and host of a MySQL or MariaDB account, the quoted name after `user` or `role` in a PostgreSQL message, the value of a key such as `password` or `token`, an absolute Unix path and a host name with a common ending are replaced by a placeholder. A jdbc URL with a user name before an `@` is redacted whole. |
+| [The SQL rule needs the start of a statement](/docs/modules/metrics#anonymizing) | A message with the bare word `select`, `insert`, `update` or `delete`, such as `Failed to update balance for shop 12`, is sent as written, where it was cut to `Failed to [sql hidden]`. A statement of another shape, such as `SELECT 1`, is no longer hidden. |
+| [Addresses and numbers no longer split a kind](/docs/modules/metrics#what-faststats-receives) | Reports whose messages differ only in an IPv4 address, an IPv6 address, a run of digits or a value the rules hide merge into one error with a count, sent with the message of the first report. Each took one of the 32 kinds of its source before. |
+| [A task that throws under Scheduler is unhandled](/docs/modules/metrics#what-faststats-receives) | The error is sent with `handled` set to `false`, where it was sent as a handled error. It is sent once for its kind and source for the life of the handle, where a repeating task that threw on every run was one error with a count. |
+| [One plugin per server reports the Taffy usage chart](/docs/modules/metrics#the-taffy-usage-chart) | On a server with several plugins built with Taffy `0.2.1` or newer, one of them starts the second FastStats context and the second bStats instance that report `taffy_version`. A plugin built with an older Taffy still starts its own. |
+
+Two more changes are visible on the server and send nothing new:
+
+- `Metrics.shutdown()` waits at most 5 seconds for the final FastStats send, which runs on a daemon thread named
+  `taffy-metrics-final-send`. A chart supplier read during that send runs on that thread. A supplier already may
+  run on any thread, as [the supplier contract](/docs/modules/metrics#the-supplier-contract) states.
+- The first time a source of error reports holds 32 kinds, one warning that names the source is logged on the
+  plugin's logger. Reports of a further kind were dropped with no log line.
+
+Three additions are there for a plugin that wants them:
+
+- `MetricsBuilder.usageChart(false)` leaves the Taffy usage chart off for that plugin alone, such as from a key of
+  its own in the plugin's config. [Turning the chart off](/docs/modules/metrics#turning-the-chart-off) shows it.
+- `ErrorReports.reportUnhandled` reports an error the plugin rethrows or lets escape, and FastStats receives it
+  with `handled` set to `false`.
+- `ErrorReports.install(handle, unhandled)` installs one handler for each of the two kinds of report. A plugin that
+  installed a target of its own after `start()` with the one-handler `install` and passes every report to
+  `Metrics.report` still receives each report, and a `Scheduler` failure it passes on is sent as a handled
+  error, as in `0.2.0`. To send it as unhandled, install two handlers and pass the second one's reports to
+  `Metrics.reportUnhandled`, as [The error sink has one target](/docs/modules/metrics#the-error-sink-has-one-target)
+  shows.
+
+## 0.2.2
+
+**Modules:** `taffy-comficonf`. **Action needed:** yes, for a plugin whose own test expects `applied` from a live-only apply while a restart-only change waits.
+
+`0.2.2` needs no action from a plugin: change the version of the settings plugin and rebuild. Every signature of
+`0.2.1` is still there and no call needs a change. Every change is in [taffy-comficonf](/docs/modules/comficonf),
+and each addition is unused until a plugin calls it.
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.2.2"
+}
+```
+
+A server owner who edits a plugin's settings through a `YamlFileProvider` sees one difference in the ComfiConf
+editor:
+
+| Change | What the owner sees |
+|---|---|
+| [Every waiting restart-only field is reported](/docs/modules/comficonf#restart-only-fields) | A save that changes only live fields is answered as saved with a restart required, with the paths that wait, for as long as a field declared `restartRequired()` differs from the value the file held when the provider was built. It was answered as applied, although a restart-only change of an earlier save, or of an edit of the file by hand, still waited. Once the file holds the startup values again, the answer is applied. A change of the save itself inside an object list is still reported as waiting even when its new value equals the startup value, as before. |
+
+A plugin's own test that expects `applied` from a live-only apply after a restart-only change now receives
+`savedRestartRequired` with the waiting paths.
+
+Three more changes are visible on the server and none of them needs a change in the plugin:
+
+- `ComfiConfRegistration.register` refuses a bridge whose `ComfiConfApi.apiVersion()` is lower than the
+  `ComfiConfApi.API_VERSION` Taffy is compiled against. `ComfiConfConnection.connect` then gives `API_MISSING` and
+  logs the one warning that asks the owner to update ComfiConf, with both versions in it. Such a bridge was noticed
+  only when a call reached a class or method it lacks. [At enable](/docs/modules/comficonf#at-enable) lists the
+  checks.
+- `ComfiConfConnection.connect` reads the link's `resourceId()` once, and `ComfiConfConnection.resourceId()` returns
+  that id. A `ComfiConfLink` of the plugin's own that throws from `resourceId()` is closed and gives `FAILED` with
+  one warning and a report under `hook.comficonf`, where the error left `connect`. The link
+  `ComfiConfRegistration.register` returns never throws there.
+- `YamlFileProvider.read()`, the first read of `apply` and the read of `build` hold the lock
+  `ComfiConfConnection.lockFor(file)` gives while a resource is registered, so none of them sees a file the plugin
+  has written in part. A plugin that holds that lock around its own writes, as
+  [Reloads and the plugin's own writes](/docs/modules/comficonf#reloads-and-the-plugins-own-writes) shows, changes
+  nothing.
+
+Two additions are there for a plugin that wants them:
+
+- `YamlFileProvider.Builder.notLoadedMessage(String)` sets the message the editor shows when the file was saved and
+  the plugin could not load it, so it can name the plugin's reload command.
+  [The apply result](/docs/modules/comficonf#the-apply-result) shows it.
+- `YamlFileProvider.Builder.backups(BackupPolicy)` sets the folder that receives the backups of the file and the
+  number kept. Without it the 10 newest stay in the `backups` folder beside the file, as before. Each backup is a
+  full copy of the file, secrets included, as [What the bridge calls](/docs/modules/comficonf#what-the-bridge-calls)
+  states.
+
+The docs of this release also describe a move that needs no new Taffy version and has no changelog entry: a
+plugin that still reads `JavaPlugin.getConfig()` beside a `ConfigHolder` keeps old values after a reload and after
+a save in the editor.
+[Moving a plugin off getConfig()](/docs/modules/config/moving-off-getconfig) describes the move and what
+the server owner sees after it.

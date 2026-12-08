@@ -3,6 +3,8 @@ title: taffy-platform
 description: The base module every other Taffy module builds on, with Folia-safe scheduling, shutdown helpers, MiniMessage text and language files, item builders and item sources, a guard that keeps a plugin's items out of vanilla recipes, durations, rate-limited logging, a diagnostics report and its file with recent log lines, and a Discord webhook.
 ---
 
+<ModuleHeader module="platform" />
+
 `taffy-platform` holds the classes a Paper plugin needs before it needs anything else. Every other Taffy
 runtime module (all but `taffy-test`) depends on it through `api`, so a plugin that uses `taffy-config`,
 `taffy-storage` or any other runtime module already has it on its classpath.
@@ -66,8 +68,6 @@ dependencies {
     implementation(alaz.taffy.platform)
 }
 ```
-
-The published coordinates are `so.alaz.taffy:taffy-platform:0.4.20`.
 
 `Text` uses PlaceholderAPI and MiniPlaceholders when they are installed. Neither is bundled, and the plugin needs
 no compile dependency on them. A plugin described by `paper-plugin.yml` sees another plugin's classes only when it

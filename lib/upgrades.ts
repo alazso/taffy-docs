@@ -1,0 +1,211 @@
+/** A part of Taffy a release can change: a module, the Gradle plugins, the catalog or the server support. */
+export type UpgradeModule =
+  | 'taffy-platform'
+  | 'taffy-config'
+  | 'taffy-storage'
+  | 'taffy-gui'
+  | 'taffy-hooks'
+  | 'taffy-metrics'
+  | 'taffy-comficonf'
+  | 'taffy-test'
+  | 'Gradle plugins'
+  | 'alaz catalog'
+  | 'supported servers';
+
+export interface UpgradeRelease {
+  version: string;
+  /** The release's section of the upgrade guide, without the base path. */
+  href: string;
+  modules: UpgradeModule[];
+  /** Whether some plugin has to change its source, build or files to move to this release. */
+  action: boolean;
+  /** The plugins that have to act, as the end of a sentence. Present exactly when `action` is true. */
+  who?: string;
+}
+
+/** The release line the upgrade guide starts from. */
+export const upgradeBaseline = '0.1';
+
+/**
+ * Every release after the baseline, oldest first. Each record repeats the line under the heading of its
+ * section and its row of the table in content/docs/upgrading-from-0-1/index.mdx.
+ */
+export const upgrades: UpgradeRelease[] = [
+  {
+    version: '0.2.0',
+    href: '/docs/upgrading-from-0-1/0-2#020',
+    modules: ['taffy-platform', 'Gradle plugins', 'alaz catalog', 'supported servers'],
+    action: true,
+    who: 'every plugin',
+  },
+  {
+    version: '0.2.1',
+    href: '/docs/upgrading-from-0-1/0-2#021',
+    modules: ['taffy-metrics', 'taffy-platform'],
+    action: false,
+  },
+  {
+    version: '0.2.2',
+    href: '/docs/upgrading-from-0-1/0-2#022',
+    modules: ['taffy-comficonf'],
+    action: true,
+    who: 'a plugin whose own test expects applied from a live-only apply while a restart-only change waits',
+  },
+  {
+    version: '0.3.0',
+    href: '/docs/upgrading-from-0-1/0-3#030',
+    modules: ['taffy-gui', 'taffy-hooks'],
+    action: true,
+    who: 'every plugin that builds a Menus, and the other plugins the table names',
+  },
+  {
+    version: '0.3.1',
+    href: '/docs/upgrading-from-0-1/0-3#031',
+    modules: ['taffy-hooks', 'taffy-platform'],
+    action: true,
+    who: 'a plugin that waits for CustomItems.ready()',
+  },
+  {
+    version: '0.3.2',
+    href: '/docs/upgrading-from-0-1/0-3#032',
+    modules: ['taffy-hooks', 'taffy-storage'],
+    action: true,
+    who: 'a plugin that calls the Vault economy off the thread thread(player) names, or writes to LuckPerms on a server thread',
+  },
+  {
+    version: '0.4.0',
+    href: '/docs/upgrading-from-0-1/0-4-0#040',
+    modules: ['taffy-storage', 'taffy-config', 'taffy-hooks', 'taffy-platform'],
+    action: true,
+    who: 'every plugin that builds a StorageSettings with new, and the other plugins the table names',
+  },
+  {
+    version: '0.4.1',
+    href: '/docs/upgrading-from-0-1/0-4-1-to-0-4-10#041',
+    modules: ['Gradle plugins', 'taffy-platform', 'taffy-config', 'taffy-test'],
+    action: true,
+    who: 'a build on a Gradle older than 9.2.0, a plugin that leaves Taffy in so.alaz.taffy, and the other builds and tests the table names',
+  },
+  {
+    version: '0.4.2',
+    href: '/docs/upgrading-from-0-1/0-4-1-to-0-4-10#042',
+    modules: ['Gradle plugins', 'taffy-gui', 'taffy-metrics'],
+    action: true,
+    who: 'a build whose group is so.alaz.taffy or a package inside it, and the other plugins the table names',
+  },
+  {
+    version: '0.4.3',
+    href: '/docs/upgrading-from-0-1/0-4-1-to-0-4-10#043',
+    modules: ['taffy-gui', 'taffy-hooks', 'taffy-metrics', 'Gradle plugins'],
+    action: true,
+    who: 'a plugin that passes the literal null to Prompts.ask, Prompts.askLater or new Prompts(...), has a switch expression over PromptMode with no default branch, or lists a runtime library beside a loader: key that has no value',
+  },
+  {
+    version: '0.4.4',
+    href: '/docs/upgrading-from-0-1/0-4-1-to-0-4-10#044',
+    modules: ['taffy-platform'],
+    action: false,
+  },
+  {
+    version: '0.4.5',
+    href: '/docs/upgrading-from-0-1/0-4-1-to-0-4-10#045',
+    modules: ['taffy-platform', 'taffy-test', 'taffy-gui', 'Gradle plugins'],
+    action: false,
+  },
+  {
+    version: '0.4.6',
+    href: '/docs/upgrading-from-0-1/0-4-1-to-0-4-10#046',
+    modules: ['taffy-platform'],
+    action: false,
+  },
+  {
+    version: '0.4.7',
+    href: '/docs/upgrading-from-0-1/0-4-1-to-0-4-10#047',
+    modules: ['taffy-hooks', 'taffy-platform'],
+    action: true,
+    who: 'a plugin with a method reference to Text.resolve or Text.plain that has no target type',
+  },
+  {
+    version: '0.4.8',
+    href: '/docs/upgrading-from-0-1/0-4-1-to-0-4-10#048',
+    modules: ['taffy-platform', 'taffy-config', 'Gradle plugins'],
+    action: false,
+  },
+  {
+    version: '0.4.9',
+    href: '/docs/upgrading-from-0-1/0-4-1-to-0-4-10#049',
+    modules: ['taffy-storage', 'taffy-config'],
+    action: false,
+  },
+  {
+    version: '0.4.10',
+    href: '/docs/upgrading-from-0-1/0-4-1-to-0-4-10#0410',
+    modules: ['taffy-metrics', 'taffy-platform', 'taffy-hooks', 'taffy-comficonf', 'taffy-storage', 'taffy-test', 'alaz catalog'],
+    action: true,
+    who: 'a plugin that uses taffy-metrics and pins its own FastStats version',
+  },
+  {
+    version: '0.4.11',
+    href: '/docs/upgrading-from-0-1/0-4-11-and-later#0411',
+    modules: ['taffy-hooks'],
+    action: false,
+  },
+  {
+    version: '0.4.12',
+    href: '/docs/upgrading-from-0-1/0-4-11-and-later#0412',
+    modules: ['taffy-hooks'],
+    action: true,
+    who: 'a plugin that uses CustomItems',
+  },
+  {
+    version: '0.4.13',
+    href: '/docs/upgrading-from-0-1/0-4-11-and-later#0413',
+    modules: ['taffy-hooks'],
+    action: true,
+    who: 'a plugin whose own EconomyProvider declares one of the seven new methods with another return type',
+  },
+  {
+    version: '0.4.14',
+    href: '/docs/upgrading-from-0-1/0-4-11-and-later#0414',
+    modules: ['taffy-config', 'taffy-hooks', 'taffy-platform'],
+    action: false,
+  },
+  {
+    version: '0.4.15',
+    href: '/docs/upgrading-from-0-1/0-4-11-and-later#0415',
+    modules: ['taffy-storage', 'taffy-platform', 'taffy-gui'],
+    action: false,
+  },
+  {
+    version: '0.4.16',
+    href: '/docs/upgrading-from-0-1/0-4-11-and-later#0416',
+    modules: ['taffy-hooks', 'taffy-comficonf'],
+    action: false,
+  },
+  {
+    version: '0.4.17',
+    href: '/docs/upgrading-from-0-1/0-4-11-and-later#0417',
+    modules: ['taffy-gui', 'taffy-hooks', 'Gradle plugins'],
+    action: true,
+    who: 'a build that compiles with -Werror and calls Menus.listener(), Prompts.listener() or the EconomyProvider.vault overload that takes a Scheduler.Mode, and the builds the list names',
+  },
+  {
+    version: '0.4.18',
+    href: '/docs/upgrading-from-0-1/0-4-11-and-later#0418',
+    modules: ['supported servers', 'Gradle plugins'],
+    action: true,
+    who: 'a plugin that supports Paper 26.1.2, or runs compileAgainstPaperFloor',
+  },
+  {
+    version: '0.4.19',
+    href: '/docs/upgrading-from-0-1/0-4-11-and-later#0419',
+    modules: ['taffy-platform', 'taffy-test', 'taffy-storage', 'alaz catalog'],
+    action: false,
+  },
+  {
+    version: '0.4.20',
+    href: '/docs/upgrading-from-0-1/0-4-11-and-later#0420',
+    modules: ['taffy-hooks', 'taffy-metrics', 'taffy-platform', 'taffy-storage'],
+    action: false,
+  },
+];
