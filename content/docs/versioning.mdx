@@ -80,6 +80,7 @@ Log lines and exception messages are written for the server owner or for the dev
 
 - the parser messages of `Durations`, `Colors` and `Expiry` and their public `EXPECTED` texts,
 - the `describe()` texts of `HookStatus` and `ComfiConfStatus`,
+- from `0.4.20`, the line `HookStatus.summary` builds from the `describe()` texts of `HookStatus`, such as `Economy: Vault on; PlayerPoints not installed.`,
 - the warning and error shapes of `ConfigReader` and its `describe`,
 - the `StrictYaml` message shapes, such as `<source> is larger than 16 MiB` and `<source> is not valid YAML: <problem> at line <n>, column <m>`,
 - the clause form of the `ConfigLoadException` message (written for the server owner, with no full stop at the end, so it reads after a lead-in),
