@@ -453,3 +453,66 @@ These are the differences to know about:
 The [`alaz` catalog](/docs/gradle-plugins#the-alaz-version-catalog) of `0.4.20` pins the same versions as `0.4.19`.
 Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with FastStats `0.33.0` and bStats
 `3.2.1`.
+
+## 0.4.21
+
+**Modules:** `taffy-platform`, `taffy-hooks`, `taffy-config`, `taffy-gui`. **Action needed:** no.
+
+Change the version of the settings plugin:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.4.21"
+}
+```
+
+Every signature of `0.4.20` is still there. `0.4.21` adds to `taffy-platform`, `taffy-hooks`, `taffy-config` and
+`taffy-gui`, and a plugin that uses none of the additions changes no code to move to it.
+
+`0.4.21` adds, in [`taffy-platform`](/docs/modules/platform/items#recipeguard), `RecipeGuard`, which keeps a
+plugin's own items, such as vouchers, keys and tokens, out of the recipes of the `minecraft` namespace in the
+crafting grid, the crafter and, with `RecipeGuard.Station.SMITHING`, the smithing table. Nothing is guarded until a
+plugin calls `RecipeGuard.protect`. It also adds [`ItemSource`](/docs/modules/platform/items#itemsource), which
+builds the item a reference in a configuration names or gives the `ItemSource.Miss` and a detail, and
+`ItemSource.vanilla()`, which reads `serialized:` references and `minecraft:` references in `/give` syntax, such as
+`minecraft:diamond_sword[minecraft:max_stack_size=1]`, with no item plugin.
+
+`0.4.21` makes `CustomItems` of [`taffy-hooks`](/docs/modules/hooks/custom-items#as-an-itemsource) an
+`ItemSource`: `lookup` gives the item or the miss, and sends a `serialized:` or `minecraft:` reference to
+`ItemSource.vanilla()` and to no item plugin. `build(String)` and `create(String)` are unchanged and still offer
+every reference to the item plugins.
+
+`0.4.21` adds, in [`taffy-config`](/docs/modules/config/config-reader#through-an-itemsource),
+`ItemSpec.build(ItemSource, Material, Function<String, Component>, Logger, Consumer<ConfigProblem>)`, which starts
+the `ItemBuilder` from the item the spec's reference names, through the source the plugin passes, and warns and
+starts from the material of the file, or the fallback, when the source gives no item. `taffy-config` still does not
+depend on `taffy-hooks`.
+
+`0.4.21` adds, in [`taffy-gui`](/docs/modules/gui/layouts#drawing-a-layout-with-a-slot-pattern), `SlotPattern`,
+which reads a menu drawn as rows of characters and gives the slots of each character and a fill path for a list,
+and [layout items that show more than their material](/docs/modules/gui/layouts#item-models-item-references-and-head-textures):
+`ItemLayout.itemModel`, `ItemLayout.reference` and `ItemLayout.headTexture`, with `Menus.Parts.itemSource` for the
+source that builds the item of each reference.
+
+These are the differences to know about:
+
+- `ItemLayout.toString()` ends with `, itemModel=<key>, reference=<reference>, headTexture=<texture>]` after the
+  lore, with `null` for each value the item does not set, and `equals` and `hashCode` take the three values in. Two
+  items that set none of them are equal as on `0.4.20`.
+- `Menus.register` and `Menus.reload` throw `IllegalArgumentException` for a layout item with a reference while the
+  parts have no item source, and a refused reload leaves the layouts as they were. A layout that sets no reference
+  registers and reloads as on `0.4.20`.
+- To tell whether the lang sets the name and lore of an action item with a reference, the menus ask `TextSource.has`
+  at each draw. A plugin's own `TextSource` that keeps the default `has`, which answers `true` for every key, makes
+  such an item read as one whose lang sets its name and lore. For an item without a reference the menus ask nothing
+  new.
+- The menus of `MenuTesting` draw a layout item with an item model, a reference or a head texture as the
+  `Icon.Button` of its material and never ask the item source, because its stack needs a running server.
+  [Testing menus](/docs/modules/gui/testing) lists what else differs from a server.
+- The Javadoc of `SkullBuilder.fromTexture` and `SkullBuilder.fromUrl` now states that the server's
+  `IllegalArgumentException` refuses a `textures` property of more than 32767 characters. The behaviour is that of
+  `0.4.20`; [SkullBuilder](/docs/modules/platform/items#skullbuilder) has the limit.
+
+The [`alaz` catalog](/docs/gradle-plugins#the-alaz-version-catalog) of `0.4.21` pins the same versions as `0.4.20`.
+Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with FastStats `0.33.0` and bStats
+`3.2.1`.
