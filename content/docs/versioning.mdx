@@ -21,7 +21,7 @@ pluginManagement {
 }
 
 plugins {
-    id("so.alaz.taffy.settings") version "0.4.19"
+    id("so.alaz.taffy.settings") version "0.4.20"
 }
 ```
 
@@ -81,6 +81,7 @@ Log lines and exception messages are written for the server owner or for the dev
 - the parser messages of `Durations`, `Colors` and `Expiry` and their public `EXPECTED` texts,
 - the `describe()` texts of `HookStatus` and `ComfiConfStatus`,
 - from `0.4.20`, the line `HookStatus.summary` builds from the `describe()` texts of `HookStatus`, such as `Economy: Vault on; PlayerPoints not installed.`,
+- from `0.4.20`, the lines of a `DiagnosticFile`, such as `Diagnostics of <plugin> <version> at <yyyy-MM-dd HH:mm:ss> <offset>`, `Config <path>`, `cut after the first 256 KiB`, `could not be read: <exception class>` and `Recent log`, and the `RecentLog` entry `<date> <time> <level> could not be formatted: <exception class>`,
 - the warning and error shapes of `ConfigReader` and its `describe`,
 - the `StrictYaml` message shapes, such as `<source> is larger than 16 MiB` and `<source> is not valid YAML: <problem> at line <n>, column <m>`,
 - the clause form of the `ConfigLoadException` message (written for the server owner, with no full stop at the end, so it reads after a lead-in),
@@ -114,7 +115,7 @@ Lists it under `### Deprecated` in the changelog.
 
 | Kind | Version | Published to | When |
 |---|---|---|---|
-| Release | `0.4.19` | `https://repo.alaz.so/releases` | a `v<version>` tag, such as `v0.4.19` |
+| Release | `0.4.20` | `https://repo.alaz.so/releases` | a `v<version>` tag, such as `v0.4.20` |
 | Snapshot | `<next>-SNAPSHOT`, the version in Taffy's `gradle.properties` on `main` | `https://repo.alaz.so/snapshots` | every push to `main` that passes CI |
 
 - `main` carries the next version with the `-SNAPSHOT` suffix.

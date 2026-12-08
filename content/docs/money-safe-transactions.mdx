@@ -5,7 +5,7 @@ description: The rules a plugin follows when a transaction on Storage moves mone
 
 A plugin that keeps balances in [taffy-storage](/docs/modules/storage) relies on a few mechanisms more than other plugins do: when a transaction commits, what a failed commit says, where an effect outside the database runs, and what `close` does to work that is still running. This guide states each of them as a rule and ends with one piece of work that follows all of them. It names no schema of its own beyond the two tables of the example, and it adds no API: it uses only released Taffy types, from `so.alaz.taffy.storage`, with `MinorUnits`, `Scheduler` and `ErrorReports` from `so.alaz.taffy.platform` and `FaultyDataSource` from `so.alaz.taffy.test`.
 
-The page describes `0.4.19` and is written for SQLite storage from `Storage.start`, the one dialect where a single connection carries every write. [What 0.4.19 changes](#what-0419-changes) names the one behaviour that differs in earlier releases, and [One writer on SQLite, several on a server](#one-writer-on-sqlite-several-on-a-server) says what does not carry over to MySQL, MariaDB and PostgreSQL.
+The page describes `0.4.20` and is written for SQLite storage from `Storage.start`, the one dialect where a single connection carries every write. [What 0.4.19 changes](#what-0419-changes) names the one behaviour that differs in releases before `0.4.19`, and [One writer on SQLite, several on a server](#one-writer-on-sqlite-several-on-a-server) says what does not carry over to MySQL, MariaDB and PostgreSQL.
 
 ## The rules
 
@@ -168,7 +168,7 @@ Balances in whole minor units are bound with `Params.integer(long)` and read wit
 When a rollback fails, Storage discards the connection. This applies to both rollbacks Storage makes: the one after work that threw, and the one after a failed commit.
 
 - Before `0.4.19`, a rollback that failed was kept only as a suppressed exception of the failure, and the connection went back to its pool. If the pool's own rollback failed as well, the next piece of work got that connection with the earlier transaction still open, and its commit wrote both.
-- From `0.4.19`, the physical connection beneath its HikariCP pool is closed and never used again, and the pool drops it and opens another for the next piece of work. A warning that names the plugin is logged, and the failure of the rollback is reported once to the plugin's `ErrorReports` under the source `storage`. Neither happens for a connection that was already closed when the rollback failed, as after a restart of the database: it is discarded without a warning or a report.
+- From `0.4.19`, the physical connection beneath its HikariCP pool is closed and never used again, and the pool drops it and opens another for the next piece of work. A warning that names the plugin is logged, and the failure of the rollback is reported once to the plugin's `ErrorReports` under the source `storage`. Neither happens for a connection that is closed once its rollback has failed, as after a restart of the database: it is discarded without a warning or a report.
 - What the caller sees is unchanged: the future fails with what the work threw, or with the `CommitUnknownException`, and the failure of the rollback is a suppressed exception of it.
 - A rollback that succeeds changes nothing. The connection is reused as before.
 
