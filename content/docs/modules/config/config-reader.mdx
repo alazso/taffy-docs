@@ -259,6 +259,18 @@ The enchantment and trim keys are looked up in the registries of the server at t
 
 The methods need a running server. `overMaterial` and `overStack` read only the registries and change nothing, so they may be called on any thread, on Folia too. `build` keeps that rule, except for the lookup, which keeps the rule of its source. `ItemBuilder.build()` keeps its own rule.
 
+Before `0.4.21`, Taffy does not build an item from the reference. A plugin on an earlier version, or one that builds the stack itself, builds the base stack, here through [`CustomItems`](/docs/modules/hooks/custom-items), and passes it to `overStack`:
+
+```java
+String reference = spec.reference();
+ItemStack base = reference == null ? null
+    : ItemBuilder.isSerialized(reference) ? ItemBuilder.deserialize(reference)
+    : customItems.create(reference);
+ItemBuilder builder = base == null
+    ? spec.overMaterial(Material.PAPER, text::render, logger, problems::add)
+    : spec.overStack(base, text::render, logger, problems::add);
+```
+
 #### Through an ItemSource
 
 <Since version="0.4.21" />
@@ -329,18 +341,6 @@ The detail is the text the source gives. For a `minecraft:` reference that `Item
 Every miss is a warning, `NOT_READY` included. A plugin whose items come from an item plugin that is still loading at enable, such as CraftEngine, builds them once `source.ready()` is `true`, or builds them again from the [callback of `CustomItems.detect`](/docs/modules/hooks/custom-items#when-an-item-plugin-loads-or-reloads-its-items) when the item plugin has loaded, so an item does not stay at its fallback.
 
 `build` throws `NullPointerException` when an argument is `null` or the source returns `null`. Anything else `source.lookup` throws passes on unchanged, and no problem is reported for it.
-
-Before `0.4.21`, Taffy does not build an item from the reference. A plugin on an earlier version, or one that builds the stack itself, builds the base stack, here through [`CustomItems`](/docs/modules/hooks/custom-items), and passes it to `overStack`:
-
-```java
-String reference = spec.reference();
-ItemStack base = reference == null ? null
-    : ItemBuilder.isSerialized(reference) ? ItemBuilder.deserialize(reference)
-    : customItems.create(reference);
-ItemBuilder builder = base == null
-    ? spec.overMaterial(Material.PAPER, text::render, logger, problems::add)
-    : spec.overStack(base, text::render, logger, problems::add);
-```
 
 ## Problems as records
 
