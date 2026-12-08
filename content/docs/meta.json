@@ -1,4 +1,4 @@
 {
   "title": "Taffy",
-  "pages": ["index", "getting-started", "gradle-plugins", "consuming-by-coordinates", "modules", "porting-a-jdbc-store", "money-safe-transactions", "versioning", "upgrading-from-0-1"]
+  "pages": ["index", "quickstart", "getting-started", "gradle-plugins", "consuming-by-coordinates", "modules", "porting-a-jdbc-store", "money-safe-transactions", "versioning", "upgrading-from-0-1"]
 }

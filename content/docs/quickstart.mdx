@@ -1,0 +1,172 @@
+---
+title: Quickstart
+description: Build a Paper plugin that shades one Taffy module, from an empty directory to a jar on a server, in six small files.
+---
+
+This page builds the smallest plugin that uses Taffy: one module, `taffy-platform`, and one repeating task. It takes six files and one command. [Getting started](/docs/getting-started) is the longer tutorial, with a config file, metrics and a test.
+
+You need a Java 25 JDK on the machine, and a Paper 26.1.2 (build 66 or newer) or Folia 26.3 (build 8 or newer) server to run the jar on.
+
+<Steps>
+<Step>
+
+### Add the Gradle wrapper
+
+In an empty directory, create an empty `settings.gradle.kts`, then run a Gradle installed on the machine once:
+
+```bash
+gradle wrapper --gradle-version 9.9.3
+```
+
+Without an installed Gradle, copy `gradlew`, `gradlew.bat` and `gradle/wrapper` from another project, as [Getting started](/docs/getting-started#add-the-gradle-wrapper) describes. The Taffy Gradle plugins need Gradle 9.2.0 or newer.
+
+</Step>
+<Step>
+
+### Apply the Taffy settings plugin
+
+```kotlin title="settings.gradle.kts"
+pluginManagement {
+    repositories {
+        exclusiveContent {
+            forRepositories(maven("https://repo.alaz.so/releases"))
+            filter { includeGroupAndSubgroups("so.alaz.taffy") }
+        }
+        gradlePluginPortal()
+    }
+}
+
+plugins {
+    id("so.alaz.taffy.settings") version "0.4.20"
+}
+
+rootProject.name = "myplugin"
+```
+
+The settings plugin declares the repositories the build needs and adds the `alaz` version catalog, which holds an alias for each Taffy module and for the Paper API.
+
+</Step>
+<Step>
+
+### Run Gradle on Java 25, and name the plugin
+
+```properties title="gradle/gradle-daemon-jvm.properties"
+toolchainVersion=25
+```
+
+```properties title="gradle.properties"
+group=com.example.myplugin
+version=1.0.0
+```
+
+The Taffy Gradle plugins are Java 25 class files, so Gradle itself runs on Java 25. The group is the plugin's base package: Taffy is relocated under `<group>.libs.taffy` in the jar.
+
+</Step>
+<Step>
+
+### Add the module
+
+```kotlin title="build.gradle.kts"
+plugins {
+    id("so.alaz.taffy.paper-plugin")
+}
+
+dependencies {
+    compileOnly(alaz.paper.api)
+    implementation(alaz.taffy.platform)
+}
+
+coverage {
+    exclusions.add("**/MyPlugin.class")
+}
+```
+
+`so.alaz.taffy.paper-plugin` sets up the Java 25 toolchain and builds one shaded jar. It also puts a test coverage gate on `check`, which fails a build that has classes under the gate and no test. This plugin has one class and no test, so the `coverage` block leaves that class out. [Getting started](/docs/getting-started#apply-the-paper-plugin-conventions) covers the gate.
+
+</Step>
+<Step>
+
+### Write the descriptor and the main class
+
+```yaml title="src/main/resources/paper-plugin.yml"
+name: MyPlugin
+version: "${version}"
+main: com.example.myplugin.MyPlugin
+api-version: "26.1"
+folia-supported: true
+```
+
+```java title="src/main/java/com/example/myplugin/MyPlugin.java"
+package com.example.myplugin;
+
+import java.time.Duration;
+import java.util.logging.Level;
+import org.bukkit.plugin.java.JavaPlugin;
+import so.alaz.taffy.platform.ErrorReports;
+import so.alaz.taffy.platform.Scheduler;
+import so.alaz.taffy.platform.Shutdown;
+
+public final class MyPlugin extends JavaPlugin {
+
+    private final ErrorReports errors = new ErrorReports();
+    private Scheduler scheduler;
+
+    @Override
+    public void onEnable() {
+        errors.install((source, error) -> getLogger().log(Level.WARNING, "Handled error in " + source, error));
+        scheduler = new Scheduler(this, errors);
+
+        Duration minute = Duration.ofMinutes(1);
+        if (!scheduler.repeatingAsync(
+            () -> getLogger().info("Still running"), minute, minute)) {
+            getLogger().warning("The repeating task was not started");
+        }
+    }
+
+    @Override
+    public void onDisable() {
+        if (scheduler != null) {
+            Shutdown.closeQuietly("stop the scheduled tasks", scheduler::close, getLogger(), errors);
+        }
+    }
+}
+```
+
+- [`ErrorReports`](/docs/modules/platform/error-reports) is the plugin's one error sink. Here it writes each report to the log.
+- [`Scheduler`](/docs/modules/platform/scheduler) runs tasks the same way on Paper and Folia. `repeatingAsync` returns `false` once the plugin is disabling.
+- [`Shutdown.closeQuietly`](/docs/modules/platform/shutdown) runs one disable step and logs a failure without stopping the next step.
+
+</Step>
+<Step>
+
+### Build and run
+
+```bash
+./gradlew build
+```
+
+The jar is `build/libs/myplugin-1.0.0.jar`, and it is the only jar there. Copy it into the server's `plugins` folder and start the server. The log shows the plugin enabling, then one line a minute:
+
+```text
+[MyPlugin] Enabling MyPlugin v1.0.0
+[MyPlugin] Still running
+```
+
+The jar carries its own copy of `taffy-platform` under `com/example/myplugin/libs/taffy/`, so the server needs no other jar.
+
+</Step>
+</Steps>
+
+## Next steps
+
+<Cards>
+  <Card title="Getting started" href="/docs/getting-started">
+    The full tutorial: a strict `config.yml`, metrics, a test and a published API module.
+  </Card>
+  <Card title="Without the Gradle plugins" href="/docs/consuming-by-coordinates">
+    Add Taffy to a plugin that keeps its own build.
+  </Card>
+  <Card title="Modules" href="/docs/modules/platform">
+    What each module gives a plugin, starting with `taffy-platform`.
+  </Card>
+</Cards>

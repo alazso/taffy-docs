@@ -13,14 +13,14 @@ export function baseOptions(): BaseLayoutProps {
       {
         type: 'custom',
         children: (
-          <NavButton href="/docs" except="/docs/getting-started">
+          <NavButton href="/docs" except="/docs/quickstart">
             Documentation
           </NavButton>
         ),
       },
       {
         type: 'custom',
-        children: <NavButton href="/docs/getting-started">Getting Started</NavButton>,
+        children: <NavButton href="/docs/quickstart">Quickstart</NavButton>,
       },
       {
         type: 'custom',
