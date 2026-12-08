@@ -166,6 +166,10 @@ for (const name of readdirSync(movedDir).filter((n) => n.endsWith('.json'))) {
   }
 }
 
+// Links that released Taffy jars and the library's CHANGELOG hold, so the page and heading must stay.
+const permanent = JSON.parse(readFileSync(join(root, 'lib', 'permanent-links.json'), 'utf8'));
+for (const link of permanent) checkTarget('lib/permanent-links.json', link, ...split(link));
+
 if (broken.length > 0) {
   console.error(`${broken.length} broken internal link${broken.length === 1 ? '' : 's'}:`);
   for (const line of broken.sort()) console.error(`  ${line}`);
