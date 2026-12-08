@@ -2059,3 +2059,93 @@ version of its own keeps it. The exception is Mockito in a plugin that uses `taf
 | `alaz.oraxen` | `1.220.1` | `1.221.0` |
 | `alaz.craftengine.bukkit`, `alaz.craftengine.core` | `26.10` | `26.11` |
 | `alaz.mockito.core` | `5.24.0` | `5.25.0` |
+
+## 0.4.20
+
+Change the version of the settings plugin:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.4.20"
+}
+```
+
+Every signature of `0.4.19` is still there. `0.4.20` adds to `taffy-hooks`, `taffy-metrics` and `taffy-platform` and
+fixes `taffy-storage` and rule 10 of `Redaction`, and a plugin that uses none of the additions changes no code to
+move to it.
+
+`0.4.20` adds, in [`taffy-hooks`](/docs/modules/hooks#logging-and-charting-the-integrations), the static
+`HookStatus.summary(String label, List<HookStatus> statuses)`, which joins the `describe()` of each status into one
+line for the log, such as `Economy: Vault on; PlayerPoints not installed.`, and never includes a `reason()`, and the
+static `HookStatus.active(Collection<HookStatus> statuses)`, which names each integration that is `ON` or `LOADING`
+once, for a chart.
+
+`0.4.20` adds, in [`taffy-metrics`](/docs/modules/metrics#drilldown-charts), `MetricChart.drilldown(String id,
+Supplier<Map<String, String>> supplier)`, which reports one value under each category, such as the version of each
+integration under its name: bStats receives a `DrilldownPie` and FastStats a string map metric. The other charts
+report as on `0.4.19`. The Javadoc of `MetricChart` now also lists the version of a plugin the plugin integrates with
+among the values a chart may report.
+
+`0.4.20` adds, in [`taffy-platform`](/docs/modules/platform#diagnosticfile), `DiagnosticFile`, which writes a
+`DiagnosticReport`, the plugin's config files with secrets hidden and the recent lines of its log to
+`diagnostics/diagnostics-<yyyy-MM-dd-HH-mm-ss>.txt` in the plugin's data folder, on an async thread, and
+[`RecentLog`](/docs/modules/platform#recentlog), which keeps the newest entries of `Plugin.getLogger()` in memory for
+that file.
+
+These are the differences to know about:
+
+- `Redaction.hide`, `DiagnosticReport.Line.redacted` and the error reports of `taffy-metrics` no longer take the
+  first word or quoted text below a secret key that ends its line as the value of that key. On `0.4.19` they did, so
+  `token:` above `secret: s3cr3t-value` came out as `token:` and `[redacted] s3cr3t-value`. It now comes out as
+  `token:` and `secret: [redacted]`, and `username: root` below an empty `password:` stays as written. Outside a
+  list below the key and the block cases of a key that starts its line, a value written alone on the line below its
+  key is now shown too: `password=` above `hunter2`, `token:` above `abc123` at the key's indentation and
+  `Error, token:` above an indented `abc123` came out with `[redacted]` in place of `hunter2` and `abc123` on
+  `0.4.19`, and now stay as written.
+- They hide the block below a key that holds a secret word and starts its line, when only a `|` or `>` block
+  indicator, a `#` comment or nothing follows its `:`, as one `[redacted]`. On `0.4.19`, `private-key: |` above the
+  lines of a private key came out as `private-key: [redacted]` with every line of the key shown, and
+  `value: s3cr3tvalue` below `token:` as `[redacted] s3cr3tvalue`. Each now comes out as its key's line,
+  `private-key: |` or `token:`, above one indented `[redacted]`. A longer key name with a secret word, such as
+  `tokens-per-player:`, hides its whole section too, and a class name such as `so.alaz.shop.TokenException` at the
+  start of a stack trace starts no block.
+- A list below a secret key also holds each line indented deeper than its first `-`, may start past `#` comment
+  lines below a key that starts its line when its first `-` stands at the key's indentation, and is hidden below a
+  `password:` whose line ends in `\r\n` as below one whose line ends in `\n`. A `#` comment line in which a secret
+  word, a `:`, `=` or `=>` and a `- ` follow each other, such as `# tokens: - x`, now continues the list above it, so
+  the comment lines between the list and it are hidden with the list: `tokens:` above `- abc`, `# plain comment` and
+  `# tokens: - x` came out on `0.4.19` as `tokens:`, `[redacted]`, `# plain comment` and `# tokens: [redacted]`, and
+  now as `tokens:` and one `[redacted]`. Many such comment lines no longer make rule 10 take time that grows with the
+  square of the text's length. [Anonymizing](/docs/modules/metrics#anonymizing) has rule 10 in full and what each
+  change hid or showed before, and `Redaction.rules()` returns the new rule.
+- `Storage.start` no longer commits a migration transaction whose rollback fails. On `0.4.19` storage then switched
+  the connection back to autocommit mode, which on MySQL and MariaDB could write a statement of the migration
+  without its progress record, so the next start ran that statement again. The connection is now closed beneath its
+  pool and the pool drops it, and the start fails with the failure of the migration, which holds the failure of the
+  rollback as a suppressed exception. Nothing is logged or reported for it. On SQLite and PostgreSQL `0.4.19` wrote
+  nothing in this case either.
+  [A migration whose rollback fails](/docs/modules/storage#a-migration-whose-rollback-fails) lists the transactions
+  a migration runs in.
+- After a failed rollback of work, storage logs that it closed the connection and `could not make its connection
+  pool drop it`, in place of the warning that it closed the connection `for good`, in two more cases: a rollback that
+  fails after the HikariCP pool was closed, as in work that outlives the drain of `Storage.close`, and storage from
+  `Storage.over` over a source that is or leads to a `HikariDataSource` when a connection's
+  `unwrap(Connection.class)` returns that connection itself, so closing it hands it back to the pool. In every other
+  case the warning is the one of `0.4.19`, and [Failures](/docs/modules/storage#failures) lists the cases.
+- `CustomItems.detect` builds its `Custom item plugins:` line with `HookStatus.summary`, and the line is the same as
+  on `0.4.19`.
+- The Javadoc of `Params.decimal` now states that the value is unbounded: the method sets no limit on its precision,
+  its scale or its magnitude, so on MySQL, MariaDB and PostgreSQL a value such as `1e999999999` reaches the driver's
+  `setBigDecimal`, and a plugin checks the magnitude of a value it did not compute itself, such as player input.
+  The behaviour is that of `0.4.19`;
+  [Amounts above the money ceiling](/docs/modules/storage#amounts-above-the-money-ceiling) covers the decimal column.
+- The Javadoc of `Relocation` now states that no switch, system property or setting turns the relocation check off,
+  and that a plugin that fails it fixes its build. The behaviour is that of `0.4.19`;
+  [Relocation](/docs/consuming-by-coordinates#relocation) has the rule.
+- The Javadoc of `Storage.async` and `Storage.over` now states when a failed rollback is neither logged nor
+  reported: when the connection is closed once its rollback has failed, which includes a rollback that itself fails
+  with an SQLState or error code that HikariCP reads as a broken connection. The behaviour is that of `0.4.19`.
+
+The [`alaz` catalog](/docs/gradle-plugins#the-alaz-version-catalog) of `0.4.20` pins the same versions as `0.4.19`.
+Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with FastStats `0.33.0` and bStats
+`3.2.1`.
