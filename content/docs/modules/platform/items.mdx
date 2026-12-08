@@ -268,7 +268,10 @@ ItemSource items = reference -> {
 Builds `PLAYER_HEAD` items.
 
 - `SkullBuilder.fromTexture(String base64)` and `SkullBuilder.fromUrl(String url)` are static, synchronous and need
-  no network. `fromUrl` throws `IllegalArgumentException` for a URL holding a double quote or a backslash.
+  no network. `fromUrl` throws `IllegalArgumentException` for a URL holding a double quote or a backslash. Both
+  throw the server's `IllegalArgumentException` when the `textures` property holds more than 32767 characters: the
+  base64 value given to `fromTexture`, or the base64 of `{"textures":{"SKIN":{"url":"<url>"}}}` that `fromUrl`
+  builds.
 - `fromName(String)` and `fromUuid(UUID)` resolve the player's current skin from Mojang on the executor given to
   the constructor and return a `CompletableFuture<ItemStack>`. They complete with a blank head when the lookup fails
   or the executor rejects it.
