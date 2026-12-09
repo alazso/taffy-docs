@@ -128,7 +128,7 @@ A `Frame<S>` is one render. It reads `state()`, `viewer()`, `locale()`, `layout(
 
 | Method | What it places |
 |---|---|
-| `action(action, spec)` | Every enabled layout item with that action the viewer has the permission for. Throws `IllegalArgumentException` for an action the kind does not have. |
+| `action(action, spec)` | Every enabled layout item with that action the viewer has the permission for. Throws `IllegalArgumentException` for an action the kind does not have. From `0.4.21`, an item that names an item model, an item reference or a head texture is drawn as an `Icon.Real`, or as the `Icon.Button` of its material when its reference gives no item and it has no item model, and its reference is asked of the item source of the parts once per item and render, as [Item models, item references and head textures](/docs/modules/gui/layouts#item-models-item-references-and-head-textures) describes. |
 | `list(entries, requestedPage)` | The page of `entries` nearest `requestedPage` in the first `capacity()` list slots. Returns the `Pager.Page` shown. |
 | `list(count, requestedPage, entryAt)` | From `0.3.0`: the same page of a list of `count` entries, asking the `IntFunction<Frame.Entry>` only for the entries on that page, each once and in order. Use it for a long list, so a render builds no icon for a row it does not show. Throws `NullPointerException` when `entryAt` gives `null`. |
 | `capacity()` | How many rows a page shows: the smaller of the page size and the number of list slots. |
@@ -145,7 +145,7 @@ A `Frame<S>` is one render. It reads `state()`, `viewer()`, `locale()`, `layout(
 | `with(TagResolver...)` | Adds placeholders the action's name and lore read. |
 | `lore(List<Component>)` | Lines added after the lang lore. |
 | `glint(boolean)` | The enchantment glint. |
-| `icon(Icon)` | A whole icon that replaces the layout's item and text. |
+| `icon(Icon)` | A whole icon that replaces the layout's item and text. From `0.4.21`, the item source of the parts is then not asked for the item's reference. |
 | `amount(int)` | The stack amount. |
 | `clicks(Set<ClickType>)` | The click types the button acts on, such as `ClickGuard.LEFT_ONLY`. |
 | `exclusively()` | The button is exclusive: a click on it is dropped while the session is busy. See [Exclusive buttons](/docs/modules/gui/click-safety#exclusive-buttons). |

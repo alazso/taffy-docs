@@ -415,6 +415,18 @@
     "module": "gui",
     "package": "so.alaz.taffy.gui"
   },
+  "ItemSource": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "ItemSource.Lookup": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "ItemSource.Miss": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
   "ItemSpec": {
     "module": "config",
     "package": "so.alaz.taffy.config"
@@ -599,6 +611,14 @@
     "module": "platform",
     "package": "so.alaz.taffy.platform"
   },
+  "RecipeGuard": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "RecipeGuard.Station": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
   "Redaction": {
     "module": "platform",
     "package": "so.alaz.taffy.platform"
@@ -650,6 +670,10 @@
   "SkullBuilder": {
     "module": "platform",
     "package": "so.alaz.taffy.platform"
+  },
+  "SlotPattern": {
+    "module": "gui",
+    "package": "so.alaz.taffy.gui"
   },
   "Sounds": {
     "module": "platform",

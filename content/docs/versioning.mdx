@@ -83,6 +83,7 @@ Log lines and exception messages are written for the server owner or for the dev
 - from `0.4.20`, the line `HookStatus.summary` builds from the `describe()` texts of `HookStatus`, such as `Economy: Vault on; PlayerPoints not installed.`,
 - from `0.4.20`, the lines of a `DiagnosticFile`, such as `Diagnostics of <plugin> <version> at <yyyy-MM-dd HH:mm:ss> <offset>`, `Config <path>`, `cut after the first 256 KiB`, `could not be read: <exception class>` and `Recent log`, and the `RecentLog` entry `<date> <time> <level> could not be formatted: <exception class>`,
 - the warning and error shapes of `ConfigReader` and its `describe`,
+- from `0.4.21`, the warning of `ItemSpec.build` for a reference the source gives no item for, `<path> names the item <reference>, which <cause> (<miss>), so <material> is used.`, and the messages of `SlotPattern.of` and `SlotPattern.ordered`, such as `a pattern has 1 to 6 rows, not <n>` and `order position <p> is <character>, which is not in the pattern`,
 - the `StrictYaml` message shapes, such as `<source> is larger than 16 MiB` and `<source> is not valid YAML: <problem> at line <n>, column <m>`,
 - the clause form of the `ConfigLoadException` message (written for the server owner, with no full stop at the end, so it reads after a lead-in),
 - from `0.4.9`, the `ConfigLoader` messages `config.yml is version 3, newer than the version 2 this build knows, so it is not read` and `the step that upgrades config.yml from version 1 failed: <exception class> <message>`,

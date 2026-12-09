@@ -5,13 +5,13 @@ description: Chest menus with layouts from code or the plugin's own files, pagin
 
 <ModuleHeader module="gui" />
 
-`taffy-gui` gives a plugin chest menus. A menu's look (its rows, filler, list slots and items) is a layout the plugin builds in code or reads from its own files, and the menu's code only says what each action does and what the list holds. The module opens every menu on the viewer's entity thread, pages lists, draws a footer with back, page arrows, refresh and close, loads slow data in the background, and keeps the items a menu shows from leaving it. `Prompts` asks a player for one line of text in chat or in an anvil and returns to the menu with the answer. From `0.4.3` it also asks in a Paper dialog (experimental) and, with a `TextRequest`, from a command or a plugin's own screen with no menu to return to. Names and lore come from the plugin's lang files through `Messages` from [taffy-platform](/docs/modules/platform), where a YAML list is one lore line per entry. From `0.3.0`, a plugin that keeps its text elsewhere passes its own [`TextSource`](/docs/modules/gui/text#text-source) in their place.
+`taffy-gui` gives a plugin chest menus. A menu's look (its rows, filler, list slots and items) is a layout the plugin builds in code or reads from its own files, and the menu's code only says what each action does and what the list holds. From `0.4.21`, a layout file can draw the menu as rows of characters that `SlotPattern` reads, and a layout item can show an item model, a player head texture or the item a reference names, such as a custom item through `CustomItems` of [taffy-hooks](/docs/modules/hooks/custom-items#as-an-itemsource). The module opens every menu on the viewer's entity thread, pages lists, draws a footer with back, page arrows, refresh and close, loads slow data in the background, and keeps the items a menu shows from leaving it. `Prompts` asks a player for one line of text in chat or in an anvil and returns to the menu with the answer. From `0.4.3` it also asks in a Paper dialog (experimental) and, with a `TextRequest`, from a command or a plugin's own screen with no menu to return to. Names and lore come from the plugin's lang files through `Messages` from [taffy-platform](/docs/modules/platform), where a YAML list is one lore line per entry. From `0.3.0`, a plugin that keeps its text elsewhere passes its own [`TextSource`](/docs/modules/gui/text#text-source) in their place.
 
 Every type is in `so.alaz.taffy.gui`.
 
 | Area | Types |
 |---|---|
-| Layouts | `MenuLayout`, `ItemLayout`, `PagerLayout`, `MenuKind` |
+| Layouts | `MenuLayout`, `ItemLayout`, `PagerLayout`, `SlotPattern` (from `0.4.21`), `MenuKind` |
 | Drawing | `Icon` (`Icon.Button`, `Icon.Filler`, `Icon.Real`, `Icon.Saved`), `MenuText`, `TextSource`, `Frame` (`Frame.Spec`, `Frame.Entry`), `Pager` (`Pager.Page`) |
 | Runtime | `Menus` (`Menus.Parts`), `Menu`, `MenuSession`, `MenuSettings`, `Route`, `Click`, `ClickHandler`, `ClickGuard`, `Cue`, `ViewMemory` |
 | Text prompts | `Prompts`, `PromptRequest`, `TextRequest`, `Answer` (`Answer.Accept`, `Answer.Retry`, `Answer.Later`), `PromptEnd`, `PromptMode`, `BedrockPlayers` |
@@ -22,7 +22,7 @@ Every type is in `so.alaz.taffy.gui`.
 | Page | Covers |
 |---|---|
 | [Lifecycle](/docs/modules/gui/lifecycle) | Building Menus and Prompts at enable, what a reload changes, what shutdown does on Paper and on Folia, and the sources failures are reported under. |
-| [Layouts](/docs/modules/gui/layouts) | MenuKind and the layout of a menu, with Pager and the footer actions. |
+| [Layouts](/docs/modules/gui/layouts) | MenuKind and the layout of a menu, slot patterns, item models, item references and head textures, with Pager and the footer actions. |
 | [Writing a menu](/docs/modules/gui/writing-a-menu) | Menu, the code side of one menu and the state it shows, and the Icon of each slot. |
 | [Text](/docs/modules/gui/text) | MenuText gives a menu's title and each item's name and lore, from the layout or the lang files. |
 | [Opening menus and threads](/docs/modules/gui/opening) | Opening and drawing menus on the viewer's entity thread, the sound each Cue plays and ViewMemory. |
@@ -32,7 +32,7 @@ Every type is in `so.alaz.taffy.gui`.
 
 ## Setup
 
-The module is `so.alaz.taffy:taffy-gui`, `alaz.taffy.gui` in the catalog. It depends on `taffy-platform` as an API dependency, so `Messages`, `Scheduler`, `EntityThread` and `ErrorReports` come with it.
+The module is `so.alaz.taffy:taffy-gui`, `alaz.taffy.gui` in the catalog. It depends on `taffy-platform` as an API dependency, so `Messages`, `Scheduler`, `EntityThread`, `ErrorReports` and, from `0.4.21`, the `ItemSource` of `Menus.Parts.itemSource` come with it.
 
 ```kotlin title="build.gradle.kts"
 plugins {

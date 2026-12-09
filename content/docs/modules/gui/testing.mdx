@@ -161,4 +161,5 @@ private void tick() {
 - The prompts are always chat prompts with no Bedrock players: the anvil and the dialog need a running server. Their cancel link runs nothing, so a test cancels by typing the cancel word.
 - After an answer, a menu opens only when the player is on their own screen: `player.getOpenInventory()` returns `null`, or a view whose top inventory has the player as its `getHolder(false)`.
 - `Menus.Parts.server()` is not used, so a mocked `Server` with no stubbing is enough.
+- From `0.4.21`, a layout item that names an item model, an item reference or a head texture is drawn as the `Icon.Button` of its material, as an item that names none is, because its stack needs a running server, and the item source of the parts is never asked. `register` and `reload` still refuse an item with a reference while the parts have no item source, as `new Menus(parts)` does, so the parts of a test of such a layout take a source, such as `.itemSource(ItemSource.vanilla())`, which needs no running server until a lookup.
 - Each `MenuTesting` holds one `Menus` and delivers to its listeners only.

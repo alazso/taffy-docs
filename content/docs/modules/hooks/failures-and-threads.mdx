@@ -39,7 +39,7 @@ A `null` argument throws `NullPointerException`, except where a parameter is mar
 | `HologramProvider.displays` | From `0.4.11`. The server thread while the plugin is enabled, normally in `onEnable`, and again after the held provider is closed. |
 | `EconomyProvider.vault` | In `onEnable`, on the first tick, and from `EconomyWatcher` on the thread that fires the service event. |
 | `PlaceholderRegistration.unregister` | The server thread, at the start of `onDisable`, after `ComfiConfConnection.close` when the plugin uses taffy-comficonf. |
-| `CustomItems` calls | The thread that owns the item. |
+| `CustomItems` calls | The thread that owns the item. From `0.4.21`, `lookup` of a blank, `serialized:` or `minecraft:` reference may run on any thread; a custom item reference keeps this rule. |
 | `CustomItems.close` | The server thread, before the plugin detects again. |
 | The items-loaded callback of `CustomItems.detect` | From `0.4.7`. Called by Taffy on the thread the item plugin fires its event on: the server thread on Paper, a ticking thread on Folia. |
 | `EconomyProvider` calls | The thread `thread(UUID)` names. From `0.3.2` `balance`, `has`, `withdraw` and `deposit` of the Vault provider throw `IllegalStateException` on any other thread. From `0.4.7` the PlayerPoints provider names `ThreadTag.ASYNC` for every player and throws `IllegalStateException` on the main thread on Paper and on every region thread and the global region thread on Folia. From `0.4.13` the VaultUnlocked provider names `ThreadTag.GLOBAL` and the ExcellentEconomy provider `ThreadTag.ASYNC`, and each throws `IllegalStateException` on any other kind of thread. |

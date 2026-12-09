@@ -208,4 +208,10 @@ export const upgrades: UpgradeRelease[] = [
     modules: ['taffy-hooks', 'taffy-metrics', 'taffy-platform', 'taffy-storage'],
     action: false,
   },
+  {
+    version: '0.4.21',
+    href: '/docs/upgrading-from-0-1/0-4-11-and-later#0421',
+    modules: ['taffy-platform', 'taffy-hooks', 'taffy-config', 'taffy-gui'],
+    action: false,
+  },
 ];

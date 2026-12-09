@@ -1,6 +1,6 @@
 ---
 title: taffy-platform
-description: The base module every other Taffy module builds on, with Folia-safe scheduling, shutdown helpers, MiniMessage text and language files, item builders, durations, rate-limited logging, a diagnostics report and its file with recent log lines, and a Discord webhook.
+description: The base module every other Taffy module builds on, with Folia-safe scheduling, shutdown helpers, MiniMessage text and language files, item builders and item sources, a guard that keeps a plugin's items out of vanilla recipes, durations, rate-limited logging, a diagnostics report and its file with recent log lines, and a Discord webhook.
 ---
 
 <ModuleHeader module="platform" />
@@ -16,7 +16,7 @@ All classes live in one package, `so.alaz.taffy.platform`.
 | Scheduling | `Scheduler`, `Dispatcher`, `ThreadTag`, `EntityThread`, `EntityUnavailableException` |
 | Shutdown | `TaskGate`, `PendingSettlements`, `Shutdown`, `ErrorReports` |
 | Text | `Text`, `Messages`, `LegacyText` |
-| Items | `ItemBuilder`, `SkullBuilder`, `Items`, `InventoryFit`, `PdcKey`, `Colors`, `Sounds` |
+| Items | `ItemBuilder`, `SkullBuilder`, `Items`, `InventoryFit`, `PdcKey`, `Colors`, `Sounds`; `ItemSource`, `RecipeGuard`, from `0.4.21` |
 | Time | `Durations`, `Expiry`, `CooldownManager` |
 | Amounts | `AmountFormat`, `Amounts`, from `0.4.6`; `MinorUnits`, from `0.4.19` |
 | Players | `PlayerCache`, from `0.4.5` |
@@ -41,7 +41,7 @@ its request on an executor the plugin passes and owns none.
 | [Shutdown](/docs/modules/platform/shutdown) | Shutdown.closeQuietly, TaskGate and PendingSettlements for the disable side of a plugin, and the order to run them in. |
 | [Text](/docs/modules/platform/text) | Renders MiniMessage strings with PlaceholderAPI and MiniPlaceholders into Adventure components, escapes values in templates, and converts legacy codes with LegacyText. |
 | [Messages](/docs/modules/platform/messages) | Serves player messages from lang files in the plugin's data folder, with bundled languages, new keys added to an owner's file, lookup by locale, delivery set in the file and a prefix. |
-| [Items](/docs/modules/platform/items) | ItemBuilder and SkullBuilder, the Items, InventoryFit and PdcKey helpers, and Colors and Sounds parsing. |
+| [Items](/docs/modules/platform/items) | ItemBuilder, ItemSource and SkullBuilder, the Items, InventoryFit and PdcKey helpers, RecipeGuard, and Colors and Sounds parsing. |
 | [Time](/docs/modules/platform/time) | Durations parsing and formatting, Expiry timestamps and CooldownManager. |
 | [Amounts](/docs/modules/platform/amounts) | AmountFormat writes an amount of money for a player, Amounts reads one a player typed, and MinorUnits converts to and from whole minor units, all on BigDecimal. |
 | [PlayerCache](/docs/modules/platform/player-cache) | Keeps one loaded value per online player, from join to quit, with rules for a value that is not loaded yet, a failed load and testing. |

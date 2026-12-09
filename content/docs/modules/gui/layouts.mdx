@@ -1,6 +1,6 @@
 ---
 title: "Layouts"
-description: "MenuKind and the layout of a menu, with Pager and the footer actions."
+description: "MenuKind and the layout of a menu, slot patterns, item models, item references and head textures, with Pager and the footer actions."
 ---
 
 ## MenuKind
@@ -54,7 +54,7 @@ final class MenuLayouts {
 | Type | Factory | Methods that replace a value | Checks |
 |---|---|---|---|
 | `MenuLayout` | `MenuLayout.of(menu, rows)`, with `rows` from 1 to 6: no items, no list, the settings' filler and the lang title | `filler` (nullable: the settings' filler), `pager` (nullable: no list), `items` (a collection, in the order `items()` keeps), `item` (adds one item, or replaces the item of the same id in its place), `title` (nullable: the lang title) | Rows in range, no item id twice, every item slot and list slot inside `rows * 9`. `items()` gives the items keyed by item id, `size()` gives `rows * 9`, `items(action)` the items of one action. |
-| `ItemLayout` | `ItemLayout.of(id, slots, material)`, with `slots` not empty: a shown item with no action, permission, name or lore | `action` (nullable: decoration), `permission` (nullable), `enabled`, `name` (nullable), `lore` (nullable) | At least one slot. |
+| `ItemLayout` | `ItemLayout.of(id, slots, material)`, with `slots` not empty: a shown item with no action, permission, name, lore, item model, item reference or head texture | `action` (nullable: decoration), `permission` (nullable), `enabled`, `name` (nullable), `lore` (nullable), and from `0.4.21` `itemModel` (nullable), `reference` (nullable) and `headTexture` (nullable), see [Item models, item references and head textures](#item-models-item-references-and-head-textures) | At least one slot. From `0.4.21`, a reference that is not blank, a head texture of an accepted form, and not both a reference and a head texture. |
 | `PagerLayout` | `PagerLayout.of(slots)`, the slots in fill order: no empty state | `emptySlot` (nullable), `emptyMaterial` (nullable: `PAPER`) | Slots not empty, each from 0 to 53, none twice, and `emptySlot` one of them. |
 | `MenuSettings` | `MenuSettings.DEFAULTS` | `pageSize`, `filler`, `clickDebounce`, `loadingItem` | See [Click safety](/docs/modules/gui/click-safety). |
 
@@ -66,7 +66,8 @@ The layouts do not check that a material is an item, since that needs a running 
 
 Behaviour of a layout:
 
-- An item with an action is a button the menu draws for that action. An item without one is decoration, drawn as written, with its tooltip hidden when it has no name.
+- An item with an action is a button the menu draws for that action. An item without one is decoration, drawn as written, with its tooltip hidden when it has no name. From `0.4.21`, a decoration whose reference gives an item keeps that item's own name and tooltip.
+- From `0.4.21`, an item shows its material unless it names an item model, an item reference or a head texture, as [Item models, item references and head textures](#item-models-item-references-and-head-textures) describes.
 - An item with a `permission` shows only to viewers who have it, and one with `enabled` false never shows. The permission decides only whether the item is drawn, each time the menu draws. A click is not checked against it, so a viewer who lost the permission since the last draw can still click the button: a handler whose action needs a permission checks it itself.
 - A `name`, `lore` or `title` written in the layout is trusted MiniMessage from the owner and replaces the lang text in every language.
 - `items` keeps its order. Decoration is placed first, then each action when the menu draws it. Where two items share a slot, the one placed later wins.
@@ -180,6 +181,290 @@ final class LayoutFiles {
 ```
 
 The YAML keys of `items` become the item ids, and a YAML section holds no key twice, so no item id is given twice. A missing `slots` list reaches `ItemLayout` as an empty list and is refused with "item `<id>` fills no slot". The plugin writes its default file with `saveResource("menus/warps.yml", false)` and reads it at enable and on reload. [taffy-config](/docs/modules/config) has `YamlFolder` for a plugin that keeps one file per menu in a folder.
+
+### Drawing a layout with a slot pattern
+
+<Since version="0.4.21" />
+
+`SlotPattern` reads a chest menu drawn as rows of characters, so a layout file draws the menu in place of listing slot numbers. `SlotPattern.of(rows)` takes the rows, top row first, and the pattern gives the slots each character stands for:
+
+| Method | Gives |
+|---|---|
+| `slots(char)` | The slots the character is drawn in, in reading order, for `ItemLayout.of`. An empty list for a character the pattern does not hold. |
+| `ordered(String order)` | A fill path for `PagerLayout.of`: the slots of the first character of `order` in reading order, then those of the second, and so on. Not empty, and no slot twice. |
+| `rows()` | The rows, whose number is the `rows` of `MenuLayout.of`. |
+
+Row 1 is the top row and column 1 the leftmost slot of a row, so the character at row `r`, column `c` stands for the slot `(r - 1) * 9 + (c - 1)`, with slots counted from 0 as the menu's inventory counts them. Reading order is row by row from the top, and each row from the left.
+
+A pattern has 1 to 6 rows of exactly 9 characters, each from U+0020 to U+007E: an ASCII letter, digit, symbol or space. No character has a meaning of its own. Each stands for the slots it is drawn in, an upper case and a lower case letter are different characters, and the slots of a character the plugin asks nothing about, such as a space, are left to the rest of the layout and the filler. A pattern is immutable, compares by its rows, calls no server API and may be used on any thread, so a plugin reads it on whatever thread reads its layout files.
+
+```yaml title="menus/shop.yml"
+# Write every row in quotes: YAML reads an unquoted row that starts with # as a comment.
+pattern:
+  - "#########"
+  - "#ooooooo#"
+  - "#ooooooo#"
+  - "###<C>###"
+list: "o"
+items:
+  border:
+    symbol: "#"
+    material: GRAY_STAINED_GLASS_PANE
+  previous:
+    symbol: "<"
+    material: ARROW
+    action: previous-page
+  close:
+    symbol: "C"
+    material: BARRIER
+    action: close
+  next:
+    symbol: ">"
+    material: ARROW
+    action: next-page
+```
+
+This loader reads the file through `ConfigReader` of [taffy-config](/docs/modules/config/config-reader), which collects each problem as a line for the owner:
+
+```java title="PatternFiles.java"
+import org.bukkit.Material;
+import org.jetbrains.annotations.Nullable;
+import so.alaz.taffy.config.ConfigReader;
+import so.alaz.taffy.gui.ItemLayout;
+import so.alaz.taffy.gui.MenuLayout;
+import so.alaz.taffy.gui.PagerLayout;
+import so.alaz.taffy.gui.SlotPattern;
+
+import java.util.ArrayList;
+import java.util.List;
+
+final class PatternFiles {
+
+    static @Nullable MenuLayout layout(String menu, ConfigReader file) {
+        SlotPattern pattern;
+        try {
+            pattern = SlotPattern.of(file.strings("pattern", List.of()));
+        } catch (IllegalArgumentException refused) {
+            file.error("pattern", refused.getMessage(), "write each row of 9 characters in quotes");
+            return null;
+        }
+        PagerLayout list;
+        try {
+            list = PagerLayout.of(pattern.ordered(file.text("list", "o")));
+        } catch (IllegalArgumentException refused) {
+            file.error("list", refused.getMessage(), null);
+            return null;
+        }
+        List<ItemLayout> items = new ArrayList<>();
+        for (String id : file.children("items")) {
+            String at = "items." + id;
+            String symbol = file.requiredText(at + ".symbol", "write the character of the pattern the item fills");
+            if (symbol == null) {
+                continue;
+            }
+            List<Integer> slots = symbol.length() == 1 ? pattern.slots(symbol.charAt(0)) : List.of();
+            if (slots.isEmpty()) {
+                file.error(at + ".symbol", "is " + symbol + ", which is not one character of the pattern", null);
+                continue;
+            }
+            Material material = file.parsed(at + ".material", Material.STONE, "an item such as EMERALD",
+                PatternFiles::material);
+            items.add(ItemLayout.of(id, slots, material)
+                .action(file.strictText(at + ".action", null, "an action such as close")));
+        }
+        return MenuLayout.of(menu, pattern.rows().size()).pager(list).items(items);
+    }
+
+    private static Material material(String name) {
+        Material material = Material.matchMaterial(name);
+        if (material == null) {
+            throw new IllegalArgumentException("unknown material " + name);
+        }
+        return material;
+    }
+}
+```
+
+The plugin builds the reader over the loaded file, as in `new ConfigReader(yaml, "menus/shop.yml", getLogger()::warning)`, and shows `file.errors()` to the owner when the layout is `null` or the list is not empty. `requiredText` gives `null` for a missing or blank symbol and has already added its error, so the item is skipped before `charAt`. An item whose symbol the pattern does not hold is skipped too: `slots` gives an empty list for it, which `ItemLayout.of` refuses with "item `<id>` fills no slot".
+
+`SlotPattern.of` checks the number of rows first, then each row from the top, its characters from column 1 before its length, and `ordered` checks the positions of `order` from the first. Each throws `IllegalArgumentException` for the first problem it finds, and `NullPointerException` for a `null` list, row or order:
+
+| Problem | Message |
+|---|---|
+| No rows, or more than 6 | `a pattern has 1 to 6 rows, not <n>` |
+| A character outside U+0020 to U+007E | `row <r>, column <c> is U+<hex>, not an ASCII letter, digit, symbol or space`, with the code point in upper case hexadecimal digits, at least four, such as `U+0009` for a tab |
+| A row that does not hold 9 characters | `row <r> has <n> characters, not 9`, or `row <r> has 1 character, not 9` |
+| An empty order | `the order is empty` |
+| A character of the order that the pattern does not hold | `order position <p> is <character>, which is not in the pattern` |
+| A character the order names twice | `order position <p> is <character>, which position <q> already names` |
+
+Rows, columns and positions count from 1, and a position counts one code point. A message writes a character from U+0021 to U+007E in single quotes, such as `'o'`, and any other as `U+<hex>`, such as `U+0020` for a space. Through the loader above, the owner reads such a message after the key it comes from:
+
+```text
+pattern row 2 has 8 characters, not 9; write each row of 9 characters in quotes.
+list order position 1 is 'x', which is not in the pattern.
+items.close.symbol is X, which is not one character of the pattern.
+```
+
+`ordered` gives the slots of one character after another, each character's slots in reading order, so a list fills one group of slots before the next: `ordered("ab")` puts every `a` slot before the first `b` slot. A path in any other order is drawn with a character of its own for each step. These rows fill a block of 3 by 3 column by column with `ordered("123456789")`, which gives the slots 0, 9, 18, 1, 10, 19, 2, 11 and 20:
+
+```yaml
+pattern:
+  - "147######"
+  - "258######"
+  - "369######"
+list: "123456789"
+```
+
+YAML changes a row written without quotes:
+
+- An unquoted row that starts with `#` is a comment, so its entry is empty. `ConfigurationSection.getStringList` drops it with no message, and `ConfigReader.strings` drops it with the warning `pattern has an empty entry, which is not a single value, so it is skipped.` The pattern can still be valid with one row fewer, and the menu is then one row shorter.
+- The spaces at either end of an unquoted row are dropped, so the row is short.
+- An unquoted row of digits, such as `000000001`, is read as the number 1.
+
+### Item models, item references and head textures
+
+<Since version="0.4.21" />
+
+A layout item can show more than its material:
+
+| Method of `ItemLayout` | What the item shows |
+|---|---|
+| `itemModel(NamespacedKey)` | The item it shows, its material included, with that item model, set through `ItemMeta.setItemModel`. The server does not check that a resource pack defines the model, and a client without such a model shows the missing model. |
+| `reference(String)` | The item the reference names, such as `nexo:ruby`, `minecraft:diamond_sword[...]` or `serialized:<base64>`, which the item source of the menus builds each time the item is drawn. Its material when the source gives no item. |
+| `headTexture(String)` | A player head with that texture, whatever its material. |
+
+`itemModel()`, `reference()` and `headTexture()` read them back, and each is `null` when it is not set; passing `null` removes it. An item model goes with a reference or a head texture, and applies to the item of the reference and to the head. An item takes a reference or a head texture, not both: the second one set throws `IllegalArgumentException` with `item <id> has both an item reference and a head texture` once its own value passes its checks. `reference` throws it for a blank reference with `item <id> has a blank item reference`, and `headTexture` for the textures [Head textures](#head-textures) lists. `Menus.register` and `Menus.reload` still check the material as an item a slot can show.
+
+```java
+MenuLayout shop = MenuLayout.of("shop", 6).items(List.of(
+    ItemLayout.of("ruby", List.of(13), Material.EMERALD).action("buy").reference("nexo:ruby"),
+    ItemLayout.of("sword", List.of(14), Material.IRON_SWORD).action("buy")
+        .reference("minecraft:diamond_sword[minecraft:enchantment_glint_override=true]"),
+    ItemLayout.of("info", List.of(4), Material.PLAYER_HEAD).name("<gold>Shop")
+        .headTexture("http://textures.minecraft.net/texture/<hash>"),
+    ItemLayout.of("next", List.of(50), Material.ARROW).action(MenuKind.NEXT_PAGE)
+        .itemModel(new NamespacedKey("myshop", "arrow_right"))));
+```
+
+`<hash>` stands for the texture hash of the skin.
+
+#### The item source
+
+The menus build the item of a reference through the [`ItemSource`](/docs/modules/platform/items#itemsource) of `taffy-platform` that `Menus.Parts.itemSource(ItemSource)` sets, and `Menus.Parts.itemSource()` reads it. The parts have no item source by default. `CustomItems` of [taffy-hooks](/docs/modules/hooks/custom-items#as-an-itemsource) is an item source that reads the references of the custom item plugins as well as `minecraft:` and `serialized:` references, and `ItemSource.vanilla()` reads only the last two, for a plugin that does not use `taffy-hooks`:
+
+```java
+items = CustomItems.detect(this, errors, EnumSet.allOf(CustomItemPlugin.class));
+menus = new Menus(Menus.Parts.of(this, messages, scheduler::entity,
+        EntityThread.on(scheduler, getServer()), errors)
+    .layouts(Map.of("shop", shop))
+    .itemSource(reference -> items.lookup(reference)));
+```
+
+`items` is a `volatile CustomItems` field and `shop` the layout above. The menus keep the source they were built with for as long as they exist, so a plugin that detects its custom items again, after `items.close()`, passes a lambda that reads the field at each call, as above. A method reference such as `items::lookup` reads the field once, when it is made. A plugin that detects once passes `.itemSource(items)`, and one without `taffy-hooks` passes `.itemSource(ItemSource.vanilla())`.
+
+`Menus.register` and `Menus.reload` throw `IllegalArgumentException` for an item with a reference while the parts have no item source, such as `item ruby of the shop menu has the item reference nexo:ruby, but the menus have no item source`.
+
+<Callout type="warn" title="Folia">
+The menus ask the source on the viewer's entity thread, which on Folia is the region thread that owns the viewer, and the draws of several viewers may ask it at once. `ItemSource.vanilla()` may be called on any thread. `CustomItems` runs the item plugin on the calling thread, so on Folia the item plugin builds the item on the viewer's region thread.
+</Callout>
+
+#### How an item with a reference is drawn
+
+Each time the menus draw the item, they ask the source for the reference as it was given, with no cache, and show a copy of the item it gives as an `Icon.Real`, at the amount of the spec (1 for a decoration). A spec icon (`Frame.Spec.icon`) replaces the whole icon, and the source is then not asked. The item keeps its own text unless the layout or the lang sets it, and the menu replaces only the text it sets:
+
+- A name the layout's `name` sets, or a `<base>.name` key the lang holds for one of the action's lang key bases, becomes the custom name of the item shown, in place of the name it had.
+- Lore set the same way, followed by the spec's extra lore (`Frame.Spec.lore`), replaces the item's lore. When both are empty, as with `lore: []` in the layout and no extra lore, the item's lore is removed.
+- With a name or lore set, the item's attribute, enchantment and similar detail lines are hidden and its tooltip is shown.
+- With no lore set, the spec's extra lore goes under the item's own lore after a blank line, as under any `Icon.Real`.
+- With neither set, the item keeps the name, lore, detail lines and tooltip the source built.
+- An item model replaces the item's own model, and a spec that glints sets the glint override of the item shown.
+
+So a button with a reference and no name key in the lang shows the item's own name, where a button of a material shows the missing-key marker. A decoration reads no lang key, so only the layout's `name` and `lore` replace its text.
+
+To tell whether the lang sets the name and the lore of a button with a reference, the menus ask, at each draw of the button, `TextSource.has` of the parts whether it holds a `<base>.name` or a `<base>.lore` key for one of the button's lang key bases. A plugin's own `TextSource` that keeps the default `has`, which answers `true` for every key, sets both for every button with a reference whose action has a lang key base, so such a button reads like a plain button with the text the source renders. A source that should leave the item's own text in place overrides `has`. `TextSource.of(messages)` and the `Messages` passed to `Menus.Parts.of` answer from the lang files.
+
+A head texture, an item model on the material, and the material that a reference with an item model falls back to read like the `Icon.Button` of a plain item: the name becomes the custom name of the item shown, the lore with the extra lore replaces its own, its detail lines are hidden, and an item drawn without a name, such as a decoration with no `name`, hides its whole tooltip.
+
+#### When the source gives no item
+
+The item is drawn as if it had no reference: the button of its material, or its material with its item model when it has one. The menus then log:
+
+| The source | Line |
+|---|---|
+| Misses with `ItemSource.Miss.NOT_READY`, as a custom item plugin that is still loading its items does | Nothing. The next draw asks again. |
+| Misses with any other `Miss` | `gui: item <id> of the <menu> menu shows <MATERIAL>: the item reference <reference> gives no item (<MISS>)`, with `: <detail>` after the miss when the source gives a detail, such as `(INVALID: <detail>)` |
+| Gives an empty stack | `gui: item <id> of the <menu> menu shows <MATERIAL>: the item reference <reference> gives an empty stack` |
+| Throws a `RuntimeException`, or gives `null` | `gui: item <id> of the <menu> menu shows <MATERIAL>: the item source failed on the item reference <reference>: <exception>`, with its stack, and the exception is reported to the `ErrorReports` of the parts under `gui.item`. A `null` result is a `NullPointerException` with the message `the item source gave no result for <reference>`. |
+
+The menus log at most one of these lines, and report at most one exception, for each menu, item and reference. A `Menus.reload` that accepts new layouts forgets the lines logged, so a reference that still gives no item is logged again at its next draw. A reference longer than 100 characters is written in these lines, and in the message of `register` and `reload`, as its first 100 characters followed by `...`, and so is a detail in these lines. An `Error` the source throws is not caught and fails the draw. The menus do not draw an open menu again when an item plugin finishes loading: the next draw of the menu, such as the next open or `rerender`, shows the item.
+
+#### Head textures
+
+`headTexture(texture)` takes one of two forms. The menus build the head as `SkullBuilder` of [taffy-platform](/docs/modules/platform/items#skullbuilder) builds it, with no network call. The client fetches the skin, and shows a default skin for a texture it cannot read.
+
+- The URL of a skin: text that starts with `http://` or `https://`, in any letter case, such as `http://textures.minecraft.net/texture/<hash>`, built as `SkullBuilder.fromUrl` builds it.
+- The base64 value of a `textures` property, the `eyJ0ZXh0...` form: text that `Base64.getDecoder()` decodes into text that starts with `{` and holds `"textures"`, built as `SkullBuilder.fromTexture` builds it.
+
+It throws `IllegalArgumentException` for any other texture, and for a texture on an item with a reference. It checks the texture first:
+
+| Texture | Message |
+|---|---|
+| Blank | `item <id> has a blank head texture` |
+| A URL holding a double quote or a backslash | `item <id> has a head texture URL with a double quote or a backslash` |
+| Neither such a URL nor such base64, such as a bare texture hash | `item <id> has a head texture that is neither an http or https URL nor the base64 of a textures property` |
+| One that makes a `textures` property of more than 32767 characters, the most a profile property holds: base64 longer than 32767 characters, or a URL whose property, the URL wrapped in its JSON and encoded in base64, is longer | `item <id> has a head texture that is too long` |
+| A texture of either accepted form on an item with a reference | `item <id> has both an item reference and a head texture` |
+
+#### Reading them from a layout file
+
+The loader of [Reading a layout from the plugin's files](#reading-a-layout-from-the-plugins-files) reads them from three more keys of an item. `item-model` and `reference` are also the names [`ConfigReader.item`](/docs/modules/config/config-reader#items) reads for an item model and a reference:
+
+```yaml
+items:
+  ruby:
+    slots: [13]
+    material: EMERALD
+    action: buy
+    reference: "nexo:ruby"
+    item-model: "myshop:ruby_button"
+  info:
+    slots: [4]
+    material: PLAYER_HEAD
+    name: "<gold>Shop"
+    head-texture: "http://textures.minecraft.net/texture/<hash>"
+```
+
+```java title="LayoutFiles.java"
+items.add(ItemLayout.of(id, item.getIntegerList("slots"), material(item.getString("material")))
+    .action(item.getString("action"))
+    .permission(item.getString("permission"))
+    .enabled(item.getBoolean("enabled", true))
+    .name(item.getString("name"))
+    .lore(item.isList("lore") ? item.getStringList("lore") : null)
+    .itemModel(itemModel(item.getString("item-model")))
+    .reference(trimmed(item.getString("reference")))
+    .headTexture(trimmed(item.getString("head-texture"))));
+```
+
+```java
+private static @Nullable NamespacedKey itemModel(@Nullable String text) {
+    if (text == null) {
+        return null;
+    }
+    NamespacedKey key = NamespacedKey.fromString(text.trim());
+    if (key == null) {
+        throw new IllegalArgumentException("item model " + text + " is not a key such as myshop:ruby_button");
+    }
+    return key;
+}
+
+private static @Nullable String trimmed(@Nullable String text) {
+    return text == null ? null : text.trim();
+}
+```
+
+The two helpers go into `LayoutFiles` with the imports `org.bukkit.NamespacedKey` and `org.jetbrains.annotations.Nullable`. `NamespacedKey.fromString` gives `null` for text that is no key, such as one with an upper case letter, and reads a key with no namespace, such as `ruby_button`, in the `minecraft` namespace. The loader trims a reference because `ItemLayout` keeps it as it is given and the source reads it without trimming: `" minecraft:paper"` is not read as a `minecraft:` reference, and a space after a custom item id reaches the item plugin as part of the id. A reference or head texture written as blank text, such as `""`, is still blank after the trim, and `ItemLayout` refuses it with its message.
 
 ## Pagination and the footer
 

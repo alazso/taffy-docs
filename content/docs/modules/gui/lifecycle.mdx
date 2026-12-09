@@ -29,6 +29,7 @@ From `0.3.0`, `Menus.Parts` is built through `Menus.Parts.of(plugin, text, tasks
 | `server` | `Server` | The server, which creates each menu inventory, tells whether the calling thread owns a player and registers the listeners. | `plugin.getServer()` |
 | `preview` | `NamespacedKey` | The key every shown stack carries. | `new NamespacedKey(plugin, "preview")` |
 | `logger` | `Logger` | The logger handled failures are logged through. | `plugin.getLogger()` |
+| `itemSource` | `ItemSource`, nullable | From `0.4.21`. Builds the item of each layout item's `reference`, such as the plugin's `CustomItems` or `ItemSource.vanilla()`. See [The item source](/docs/modules/gui/layouts#the-item-source). | `null`: `register` and `reload` refuse an item with a reference |
 
 ```java title="WarpsPlugin.java"
 import net.kyori.adventure.key.Key;
@@ -93,7 +94,7 @@ public final class WarpsPlugin extends JavaPlugin {
 }
 ```
 
-`register` throws `IllegalArgumentException` when no layout was given for the menu's id, when a menu is already registered under it, or when the layout does not fit the kind: a kind that shows a list with a layout that has none, or an item whose action is neither one of the kind's actions nor a footer action. `registered(id)` tells whether a menu is registered.
+`register` throws `IllegalArgumentException` when no layout was given for the menu's id, when a menu is already registered under it, or when the layout does not fit the kind: a kind that shows a list with a layout that has none, or an item whose action is neither one of the kind's actions nor a footer action. From `0.4.21` it also throws it when an item of the layout has an item reference while `Menus.Parts.itemSource()` is `null`. `registered(id)` tells whether a menu is registered.
 
 `Menus.shutdown()` runs before `Scheduler.close()`, in the disable order the [taffy-platform](/docs/modules/platform) package states. See [Shutdown](#shutdown) for what it does.
 
@@ -105,7 +106,7 @@ public final class WarpsPlugin extends JavaPlugin {
 | Layouts | `menus.reload(layouts)` | Every menu opened afterwards. Open sessions keep their layout. |
 | Sounds | A new map behind the `sounds` supplier | The next cue played. |
 
-`reload` checks the new map as `register` does and throws `IllegalArgumentException` when a key differs from its layout's menu, a registered menu has no layout, a layout does not fit its kind or, from `0.3.0`, a registered menu's layout holds a material that is not an item. A refused map leaves the layouts as they were:
+`reload` checks the new map as `register` does and throws `IllegalArgumentException` when a key differs from its layout's menu, a registered menu has no layout, a layout does not fit its kind or, from `0.3.0`, a registered menu's layout holds a material that is not an item, or, from `0.4.21`, has an item with an item reference while the parts have no item source. A refused map leaves the layouts as they were. From `0.4.21` a map it accepts also forgets the item references the menus logged, so one that still gives no item is logged again at its next draw:
 
 ```java
 try {
@@ -136,6 +137,7 @@ Every handled failure is logged with its stack through the plugin's logger and r
 | `gui.load` | A load's `source` or `apply` failed. |
 | `gui.render` | A menu failed to draw in a task `openLater` or `rerenderLater` scheduled. From `0.4.15`, also a `step` or a draw of `animate` that threw. |
 | `gui.close` | A menu's `closed` threw. |
+| `gui.item` | From `0.4.21`. The item source threw a `RuntimeException`, or returned `null`, while a layout item with a reference was drawn. Logged and reported once for each menu, item and reference until `Menus.reload` next accepts layouts. |
 | `gui.prompt` | A prompt's answer function threw or returned `null`, the future of an `Answer.Later` failed or completed with `null`, or prompt work on the player's entity thread failed. From `0.4.3`, also a refusal check of a `TextRequest` that threw or whose future failed, and an `accepted` or `ended` step that threw. |
 
 A menu that throws from `render` or `initial` during a direct `open` or `rerender` passes the exception to the caller.
