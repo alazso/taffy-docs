@@ -1,6 +1,6 @@
 ---
 title: taffy-platform
-description: The base module every other Taffy module builds on, with Folia-safe scheduling, shutdown helpers, MiniMessage text and language files, item builders and item sources, a guard that keeps a plugin's items out of vanilla recipes, durations, rate-limited logging, a diagnostics report and its file with recent log lines, and a Discord webhook.
+description: The base module every other Taffy module builds on, with Folia-safe scheduling, shutdown helpers, MiniMessage text and language files, item builders and item sources, a guard that keeps a plugin's items out of vanilla recipes, durations, a leaderboard fed after commit, rate-limited logging, a diagnostics report and its file with recent log lines, weighted random picks, world-name patterns and a Discord webhook.
 ---
 
 <ModuleHeader module="platform" />
@@ -20,6 +20,9 @@ All classes live in one package, `so.alaz.taffy.platform`.
 | Time | `Durations`, `Expiry`, `CooldownManager` |
 | Amounts | `AmountFormat`, `Amounts`, from `0.4.6`; `MinorUnits`, from `0.4.19` |
 | Players | `PlayerCache`, from `0.4.5` |
+| Leaderboards | `Leaderboard`, `LeaderboardSettings`, from `0.4.22` |
+| Random picks | `WeightedPicker`, from `0.4.22` |
+| Worlds | `WorldMatcher`, from `0.4.22` |
 | Logging | `ThrowLog`, `Classes` |
 | Diagnostics | `DiagnosticReport`, `Redaction`, from `0.4.10`; `DiagnosticFile`, `RecentLog`, from `0.4.20` |
 | Commands | `CommandHelpers`, from `0.4.10` |
@@ -43,8 +46,11 @@ its request on an executor the plugin passes and owns none.
 | [Messages](/docs/modules/platform/messages) | Serves player messages from lang files in the plugin's data folder, with bundled languages, new keys added to an owner's file, lookup by locale, delivery set in the file and a prefix. |
 | [Items](/docs/modules/platform/items) | ItemBuilder, ItemSource and SkullBuilder, the Items, InventoryFit and PdcKey helpers, RecipeGuard, and Colors and Sounds parsing. |
 | [Time](/docs/modules/platform/time) | Durations parsing and formatting, Expiry timestamps and CooldownManager. |
-| [Amounts](/docs/modules/platform/amounts) | AmountFormat writes an amount of money for a player, Amounts reads one a player typed, and MinorUnits converts to and from whole minor units, all on BigDecimal. |
+| [Amounts](/docs/modules/platform/amounts) | AmountFormat writes an amount of money for a player, in full or in a compact form such as 1.2k, Amounts reads one a player typed, and MinorUnits converts to and from whole minor units, all on BigDecimal. |
 | [PlayerCache](/docs/modules/platform/player-cache) | Keeps one loaded value per online player, from join to quit, with rules for a value that is not loaded yet, a failed load and testing. |
+| [Leaderboard](/docs/modules/platform/leaderboard) | Ranks ids by a value in memory, fed after commit and reconciled from storage, read without waiting, with the rules for versions, failures and ties. |
+| [Weighted picks](/docs/modules/platform/weighted-picks) | WeightedPicker picks one entry of a list at random in proportion to its weight, with a chance of nothing as an entry of its own. |
+| [World names](/docs/modules/platform/world-names) | WorldMatcher matches a world's name against patterns with * and ?, without regard to case. |
 | [Logging](/docs/modules/platform/logging) | ThrowLog rate-limits warnings about a third party that keeps failing, and Classes checks class presence. |
 | [Diagnostics](/docs/modules/platform/diagnostics) | DiagnosticReport builds the report of a diagnostics command, Redaction hides secrets in it, and DiagnosticFile writes it to a file with recent log lines from RecentLog. |
 | [Commands](/docs/modules/platform/commands) | CommandHelpers: the permission check of a Brigadier node, tab-completion candidates and resolving a typed player name or UUID. |

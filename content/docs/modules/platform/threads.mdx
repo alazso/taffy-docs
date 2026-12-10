@@ -13,6 +13,8 @@ description: The thread rule of every taffy-platform class in one table.
 | `DiagnosticReport` | `build()` runs every section's supplier on the calling thread; a built report is read from any thread |
 | `DiagnosticFile` | a builder is used by one thread; `write` reads and writes on an async thread and its future completes there, or on the thread that refused the task |
 | `PlayerCache` | any thread for `get`, `ready`, `refresh` and `close`; the loader runs on an async thread |
+| `Leaderboard` | from `0.4.22`: `start` while the plugin is enabled, from any thread; every other method and every `Snapshot` method on any thread; the reconcile and the filter run in the board's async task, one run at a time; a reconcile's future may complete on any thread |
+| `WeightedPicker`, `WorldMatcher` | from `0.4.22`: any thread, by several at once; `pick` uses the generator it is passed on the calling thread |
 | `Text`, `Messages` | any thread without a viewer; the player's thread with one; for the `OfflinePlayer` and `Global` methods of `Text`, a thread the asked PlaceholderAPI expansions accept |
 | `Items.giveOrDrop`, `Sounds.play` | the thread that owns the player |
 | `InventoryFit.fits` | the thread that owns the inventory, for live slots |

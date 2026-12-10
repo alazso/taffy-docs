@@ -1,0 +1,90 @@
+---
+title: World names
+description: WorldMatcher tells whether a world's name matches one of a list of patterns with * and ?.
+---
+
+<Since version="0.4.22" />
+
+`WorldMatcher` tells whether a world's name matches one of a list of patterns, such as the worlds an owner lists in
+a configuration file to allow something in:
+
+```yaml title="config.yml"
+allowed-worlds: [spawn, "mine_*"]
+```
+
+```java
+WorldMatcher allowed = WorldMatcher.of(reader.strings("allowed-worlds", List.of("*")));
+
+if (!allowed.matches(player.getWorld().getName())) {
+    player.sendMessage(messages.render(player.locale(), "wrong-world"));
+    return;
+}
+```
+
+## Patterns
+
+A pattern matches the whole name. `*` stands for any run of characters, none included, and `?` for exactly one
+character. Every other character stands for itself.
+
+| Pattern | Matches | Does not match |
+|---|---|---|
+| `spawn` | `spawn`, `Spawn` | `spawn2`, `my_spawn` |
+| `mine_*` | `mine_1`, `Mine_East`, `mine_` | `mine` |
+| `arena_?` | `arena_1` | `arena_`, `arena_10` |
+| `*_nether` | `world_nether`, `mine_nether` | `nether` |
+| `*` | every world | |
+
+- Case is ignored as `String.equalsIgnoreCase` ignores it, whatever the server's locale: `WORLD_NETHER` matches
+  `world_nether`, also on a Turkish system.
+- A character is a code point, so `?` matches one character outside the Basic Multilingual Plane.
+- There is no escape. `*` and `?` are always wildcards, and since each also matches itself, a name that holds one is
+  matched by the pattern that writes it.
+- A pattern is not trimmed: ` spawn`, with a space, does not match `spawn`.
+
+## Names, not keys
+
+Only the name is compared, as `World.getName()` gives it. A new Paper 26.3 server names its worlds `world`,
+`world_nether` and `world_the_end`. Keys such as `minecraft:the_nether` are not compared, and there is no alias for
+an environment, so `world` matches the world named `world` and no other overworld. To cover every nether, list
+`*_nether`.
+
+## Allow lists and block lists
+
+There is no negation in a pattern. A plugin that offers a block list reads a second key and tests it the other way:
+
+```java
+List<String> blockedWorlds = reader.strings("blocked-worlds", List.of());
+WorldMatcher blocked = blockedWorlds.isEmpty() ? null : WorldMatcher.of(blockedWorlds);
+boolean allowedHere = blocked == null || !blocked.matches(world.getName());
+```
+
+`!` at the start of a pattern is reserved and refused, so a later version can give it a meaning without changing
+what an accepted list matches. A `!` anywhere else stands for itself, and `?` matches a world whose name starts with
+`!`.
+
+An empty list is refused, so the plugin decides what an empty list means, every world or an error, before it calls
+`of`.
+
+## Errors
+
+`of` copies the list and checks it: first that it holds a pattern, then each pattern in list order. The first
+problem found throws. Indexes count from 0, as the list does.
+
+| Exception | Message |
+|---|---|
+| `IllegalArgumentException` | `there are no patterns` |
+| `IllegalArgumentException` | `pattern <index> is empty` |
+| `IllegalArgumentException` | `pattern <index> starts with !, which is reserved` |
+| `NullPointerException` | `pattern <index>`, for a `null` pattern |
+
+Two matchers are equal when their patterns are equal, in the same order and case, and `toString()` gives
+`WorldMatcher[patterns=[spawn, mine_*]]`.
+
+## In a condition
+
+The `world` type of [`ConditionRegistry`](/docs/modules/hooks/conditions) still matches a name exactly. A plugin
+that wants patterns there [registers its own `world` type](/docs/modules/hooks/conditions#world-names-with-wildcards).
+
+<ThreadContext of="`of`, `matches` and `patterns`" call="any" />
+
+A matcher is immutable and calls no server API.

@@ -94,6 +94,9 @@ The shutdown classes assume this order, with each step run through `Shutdown.clo
   <Step>`Metrics.shutdown` of [taffy-metrics](/docs/modules/metrics), which stops reporting and makes the final send, so the reports the steps before it raised are sent.</Step>
 </Steps>
 
+From `0.4.22`, a [`Leaderboard`](/docs/modules/platform/leaderboard) needs no step of its own: `Scheduler.close()`
+at step 5 ends its task. Close a board only when the plugin replaces it.
+
 For a plugin that uses only this module:
 
 ```java title="ShopPlugin.java"
