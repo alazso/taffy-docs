@@ -43,7 +43,7 @@ CompletableFuture<Void> addKill(UUID id, String name) {
 
 | Argument of `start` | What it is |
 |---|---|
-| `Scheduler scheduler` | Runs the board's task, a repeating async task every second. `Scheduler.close()` ends it. |
+| `Scheduler scheduler` | Runs the board's task, a repeating async task every second, which ends when the plugin disables. |
 | `ErrorReports errors` | Where a failed reconcile is reported, as `Leaderboard.RECONCILE_SOURCE` (`leaderboard.reconcile`), and a filter that throws, as `Leaderboard.FILTER_SOURCE` (`leaderboard.filter`). |
 | `Logger logger` | Takes the warnings of those failures: the first of each source with its stack, then at most one line a minute for each. |
 | `String name` | The board's name: lower-case letters `a` to `z`, digits, `_` and `-`, not ending in `_`, such as `baltop`. It starts the names of the board's [placeholders](/docs/modules/hooks/placeholders#leaderboard-placeholders) and names the board in its warnings. |
@@ -228,8 +228,8 @@ current order reads storage.
 
 Both are reported as handled errors to [`ErrorReports`](/docs/modules/platform/error-reports). The warnings go
 through a [`ThrowLog`](/docs/modules/platform/logging): the first of each source with its stack, then at most one line
-a minute. An `Error` that the reconcile or the filter throws leaves the task's run, and the scheduler reports it under
-`scheduler.async`.
+a minute. An `Error` that the reconcile or the filter throws leaves the task's run and is reported as a
+[failed task](/docs/modules/platform/scheduler#task-failures).
 
 ## Threads
 
@@ -243,19 +243,19 @@ thread.
 
 ## Life
 
-Start the board in `onEnable`, after the plugin's storage has started. The scheduler refuses a task before
-`onEnable` and while the plugin disables, and `start` then throws `IllegalStateException` with `the scheduler refused
-the task of the leaderboard <name>; start it while the plugin is enabled`.
+Start the board in `onEnable`, after the plugin's storage has started. No task can be scheduled before `onEnable`
+or while the plugin disables, and `start` then throws `IllegalStateException` with `the scheduler refused the task of
+the leaderboard <name>; start it while the plugin is enabled`. The board needs no step of the
+[disable order](/docs/modules/platform/shutdown): `Scheduler.close()` ends its task.
 
-The board needs no step of the [disable order](/docs/modules/platform/shutdown): `Scheduler.close()` ends its task.
 Call `close()` only when the plugin replaces a board, such as on a reload that changes its name. After `close()`,
 `snapshot()` is empty and `record`, `remove` and `settings` change nothing, so a late action after commit, as one that
 ends while the storage closes, is harmless.
 
 ## Testing a plugin that uses it
 
-Start the board on a `mock(Scheduler.class)` that returns a task, capture the runnable it was given, and run it to
-make the board's task run:
+Start the board on a mock that returns a task, capture the runnable it was given, and run it to make the board's
+task run:
 
 ```java
 Scheduler scheduler = mock(Scheduler.class);
