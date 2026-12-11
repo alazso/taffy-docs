@@ -1,5 +1,5 @@
 {
-  "version": "0.4.21",
+  "version": "0.4.22",
   "java": "25",
   "paper": { "minecraft": "26.1.2", "build": "66" },
   "folia": { "minecraft": "26.3", "build": "8" }

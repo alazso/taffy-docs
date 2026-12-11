@@ -1,6 +1,6 @@
 ---
 title: Amounts
-description: AmountFormat writes an amount of money for a player, Amounts reads one a player typed, and MinorUnits converts to and from whole minor units, all on BigDecimal.
+description: AmountFormat writes an amount of money for a player, in full or in a compact form such as 1.2k, Amounts reads one a player typed, and MinorUnits converts to and from whole minor units, all on BigDecimal.
 ---
 
 <Since version="0.4.6" />
@@ -25,6 +25,8 @@ coins.number(new BigDecimal("1250.5"), player.locale());   // 1,250.50
 |---|---|
 | `number(BigDecimal, Locale)` | the number alone, with the digits, the separators and the minus sign of the locale |
 | `format(BigDecimal, Locale)` | the symbol directly before that number; with an empty symbol, the number alone |
+| `compactNumber(BigDecimal, Locale)` | from `0.4.22`, the [compact form](#compact-form) of the amount, such as `1.2k`, without the symbol |
+| `compactFormat(BigDecimal, Locale)` | from `0.4.22`, the symbol directly before the compact form |
 | `checkPattern(String)` | the pattern, or `IllegalArgumentException` with `invalid number pattern '<value>': expected ` followed by `AmountFormat.EXPECTED` |
 
 Use `number` when a language line places the symbol or the currency name itself.
@@ -48,7 +50,8 @@ The text is for display. A rounded number differs from the amount by up to half 
 so the amount to charge is the `BigDecimal`, rounded by the plugin, and never a reading of the shown text.
 `Amounts.parse` is not the inverse of `number`: it refuses the grouping separators written here, and
 the digits and the minus sign of a locale that has its own. `250.5` is written `٢٥٠٫٥٠` for `ar-SA`, and a
-negative amount starts with U+2212 for `sv-SE`, and `Amounts.parse` gives `NOT_A_NUMBER` for both.
+negative amount starts with U+2212 for `sv-SE`, and `Amounts.parse` gives `NOT_A_NUMBER` for both. It does read
+back the [compact form](#compact-form).
 
 `checkPattern` is for a pattern an owner writes in config. It refuses a `null` or blank pattern, one `DecimalFormat`
 refuses, and one that holds `%`, the per mille sign, the currency sign `¤` or `E`, quoted or not: those make
@@ -62,6 +65,57 @@ AmountFormat coins = new AmountFormat(reader.text("currency.symbol", "$"), patte
 
 An `AmountFormat` holds no `DecimalFormat`, which is not thread-safe: each call builds its own, so one
 `AmountFormat` can be used from any thread.
+
+### Compact form
+
+<Since version="0.4.22" />
+
+`compactNumber(BigDecimal, Locale)` writes an amount in a short form for a top list, a scoreboard or a hologram,
+with the `k`, `m` and `b` suffixes that [`Amounts.parse`](#amounts) reads. `compactFormat(BigDecimal, Locale)`
+writes the symbol directly before it, as `format` does.
+
+```java
+AmountFormat coins = new AmountFormat("$", null, economy.scale());
+
+coins.compactFormat(new BigDecimal("1299"), player.locale());      // $1.2k, or $1,2k for a German client
+coins.compactNumber(new BigDecimal("3450000"), player.locale());    // 3.4m
+```
+
+| Amount | `en-US` | `de-DE` |
+|---|---|---|
+| `0`, `0.05`, `-0.05` | `0` | `0` |
+| `12.55` | `12.5` | `12,5` |
+| `999` | `999` | `999` |
+| `1000`, `1099` | `1k` | `1k` |
+| `1299` | `1.2k` | `1,2k` |
+| `999950`, `999999` | `999.9k` | `999,9k` |
+| `3450000` | `3.4m` | `3,4m` |
+| `1000000000` | `1b` | `1b` |
+| `1234500000000` | `1234.5b` | `1234,5b` |
+| `-1299` | `-1.2k` | `-1,2k` |
+
+- Below a thousand the number has no suffix. From a thousand it counts thousands with `k`, from a million millions
+  with `m`, and from a thousand million thousand millions with `b`. There is no larger suffix, so a larger amount
+  keeps `b` with every digit before it and no grouping separator.
+- The number has at most one decimal place and is cut toward zero, never rounded up, so its magnitude is never
+  above the amount's: 1,299 is `1.2k`, never `1.3k`, and 999,999 is `999.9k`, never `1000k` or `1m`. The shown
+  value is closer to zero than the amount by less than a tenth of the unit: 0.1 without a suffix, 100 with `k`,
+  100,000 with `m` and 100,000,000 with `b`. `number` rounds half-even, so the two forms of one amount can differ in
+  their last digit.
+- A decimal place of zero is left out: `1k`, not `1.0k`.
+- The digits are `0` to `9` in every locale, the decimal separator is that of the locale, and the suffixes are in
+  lower case. `ar-SA` gets `1٫2k`, where `number` writes Arabic-Indic digits.
+- A negative amount is `-` followed by the compact form of its magnitude, in every locale, also where `number`
+  writes U+2212: `-1299` is `-1.2k`. An amount below 0.1 in magnitude is `0`, without a minus sign.
+- The pattern and the scale do not apply: every `AmountFormat` writes the same compact number, and `compactFormat`
+  adds its symbol. A currency name from a pattern such as `#,##0.00 'coins'` is not written, so a language line
+  that names the currency uses `compactNumber`.
+
+`Amounts.parse` reads the text of `compactNumber` back in the same locale, for an amount of zero or more with at
+most 70 digits before its decimal point, as the value the text shows: `1.2k` is `1200`, not the `1299` it was
+written for. It refuses the text of another locale (`1,2k` is `GROUPING_SEPARATOR` for `en-US`), a negative amount
+(`NEGATIVE`) and the text of `compactFormat` with a symbol (`$1.2k` is `NOT_A_NUMBER`). The text is for display:
+the amount to charge is still the `BigDecimal`.
 
 ## Amounts
 
@@ -97,6 +151,9 @@ one too unless the locale groups with it.
 | `-5`, `-0` | `NEGATIVE` | `NEGATIVE` |
 | `1.5.5k` | `NOT_A_NUMBER` | `GROUPING_SEPARATOR` |
 | `+5`, `1e9`, `1kk`, `1 k`, `0x10`, `k`, `NaN` | `NOT_A_NUMBER` | `NOT_A_NUMBER` |
+
+From `0.4.22`, `parse` reads back the [compact form](#compact-form) that `AmountFormat.compactNumber` writes, in the
+same locale.
 
 The result is an `Amounts.Amount` or an `Amounts.Refused`. `Amount.value()` is exact: the digits are multiplied by
 the suffix with no rounding, so `0.0001k` is `0.1`, and the value keeps every decimal place the player typed, with

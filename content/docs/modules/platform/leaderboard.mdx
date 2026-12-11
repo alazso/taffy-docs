@@ -1,0 +1,282 @@
+---
+title: Leaderboard
+description: Ranks ids by a BigDecimal value in memory, fed after each commit and reconciled from storage, for placeholders, scoreboards and menus that never wait.
+---
+
+<Since version="0.4.22" />
+
+`Leaderboard` ranks ids by a `BigDecimal` value, such as the balance top of an economy or the kill count of a
+minigame, and holds the ranking in memory, so a placeholder, a scoreboard or a menu reads it without waiting. The
+board reads no database and stores nothing: the plugin gives it each committed change, and every stored value
+through a reconcile it passes to `start`.
+
+```java title="ArenaPlugin.java"
+private Leaderboard kills;
+
+@Override
+public void onEnable() {
+    // errors, scheduler and storage are built first
+    kills = Leaderboard.start(scheduler, errors, getLogger(), "kills", LeaderboardSettings.DEFAULTS,
+        (id, value) -> true,
+        () -> storage.read(tx -> tx.query("SELECT id, name, kills FROM " + tx.table("arena_players"),
+            Tx.Binder.NONE,
+            row -> new Leaderboard.Entry(Objects.requireNonNull(row.uuid("id")), row.text("name"),
+                BigDecimal.valueOf(row.integer("kills"))))));
+
+    new PlaceholderExpansionBuilder()
+        .leaderboard(kills, BigDecimal::toPlainString, "-")
+        .register(this, errors, true);
+}
+
+CompletableFuture<Void> addKill(UUID id, String name) {
+    return storage.async(tx -> {
+        tx.update("UPDATE " + tx.table("arena_players") + " SET kills = kills + 1, version = version + 1"
+            + " WHERE id = ?", params -> params.uuid(id));
+        long[] row = tx.queryOne("SELECT kills, version FROM " + tx.table("arena_players") + " WHERE id = ?",
+            params -> params.uuid(id), result -> new long[] {result.integer("kills"), result.integer("version")})
+            .orElseThrow();
+        tx.afterCommit(() -> kills.record(id, name, BigDecimal.valueOf(row[0]), row[1]));
+        return null;
+    });
+}
+```
+
+| Argument of `start` | What it is |
+|---|---|
+| `Scheduler scheduler` | Runs the board's task, a repeating async task every second, which ends when the plugin disables. |
+| `ErrorReports errors` | Where a failed reconcile is reported, as `Leaderboard.RECONCILE_SOURCE` (`leaderboard.reconcile`), and a filter that throws, as `Leaderboard.FILTER_SOURCE` (`leaderboard.filter`). |
+| `Logger logger` | Takes the warnings of those failures: the first of each source with its stack, then at most one line a minute for each. |
+| `String name` | The board's name: lower-case letters `a` to `z`, digits, `_` and `-`, not ending in `_`, such as `baltop`. It starts the names of the board's [placeholders](/docs/modules/hooks/placeholders#leaderboard-placeholders) and names the board in its warnings. |
+| `LeaderboardSettings settings` | The order, ties, sizes and intervals. See [Settings](#settings). |
+| `BiPredicate<UUID, BigDecimal> filter` | Whether an id with its value takes a place, asked at each sort for every id the board holds a value for, such as `(id, value) -> value.signum() > 0`. |
+| `Supplier<CompletableFuture<List<Leaderboard.Entry>>> reconcile` | Starts a read of every value the plugin keeps, with names, and returns its future without waiting, as `Storage.read` does. See [Reconcile](#reconcile). |
+
+A `null` argument throws `NullPointerException` with the parameter's name, and a name that breaks the rule throws
+`IllegalArgumentException` with `invalid leaderboard name '<name>': expected one or more of the letters a to z in
+lower case, the digits, '_' and '-', not ending in '_'`. Nothing is scheduled then.
+
+## Settings
+
+`LeaderboardSettings` holds six values. `LeaderboardSettings.DEFAULTS` holds the defaults, and each copy method
+gives a copy with one value replaced:
+
+```java
+LeaderboardSettings settings = LeaderboardSettings.DEFAULTS
+    .topSize(reader.integer("baltop.size", 10, 1, LeaderboardSettings.MAX_TOP_SIZE))
+    .sortInterval(Duration.ofSeconds(10));
+```
+
+| Value | Default | Range | What it does |
+|---|---|---|---|
+| `order` | `Order.HIGHEST_FIRST` | `HIGHEST_FIRST`, `LOWEST_FIRST` | Which end of the values ranks first. |
+| `ties` | `Ties.ORDINAL` | `ORDINAL`, `SHARED` | Whether equal values share a rank. See [Ties](#ties). |
+| `topSize` | `10` | 1 to 1000 | How many places `top()` lists and the top placeholders reach. |
+| `exactRanks` | `10000` | 1000 to 10000000 | The deepest rank given as a number. A place past it is ranked, but its rank reads as `10000+`. |
+| `sortInterval` | 5 seconds | 1 second to 1 hour | The least time between two sorts while values change. |
+| `reconcileInterval` | 10 minutes | 1 minute to 1 day | The time between two reconciles. |
+
+A value out of its range throws `IllegalArgumentException` with one of these messages, the duration written as
+[`Durations.format`](/docs/modules/platform/time) writes it:
+
+- `top size is 1 to 1000, not <n>`
+- `exact ranks is 1000 to 10000000, not <n>`
+- `sort interval is 1s to 1h, not <duration>`
+- `reconcile interval is 1m to 1d, not <duration>`
+
+Settings are values: two with the same six values are equal, and `toString()` names all six, such as
+`LeaderboardSettings[order=HIGHEST_FIRST, ties=ORDINAL, topSize=10, exactRanks=10000, sortInterval=PT5S,
+reconcileInterval=PT10M]`.
+
+On a reload, pass the new settings to `settings(LeaderboardSettings)`. The board keeps its values, versions and
+names, sorts with the new settings on its next run, and counts the next sort and reconcile from the last ones with
+the new intervals.
+
+## Feeding the board
+
+`record(UUID id, String name, BigDecimal value, long version)` gives the board a committed change of an id's value,
+and `remove(UUID id, long version)` takes an id off the board, such as a closed account. Call them once the change
+has committed, from `Tx.afterCommit`, and never inside the transaction, so a change that rolls back never shows.
+Compute the value and the version inside the work: the transaction is closed when the action runs.
+
+### Versions
+
+On SQLite storage the actions after commit run one at a time in commit order. On MySQL, MariaDB and PostgreSQL they
+run on several threads at once, so two changes of one id can reach the board in either order. The version puts them
+back in order: the board applies a change only when its version is larger than every version it was given for that
+id, so a late change never replaces a newer one, and a repeat of one version is ignored.
+
+A version is a number that grows with each change of the id's value, in the order the changes commit. Any of these
+works:
+
+| Version | How |
+|---|---|
+| A version column | The same `UPDATE` that changes the value increments `version`, as in the example above, and the work reads both back. |
+| A journal sequence | The id of a journal row the change writes after it locks the value's row, such as a ledger entry. |
+| The count itself | For a value that only grows, such as kills or blocks mined, the value is its own version. |
+
+`Long.MIN_VALUE` is refused with `version is Long.MIN_VALUE; expected a larger value`. A time stamp is not a version:
+two changes in one millisecond, or a clock that steps back, break the order.
+
+### Names
+
+A record with a name replaces the name the board shows for the id. A `null` or blank name keeps the one the board
+holds, so a change made while the player is offline can pass `null`. An id the board holds no name for has a `null`
+name in its `Entry`, and the [leaderboard placeholders](/docs/modules/hooks/placeholders#leaderboard-placeholders)
+show the first 8 characters of its id.
+
+A remove keeps the id's version and name: the next sort does not rank the id until a record of a larger version
+gives it a value again. The board keeps each id's version for its whole life, also once the id is removed or a
+reconcile leaves it out, so its memory grows with the number of distinct ids it has seen.
+
+## Reconcile
+
+The reconcile gives the board every value the plugin keeps. It returns every value the filter could rank, with
+names, and not one page of them: an id the read leaves out is not ranked until its next record. The read must
+reflect every change that committed before the reconcile was called.
+
+The board calls the reconcile when it starts and then every reconcile interval, one at a time. The thread that
+completes the future only stores the result. The board's next run applies it in one step, under the lock that
+`record` and `remove` take:
+
+| An id | After the reconcile |
+|---|---|
+| that a record or remove reached while the read ran | keeps what that call gave, and the name it gave, or else the read's name |
+| that the read gives and no call reached | takes the read's value, and the read's name unless that is `null` |
+| that the read leaves out and no call reached | is no longer ranked |
+
+No applied change is lost. The read's values count as of the versions the board holds, so a change still on its way
+that is newer than the held version is applied when it arrives, even when the read already reflected a newer one;
+the next change or reconcile of that id corrects it. A sort follows at once.
+
+Until the first reconcile is applied, the snapshot is empty, so the board never ranks the few ids changed since it
+started as if they were all.
+
+### A failed reconcile
+
+A reconcile fails when it throws or returns `null`, when its future completes exceptionally or with `null`, when the
+list holds a `null` entry (`the reconcile gave a null entry`) or one id twice (`the reconcile gave an id twice`), or
+when it has not completed one reconcile interval after it was called (`the reconcile did not complete within
+<duration>`).
+
+A failed reconcile changes no value, and changes applied while it ran stay applied. It is reported as handled under
+`leaderboard.reconcile` and logged:
+
+```
+The leaderboard baltop could not reconcile its values, so it keeps the ones it holds and reads again in 30s (<cause>).
+```
+
+The next reconcile is called 30 seconds after the failure, and each further failure doubles that delay, up to one
+reconcile interval. A reconcile that succeeds brings the interval back. The late result of a reconcile that ran out
+of time is dropped.
+
+## Reading
+
+`snapshot()` gives the ranking of the last sort. It reads one field and never waits, and a snapshot is replaced as a
+whole, so a reader sees one sort's ranking: never part of one. Keep one snapshot for the things you read of one
+ranking.
+
+```java
+Leaderboard.Snapshot ranking = kills.snapshot();
+for (Leaderboard.Entry place : ranking.top()) {
+    lines.add(ranking.rank(place.id()).getAsInt() + ". " + place.name() + " " + place.value().toPlainString());
+}
+```
+
+| Method of `Snapshot` | Gives |
+|---|---|
+| `top()` | The first places, best first: at most the top size, fewer when fewer ids are ranked. Place `n` is `top().get(n - 1)`. |
+| `rank(UUID id)` | An `OptionalInt` of the id's rank, from 1, when it is ranked at the exact ranks or better; empty past them or when not ranked. |
+| `tracked(UUID id)` | Whether the id is ranked at any depth. |
+| `exactRanks()` | The exact ranks the snapshot was sorted with. |
+
+A sort runs right after a reconcile is applied, right after `settings(...)`, and otherwise when values changed and a
+sort interval has passed since the last sort, so a change shows within about one sort interval.
+
+### Order
+
+Places are ordered by value with `BigDecimal.compareTo`, so `1.0` and `1.00` are equal values, and equal values by
+the text of their ids, `UUID.toString()`, the lower text first in either order. That is the order of
+`ORDER BY value DESC, id` (or `ASC, id`) over a column that holds that text, so a command that reads the top from
+storage lists the same order. It is not the order of `UUID.compareTo`, which compares signed numbers.
+
+`Leaderboard.Entry` compares its value with `BigDecimal.equals`, so two entries of `1.0` and `1.00` differ while the
+board ranks them as equal.
+
+### Ties
+
+| Values | `Ties.ORDINAL` | `Ties.SHARED` |
+|---|---|---|
+| 5 | 1 | 1 |
+| 3 | 2 | 2 |
+| 3 | 3 | 2 |
+| 1 | 4 | 4 |
+
+With `SHARED`, an id past the exact ranks whose value equals that of the last exact rank shares that rank.
+
+### What a snapshot is for
+
+A snapshot is for display. Two changes that commit together, such as both sides of a transfer, reach the board as
+two calls, so one snapshot can hold one of them without the other. A command or an API that promises an exact,
+current order reads storage.
+
+## Failures
+
+| Source | When | What happens |
+|---|---|---|
+| `leaderboard.reconcile` | The reconcile failed or did not complete in time | The values stay, a warning is logged, and the reconcile is called again after 30 seconds, doubling up to one reconcile interval. |
+| `leaderboard.filter` | The filter threw a `RuntimeException` | The last ranking stays, a warning is logged, and the sort runs again one sort interval later. |
+
+Both are reported as handled errors to [`ErrorReports`](/docs/modules/platform/error-reports). The warnings go
+through a [`ThrowLog`](/docs/modules/platform/logging): the first of each source with its stack, then at most one line
+a minute. An `Error` that the reconcile or the filter throws leaves the task's run and is reported as a
+[failed task](/docs/modules/platform/scheduler#task-failures).
+
+## Threads
+
+<ThreadContext of="Every method of `Leaderboard`, `LeaderboardSettings` and `Snapshot`" call="any" />
+
+`start` is called while the plugin is enabled. `record` and `remove` take the board's lock for one
+map update, never wait for a sort or a reconcile and make no server call, so they fit an action after commit. The
+reconcile and the filter run in the board's async task, one run at a time. The reconcile only starts the read, and its
+future may complete on any thread. The filter is thread-safe, does not block, and reads nothing that needs a server
+thread.
+
+## Life
+
+Start the board in `onEnable`, after the plugin's storage has started. No task can be scheduled before `onEnable`
+or while the plugin disables, and `start` then throws `IllegalStateException` with `the scheduler refused the task of
+the leaderboard <name>; start it while the plugin is enabled`. The board needs no step of the
+[disable order](/docs/modules/platform/shutdown): `Scheduler.close()` ends its task.
+
+Call `close()` only when the plugin replaces a board, such as on a reload that changes its name. After `close()`,
+`snapshot()` is empty and `record`, `remove` and `settings` change nothing, so a late action after commit, as one that
+ends while the storage closes, is harmless.
+
+## Testing a plugin that uses it
+
+Start the board on a mock that returns a task, capture the runnable it was given, and run it to make the board's
+task run:
+
+```java
+Scheduler scheduler = mock(Scheduler.class);
+when(scheduler.repeatingAsyncTask(any(), any(), any())).thenReturn(mock(ScheduledTask.class));
+Leaderboard board = Leaderboard.start(scheduler, errors, logger, "kills", LeaderboardSettings.DEFAULTS,
+    (id, value) -> true, () -> CompletableFuture.completedFuture(List.of(entry)));
+ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
+verify(scheduler).repeatingAsyncTask(task.capture(), any(), any());
+
+task.getValue().run();   // calls the reconcile, applies it and sorts
+```
+
+A later `record` is sorted once a sort interval has passed. To make the next run sort at once, call
+`board.settings(board.settings())` before it.
+
+## What it does not do
+
+- It stores nothing. The values live in the plugin's storage; the board only holds a copy to rank.
+- It gives no view of several ids at one instant, as a transaction does.
+- It has no placeholder for a player's own value: the plugin already has a placeholder for that.
+- It has no call that changes only a name. A record with the current value and a new version does.
+
+Next: the [leaderboard placeholders](/docs/modules/hooks/placeholders#leaderboard-placeholders) show a board on a
+scoreboard or a hologram.

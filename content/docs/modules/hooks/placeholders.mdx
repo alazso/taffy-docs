@@ -23,6 +23,7 @@ placeholders = new PlaceholderExpansionBuilder()
 | `playerPrefix(String prefix, BiFunction<Player, String, @Nullable String> handler)` | From `0.4.7`. A [prefix placeholder](#prefix-placeholders) for an online player. |
 | `offlinePrefix(String prefix, BiFunction<OfflinePlayer, String, @Nullable String> handler)` | From `0.4.7`. A prefix placeholder for a player who may be offline. PlaceholderAPI only. |
 | `globalPrefix(String prefix, Function<String, @Nullable String> handler)` | From `0.4.7`. A prefix placeholder with no player. |
+| `leaderboard(Leaderboard board, Function<BigDecimal, @Nullable String> value, String none)` | From `0.4.22`. The [standard placeholders of a leaderboard](#leaderboard-placeholders). |
 | `register(Plugin owner, ErrorReports errors, boolean switchedOn)` | Registers what was added so far, PlaceholderAPI first, and returns the `PlaceholderRegistration`. |
 
 Without `identifier`, the identifier is the owner's name in lower case with only the letters `a` to `z` and digits kept. When that leaves nothing, `register` throws `IllegalStateException`, also when switched off. A name holds only lower case `a` to `z`, digits, `_` and `-`; any other name throws `IllegalArgumentException`. A later placeholder of the same kind and name replaces the earlier one.
@@ -57,6 +58,66 @@ placeholders = new PlaceholderExpansionBuilder()
 - In MiniPlaceholders the prefix is the tag and the rest is its argument: `<shop_keys:vote>`. Several arguments are joined with `:`, so `<shop_keys:a:b>` gives `a:b`. The tag without an argument, `<shop_keys>`, goes to the placeholder registered under that whole name, when there is one, and otherwise gives no value. An offline prefix is not registered with MiniPlaceholders.
 - The rest is text whoever wrote the placeholder chose, which can be a player. Check it against what the plugin knows, such as its crate ids, before using it, and return `null` for anything else.
 - A handler that throws gives no value, and the failure is logged as `The prefix placeholder shop_keys_ failed`, at most once a minute per prefix and apart from a placeholder registered under the whole name `keys`.
+
+## Leaderboard placeholders
+
+<Since version="0.4.22" />
+
+`leaderboard(Leaderboard board, Function<BigDecimal, @Nullable String> value, String none)` adds the standard
+placeholders of a [`Leaderboard`](/docs/modules/platform/leaderboard), under names that start with the board's name.
+`value` gives the text of a value, and `none` is the text for a player the board does not rank and for a place the
+ranking does not reach.
+
+```java
+AmountFormat coins = new AmountFormat("$", null, economy.scale());
+
+placeholders = new PlaceholderExpansionBuilder()
+    .identifier("ledger")
+    .leaderboard(baltop, amount -> coins.format(amount, Locale.US), "-")
+    .register(this, errors, true);
+```
+
+With the identifier `ledger` and the board `baltop`, an owner writes:
+
+| PlaceholderAPI | MiniPlaceholders | Gives |
+|---|---|---|
+| `%ledger_baltop_rank%` | `<ledger_baltop_rank>` | The player's rank in digits, such as `17`, at the exact ranks or better; otherwise empty text. |
+| `%ledger_baltop_rank_display%` | `<ledger_baltop_rank_display>` | The same digits, or the exact ranks followed by `+`, such as `10000+`, for a player ranked past them, or `none` for a player the board does not rank. |
+| `%ledger_baltop_tracked%` | `<ledger_baltop_tracked>` | `true` when the board ranks the player at any depth, otherwise `false`. |
+| `%ledger_baltop_top_<N>_name%` | `<ledger_baltop_top:<N>:name>` | The name of place `N`, or the first 8 characters of its id when the board holds no name. |
+| `%ledger_baltop_top_<N>_value%` | `<ledger_baltop_top:<N>:value>` | The text `value` gives for the value of place `N`. |
+| `%ledger_baltop_top_<N>_rank%` | `<ledger_baltop_top:<N>:rank>` | The rank of place `N` in digits, which is `N` unless ties share a rank. |
+
+| Placeholder | Ranked at the exact ranks or better | Ranked past them | Not ranked | No player (PlaceholderAPI) | A place the ranking does not reach | A rest that is not a place and a field |
+|---|---|---|---|---|---|---|
+| `_rank` | `12` | empty | empty | no value | | |
+| `_rank_display` | `12` | `10000+` | `none` | no value | | |
+| `_tracked` | `true` | `true` | `false` | no value | | |
+| `_top_<N>_name` | the name, or 8 characters of the id | | | answered | `none` | no value |
+| `_top_<N>_value` | the text of `value` | | | answered | `none` | no value |
+| `_top_<N>_rank` | digits | | | answered | `none` | no value |
+
+- The rank, rank display and tracked placeholders are added in the player and the offline form under one name.
+  PlaceholderAPI answers them for any player, online or not, and gives no value when asked without a player.
+  MiniPlaceholders answers them for a player audience. The top placeholders are one global prefix placeholder,
+  `baltop_top`, which needs no player.
+- `N` runs from 1 to the board's top size, written in the digits `0` to `9` with no sign and no leading zero.
+- `_` or `:` separates the place and the field in either backend, so `%ledger_baltop_top_1:name%` and
+  `<ledger_baltop_top:1_name>` work too.
+- A place within the top size that the ranking does not reach gives `none`. Anything else gives no value, so the
+  placeholder shows as written and a typo is easy to see: a place above the top size, another field, an upper case
+  letter, a sign, a leading zero, and the prefix alone, `<ledger_baltop_top>`.
+- `_rank` is empty text when there is no number, for a [condition](/docs/modules/hooks/conditions) that compares
+  it. `_rank_display` is for a line a player reads.
+- Digits are written the same in every locale.
+- `value` runs on the thread that asks for the placeholder, often the server thread or a Folia region thread, so it
+  is thread-safe and does not block. A `null` from it gives no value, and one that throws is logged as for any
+  prefix placeholder.
+- Each placeholder reads the board's snapshot once and never waits. A name and a value on one line can come from
+  two snapshots when a sort ran between them.
+- Before the board's first reconcile, every place gives `none`, `_rank` is empty, `_rank_display` is `none` and
+  `_tracked` is `false`.
+- A later placeholder of the same kind and name replaces one of these, as for any placeholder.
 
 ## PlaceholderCache
 

@@ -214,4 +214,10 @@ export const upgrades: UpgradeRelease[] = [
     modules: ['taffy-platform', 'taffy-hooks', 'taffy-config', 'taffy-gui'],
     action: false,
   },
+  {
+    version: '0.4.22',
+    href: '/docs/upgrading-from-0-1/0-4-11-and-later#0422',
+    modules: ['taffy-platform', 'taffy-hooks'],
+    action: false,
+  },
 ];

@@ -1,0 +1,95 @@
+---
+title: Weighted picks
+description: WeightedPicker picks one entry of a list at random, with a chance in proportion to its weight.
+---
+
+<Since version="0.4.22" />
+
+`WeightedPicker<T>` picks one entry of a list at random, each entry with a chance in proportion to its weight, such
+as one reward set of a voucher or one prize of a crate. Build the picker once, when the plugin reads its
+configuration, and pick from it as often as it needs:
+
+```java
+record RewardSet(double weight, List<String> commands) {
+}
+
+// when the configuration is read
+WeightedPicker<RewardSet> sets = WeightedPicker.of(rewardSets, RewardSet::weight);
+
+// at each redeem, on the thread that handles it
+RewardSet won = sets.pick(ThreadLocalRandom.current());
+```
+
+## Weights
+
+A weight is a `double` of 0 or more. The chance of an entry is its weight over the sum of the weights.
+
+| Weight | What it does |
+|---|---|
+| `0` | The entry stays in `entries()` and is never picked, so an owner switches an entry off without removing it. `-0.0` counts as `0`. |
+| `0.5`, `1`, `90` | A chance in proportion to the weight: weights of 90 and 10 give 90% and 10%. |
+| A negative value, `NaN` or infinity | Refused by `of`. |
+
+`chance(int index)` gives the chance of the entry at an index, from 0 to 1, for a menu or a command that shows it:
+
+```java
+for (int i = 0; i < sets.entries().size(); i++) {
+    lines.add("Set " + (i + 1) + ": " + Math.round(sets.chance(i) * 100) + "%");
+}
+```
+
+`of` reads each weight once, in list order. An entry that changes its weight later keeps the weight it had, so build
+a new picker on a reload.
+
+## Picking
+
+Each `pick` draws one `nextDouble()` from the generator it is passed and gives the first entry with a weight above 0
+whose running sum of weights, its own weight added to those before it, is above the draw times the sum. The
+generator is asked for nothing else, also when one entry holds all the weight.
+
+- On a server thread, pass `ThreadLocalRandom.current()`, called on that thread.
+- In a test, a `java.util.Random` built with a seed gives the same picks on every run.
+- From Kotlin, pass `ThreadLocalRandom.current()` or `kotlin.random.Random.asJavaRandom()`.
+
+Every pick gives an entry: `pick` never returns `null`.
+
+## A chance of nothing
+
+A picker has no "nothing" result of its own. Add an entry that stands for nothing, with the chance of nothing as its
+weight:
+
+```java
+List<Optional<Prize>> entries = new ArrayList<>();
+prizes.forEach(prize -> entries.add(Optional.of(prize)));
+entries.add(Optional.empty());
+
+WeightedPicker<Optional<Prize>> picker = WeightedPicker.of(entries,
+    entry -> entry.map(Prize::weight).orElse(emptyWeight));
+Optional<Prize> won = picker.pick(ThreadLocalRandom.current());
+```
+
+## Several picks
+
+Call `pick` once for each pick. An entry can come up more than once; there is no pick without repeats.
+
+## Errors
+
+`of` copies the list and checks it: first that it holds an entry, then each entry in list order, and last the sum of
+the weights. The first problem found throws. Indexes count from 0, as the list does.
+
+| Exception | Message |
+|---|---|
+| `IllegalArgumentException` | `there are no entries to pick from` |
+| `IllegalArgumentException` | `the weight of entry <index> is <weight>, not a finite number`, for `NaN` and infinity |
+| `IllegalArgumentException` | `the weight of entry <index> is <weight>, below 0` |
+| `IllegalArgumentException` | `the sum of the weights is not finite` |
+| `IllegalArgumentException` | `every weight is 0` |
+| `NullPointerException` | `entry <index>`, for a `null` entry |
+
+`<weight>` is written as `Double.toString` writes it, such as `-1.0` or `NaN`. What the weight function throws
+passes on unchanged.
+
+<ThreadContext of="`of`, `pick`, `chance` and `entries`" call="any" />
+
+A picker is immutable and may be used by several threads at once. `pick` uses the generator it is passed on the
+calling thread, for that call only. It calls no server API.

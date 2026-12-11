@@ -51,7 +51,7 @@ A new registry holds four types. The type name is matched without regard to case
 | Type | Keys | Passes when | Default denial |
 |---|---|---|---|
 | `permission` | `permission` | `Player.hasPermission` is `true` for the node. | `condition.permission` |
-| `world` | `worlds`, a list | The name of the player's world is in the list, written exactly as the world is named. | `condition.world` |
+| `world` | `worlds`, a list | The name of the player's world is in the list, written exactly as the world is named. For `*` and `?`, see [World names with wildcards](#world-names-with-wildcards). | `condition.world` |
 | `papi` | `placeholder`, `operator`, `value` | The placeholder, filled in for the player, compares to `value` as the operator says. | `condition.requirement-not-met` |
 | `region` | `regions`, a list | One of the regions at the player's location is in the list, compared with `String.equalsIgnoreCase`. | `condition.region` |
 
@@ -159,3 +159,39 @@ conditions.register("exp", config -> {
 | `ConditionDenial denial(String key)` | The entry's denial: its `deny` text when it has one, and otherwise the message of `key`. |
 
 `ConditionDenial.result(Player player, TagResolver... values)` gives the denied result, with each value written in the text as `<name>` or `{name}`. An entry with an error denies every player whatever the type returns, and a type that returns `null` without an error is an error of the entry.
+
+### World names with wildcards
+
+<Since version="0.4.22" />
+
+The built-in `world` type matches a name exactly, in its case. A plugin that wants `*` and `?` in the list, with
+case ignored, registers its own type under `world` with [`WorldMatcher`](/docs/modules/platform/world-names), which
+replaces the built-in one:
+
+```java
+conditions.register(ConditionRegistry.WORLD, config -> {
+    Object listed = config.value("worlds");
+    List<String> worlds = config.texts("worlds");
+    ConditionDenial denial = config.denial(ConditionRegistry.WORLD_KEY);
+    if (worlds.isEmpty()) {
+        if (listed == null || listed instanceof List<?> list && list.isEmpty()) {
+            config.error("worlds", listed == null ? "is missing" : "is an empty list", "list at least one world");
+        }
+        return null;
+    }
+    WorldMatcher allowed;
+    try {
+        allowed = WorldMatcher.of(worlds);
+    } catch (IllegalArgumentException refused) {
+        config.error("worlds", "is refused: " + refused.getMessage(), null);
+        return null;
+    }
+    return player -> allowed.matches(player.getWorld().getName())
+        ? ConditionResult.pass()
+        : denial.result(player);
+});
+```
+
+`texts` already reports a value that is not a list, so the type adds an error only for a missing or empty list, and
+for a pattern `WorldMatcher` refuses, such as `conditions[0].worlds is refused: pattern 0 starts with !, which is
+reserved`. `deny` and the `condition.world` message work as with the built-in type.
