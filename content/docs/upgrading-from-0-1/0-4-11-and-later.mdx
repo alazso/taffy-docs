@@ -516,3 +516,38 @@ These are the differences to know about:
 The [`alaz` catalog](/docs/gradle-plugins#the-alaz-version-catalog) of `0.4.21` pins the same versions as `0.4.20`.
 Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with FastStats `0.33.0` and bStats
 `3.2.1`.
+
+## 0.4.22
+
+**Modules:** `taffy-platform`, `taffy-hooks`. **Action needed:** no.
+
+Change the version of the settings plugin:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.4.22"
+}
+```
+
+Every signature of `0.4.21` is still there. `0.4.22` adds to `taffy-platform` and `taffy-hooks`, and a plugin that
+uses none of the additions changes no code to move to it.
+
+`0.4.22` adds, in [`taffy-platform`](/docs/modules/platform/amounts#compact-form), `AmountFormat.compactNumber` and
+`AmountFormat.compactFormat`, which write an amount in a compact form such as `1.2k`, `3.4m` or `1b`, cut toward
+zero to one decimal place, and which `Amounts.parse` reads back in the same locale.
+
+`0.4.22` adds, in [`taffy-platform`](/docs/modules/platform/leaderboard), `Leaderboard` and `LeaderboardSettings`, a
+ranking a plugin feeds from `Tx.afterCommit` and reconciles from its storage, read without waiting. Nothing runs
+until a plugin calls `Leaderboard.start`. It also adds, in
+[`taffy-hooks`](/docs/modules/hooks/placeholders#leaderboard-placeholders), `PlaceholderExpansionBuilder.leaderboard`,
+which adds the standard placeholders of a board.
+
+`0.4.22` adds, in `taffy-platform`, [`WeightedPicker`](/docs/modules/platform/weighted-picks), which picks one entry
+of a list at random with a chance in proportion to its weight, and [`WorldMatcher`](/docs/modules/platform/world-names),
+which tells whether a world's name matches one of a list of patterns with `*` and `?`. The `world` condition type of
+`ConditionRegistry` still matches the name exactly, and
+[a plugin that wants patterns registers its own](/docs/modules/hooks/conditions#world-names-with-wildcards).
+
+The [`alaz` catalog](/docs/gradle-plugins#the-alaz-version-catalog) of `0.4.22` pins the same versions as `0.4.21`.
+Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with FastStats `0.33.0` and bStats
+`3.2.1`.

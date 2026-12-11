@@ -447,6 +447,30 @@
     "module": "test",
     "package": "so.alaz.taffy.test"
   },
+  "Leaderboard": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "Leaderboard.Entry": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "Leaderboard.Snapshot": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "LeaderboardSettings": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "LeaderboardSettings.Order": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "LeaderboardSettings.Ties": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
   "LegacyText": {
     "module": "platform",
     "package": "so.alaz.taffy.platform"
@@ -788,6 +812,14 @@
     "package": "so.alaz.taffy.gui"
   },
   "WebhookPayload": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "WeightedPicker": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "WorldMatcher": {
     "module": "platform",
     "package": "so.alaz.taffy.platform"
   },
