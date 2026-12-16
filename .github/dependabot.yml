@@ -16,6 +16,8 @@ updates:
       # fumadocs-ui is the npm alias npm:@fumadocs/base-ui, which Dependabot does not update, and it requires
       # the exact fumadocs-core version of its own release. Both move together by hand.
       - dependency-name: "fumadocs-core"
+      # fumadocs-mdx imports fumadocs-core APIs newer than its declared peer range, so it moves with core and ui.
+      - dependency-name: "fumadocs-mdx"
 
   - package-ecosystem: github-actions
     directory: /
