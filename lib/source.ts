@@ -8,6 +8,8 @@ import { metaSchema, pageSchema } from 'fumadocs-core/source/schema';
 const docs = defineDocs({
   dir: 'content/docs',
   docs: {
+    // Each page entry holds body, toc and structuredData as values, with no load() to await.
+    async: false,
     schema: pageSchema,
     postprocess: {
       includeProcessedMarkdown: true,
