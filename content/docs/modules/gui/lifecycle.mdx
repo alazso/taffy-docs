@@ -98,6 +98,8 @@ public final class WarpsPlugin extends JavaPlugin {
 
 ## Unregistering a menu
 
+<Since version="0.4.23" />
+
 From `0.4.23`, `menus.unregister(id)` takes a menu out while the plugin runs, such as when the integration the menu shows is switched off. It returns `true` when a menu was registered under the id; an unknown id returns `false` and changes nothing. It may be called from any thread. The id is free afterwards: `register` takes a menu under it again, and until then `open` and `openLater` refuse it as an id with no menu.
 
 ```java
