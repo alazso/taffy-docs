@@ -12,8 +12,25 @@ and never throws, so it is safe on the command's thread.
 | `Database` | `SQLite`, `MySQL`, `MariaDB` or `PostgreSQL` |
 | `State` | `open`, or `closed` once `close` has begun |
 | `Write pool` and `Read pool` on SQLite, `Pool` on a server | `<active> active, <idle> idle, <waiting> waiting, <max> max`: the connections in use, the idle ones, the threads that wait for a connection and the most connections the pool opens. `closed` for a pool that was closed. |
+| `Queued writes` | From `0.4.23`. The number `Storage.queuedWrites()` gives: the writes submitted that no database thread has begun yet. |
 
-Storage from `Storage.over` built no pool and has no pool line.
+Storage from `Storage.over` built no pool and has no pool line. The `Queued writes` line is on every storage, closed
+storage included.
+
+## Queued writes
+
+From `0.4.23`, `Storage.queuedWrites()` gives the writes submitted that have not started: the work of `async` and
+`asyncRetrying` and, on SQLite, the copies of `backup`. Any thread may call it, and it does not block. On SQLite these
+are the writes waiting for the one writer thread. On MySQL, MariaDB and PostgreSQL, writes share the database threads
+with reads, and a write counts while it waits for one of them.
+
+A write leaves the count when a database thread begins it, so a write waiting for a connection or a lock, or pausing
+before a retry, does not count, and the attempts of `asyncRetrying` count once. Reads and the tasks of `executor()`
+never count. A number that stays above 0 between two reads means writes arrive faster than the database commits them;
+on SQLite one long write holds up every write behind it.
+
+The count is 0 once `close` has returned `true`. After a `close` that returned `false`, the writes still queued were
+refused, and the warning `close` logs names how many did not run. No setting bounds the queue.
 
 A plugin's diagnostics command can run before the future of `Storage.start` has completed, or after it failed, when
 there is no `Storage` to ask. `Storage.diagnostics(CompletableFuture<Storage> start)` reads the future without
