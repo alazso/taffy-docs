@@ -1,6 +1,6 @@
 ---
 title: "Lifecycle"
-description: "Building Menus and Prompts at enable, what a reload changes, what shutdown does on Paper and on Folia, and the sources failures are reported under."
+description: "Building Menus and Prompts at enable, unregistering a menu, what a reload changes, what shutdown does on Paper and on Folia, and the sources failures are reported under."
 ---
 
 ## Enable and disable
@@ -95,6 +95,29 @@ public final class WarpsPlugin extends JavaPlugin {
 ```
 
 `register` throws `IllegalArgumentException` when no layout was given for the menu's id, when a menu is already registered under it, or when the layout does not fit the kind: a kind that shows a list with a layout that has none, or an item whose action is neither one of the kind's actions nor a footer action. From `0.4.21` it also throws it when an item of the layout has an item reference while `Menus.Parts.itemSource()` is `null`. `registered(id)` tells whether a menu is registered.
+
+## Unregistering a menu
+
+From `0.4.23`, `menus.unregister(id)` takes a menu out while the plugin runs, such as when the integration the menu shows is switched off. It returns `true` when a menu was registered under the id; an unknown id returns `false` and changes nothing. It may be called from any thread. The id is free afterwards: `register` takes a menu under it again, and until then `open` and `openLater` refuse it as an id with no menu.
+
+```java
+if (!config.auctionsEnabled()) {
+    menus.unregister(AuctionsMenu.KIND.id());
+}
+```
+
+Players who have the menu open are not closed during the call. Each of their menus closes on the next tick on the player's thread, as `closeLater` closes one, and the menu's `closed` runs with `left = true`, so it releases what it holds as it does when the player closes the menu. Between the call and that tick the menu reacts to nothing: a click reaches no button, a redraw or an animation draws nothing, and a load applies nothing. A failed load is still logged and reported under `gui.load`, but the player is not told.
+
+Work that names the id after the call finds no menu:
+
+| What | After `unregister` |
+|---|---|
+| An `openLater` scheduled before the call | Opens nothing at its tick, also when another menu was registered under the id by then. |
+| A back button whose route or home menu is the id | Shows filler at its next draw. A click before that opens nothing and plays `Cue.FAIL`. |
+| A prompt whose ask returns to the id | Ends as `PromptEnd` states for a route to no registered menu. The failed open is logged and reported under `gui.prompt`. |
+| What `ViewMemory` keeps under the id | Stays. |
+
+From `0.4.23` a back button whose route names a menu that was never registered shows filler too. Before, the button was drawn and its click was reported under `gui.click`.
 
 `Menus.shutdown()` runs before `Scheduler.close()`, in the disable order the [taffy-platform](/docs/modules/platform) package states. See [Shutdown](#shutdown) for what it does.
 
