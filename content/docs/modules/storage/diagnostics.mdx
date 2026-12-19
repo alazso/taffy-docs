@@ -19,6 +19,8 @@ storage included.
 
 ## Queued writes
 
+<Since version="0.4.23" />
+
 From `0.4.23`, `Storage.queuedWrites()` gives the writes submitted that have not started: the work of `async` and
 `asyncRetrying` and, on SQLite, the copies of `backup`. Any thread may call it, and it does not block. On SQLite these
 are the writes waiting for the one writer thread. On MySQL, MariaDB and PostgreSQL, writes share the database threads
