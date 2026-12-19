@@ -81,7 +81,7 @@ Applies `org.gradle.toolchains.foojay-resolver-convention`, so Gradle downloads 
 
 | Name | URL | Content |
 |---|---|---|
-| `MavenRepo` | Maven Central | releases of every group except `so.alaz` and its subgroups |
+| `MavenRepo` | Maven Central | releases of every group except `so.alaz` and its subgroups and, from `0.4.23`, the groups listed below that another repository serves |
 | `papermc` | `https://repo.papermc.io/repository/maven-public/` | `io.papermc` and its subgroups, `com.mojang`, `net.md-5` |
 | `alazso` | `https://repo.alaz.so/releases` | releases of the `so.alaz` group and its subgroups |
 | `alazsoSnapshots` | `https://repo.alaz.so/snapshots` | snapshots of the `so.alaz` group and its subgroups |
@@ -102,6 +102,8 @@ Applies `org.gradle.toolchains.foojay-resolver-convention`, so Gradle downloads 
 | `jitpack` | `https://jitpack.io` | `com.github.MilkBowl`, `com.github.Arcaniax-Development`, `com.github.decentsoftware-eu`, `com.github.HologramLib`, `com.github.maximjsx.EntityLib`, and from `0.4.12` `com.github.Pyrbu` |
 
 Gradle asks a repository only for the groups in its Content column. A row that names subgroups covers every group below the ones it names, and every other group is matched exactly. The groups are the ones the `alaz` catalog's entries and their dependencies come from. The hologram rows, `fancyinnovations`, `thenextlvl` and `packetevents`, are available from `0.1.2`. From `0.4.17`, the plugin limits `MavenRepo` to releases itself with `mavenContent { releasesOnly() }`, so Maven Central is not asked for a snapshot version on any supported Gradle. Before `0.4.17`, the limit was Gradle's own and held on Gradle 9.5.1 and newer: on Gradle 9.4.1 and older, Maven Central was also asked for a snapshot version of the groups it serves.
+
+From `0.4.23`, `MavenRepo` is not asked for a group that another repository of the plugin serves and Maven Central does not publish, so a build makes fewer requests to Maven Central and a rate limit there (HTTP 429) does not fail the lookup of such a dependency. The groups are `com.mojang`, `me.clip`, `dev.faststats.metrics`, `net.milkbowl.vault`, `org.black_ixx`, `su.nightexpress.excellenteconomy`, `su.nightexpress.nightcore`, `io.th0rgal`, `md.thomas.hopper`, `com.nexomc`, `com.tcoded`, `me.gabytm.util`, `de.oliver`, `net.thenextlvl`, `com.github.retrooper`, `net.momirealms`, `net.Indyuce`, `net.citizensnpcs`, the six `com.github` groups of `jitpack`, `com.sk89q` and `org.enginehub` with their subgroups, and the module `io.lumine:MythicLib-dist`. `io.papermc`, `net.md-5` and `team.unnamed` are on Maven Central and are still looked up there first. A build that takes a dependency of one of these groups from Maven Central declares its own repository for it, as shown below.
 
 From `0.2.0`, every repository except Maven Central has a content filter and `jitpack` is last. Before `0.2.0`, only `alazso`, `alazsoSnapshots` and the three hologram rows had one, `jitpack` stood between `faststats` and `vaultunlocked`, and the other repositories were asked for any module an earlier repository lacked. A build that took a module of another group from one of these repositories now fails with `Could not find` for that module, and declares the repository itself, as shown below.
 
@@ -384,7 +386,7 @@ final class RuntimeLibraries {
     /** Maven coordinates of the libraries Paper downloads before the plugin loads. */
     static final List<String> COORDINATES = List.of(
         "com.zaxxer:HikariCP:7.1.0",
-        "org.xerial:sqlite-jdbc:3.54.1.0",
+        "org.xerial:sqlite-jdbc:3.55.0.0",
         "com.mysql:mysql-connector-j:26.10.0",
         "org.example:extra:1.2.3");
 

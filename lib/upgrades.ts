@@ -220,4 +220,11 @@ export const upgrades: UpgradeRelease[] = [
     modules: ['taffy-platform', 'taffy-hooks'],
     action: false,
   },
+  {
+    version: '0.4.23',
+    href: '/docs/upgrading-from-0-1/0-4-11-and-later#0423',
+    modules: ['taffy-gui', 'taffy-storage', 'Gradle plugins', 'alaz catalog'],
+    action: true,
+    who: 'a build that takes from Maven Central a dependency of a group the repositories plugin no longer asks Maven Central for',
+  },
 ];

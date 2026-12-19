@@ -551,3 +551,59 @@ which tells whether a world's name matches one of a list of patterns with `*` an
 The [`alaz` catalog](/docs/gradle-plugins#the-alaz-version-catalog) of `0.4.22` pins the same versions as `0.4.21`.
 Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with FastStats `0.33.0` and bStats
 `3.2.1`.
+
+## 0.4.23
+
+**Modules:** `taffy-gui`, `taffy-storage`, Gradle plugins, `alaz` catalog. **Action needed:** yes, for a build that
+takes a dependency of one of the groups listed below from Maven Central.
+
+Change the version of the settings plugin:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.4.23"
+}
+```
+
+Every signature of `0.4.22` is still there. `0.4.23` adds to `taffy-gui` and `taffy-storage`, and a plugin that
+uses neither addition changes no code to move to it.
+
+`0.4.23` adds, in [`taffy-gui`](/docs/modules/gui/lifecycle#unregistering-a-menu), `Menus.unregister(String menu)`,
+which takes a menu out while the plugin runs and returns whether one was registered under the id. Each open session
+of the menu closes on the next tick on its viewer's thread, with `Menu.closed` run with `left = true`, and the id can
+be registered again. A back button whose route names a menu that is not registered now shows filler, whether the
+menu was unregistered or never registered. On `0.4.22` such a button was drawn and its click was reported under
+`gui.click`.
+
+`0.4.23` adds, in [`taffy-storage`](/docs/modules/storage/diagnostics#queued-writes), `Storage.queuedWrites()`, the
+writes submitted that no database thread has begun yet, and `Storage.diagnostics()` ends with a `Queued writes: <n>`
+line. No setting is added and no default changes.
+
+[`so.alaz.taffy.repositories`](/docs/gradle-plugins#soalaztaffyrepositories) no longer asks Maven Central for a
+group that another repository of the plugin serves and Maven Central does not publish, so a rate limit on Maven
+Central no longer fails the lookup of such a dependency. The groups are `com.mojang`, `me.clip`,
+`dev.faststats.metrics`, `net.milkbowl.vault`, `org.black_ixx`, `su.nightexpress.excellenteconomy`,
+`su.nightexpress.nightcore`, `io.th0rgal`, `md.thomas.hopper`, `com.nexomc`, `com.tcoded`, `me.gabytm.util`,
+`de.oliver`, `net.thenextlvl`, `com.github.retrooper`, `net.momirealms`, `net.Indyuce`, `net.citizensnpcs`, the six
+`com.github` groups of `jitpack`, `com.sk89q` and `org.enginehub` with their subgroups, and the module
+`io.lumine:MythicLib-dist`. A build that takes a dependency of one of these groups from Maven Central now fails with
+`Could not find` for it, and declares its own repository for it in `settings.gradle.kts`.
+
+The [`alaz` catalog](/docs/gradle-plugins#the-alaz-version-catalog) of `0.4.23` raises four of the versions that
+`0.4.22` pins. A plugin that takes these libraries from the catalog gets the new versions with the settings plugin,
+and one that declares a version of its own keeps it. `taffy-hooks` is built against the new Nexo, Oraxen and
+VaultUnlockedAPI versions, and `taffy-storage` is tested with the new sqlite-jdbc.
+
+| Aliases | `0.4.22` | `0.4.23` |
+|---|---|---|
+| `alaz.nexo` | `1.30.2` | `1.31.0` |
+| `alaz.oraxen` | `1.221.0` | `1.222.1` |
+| `alaz.vaultunlocked.api` | `2.20` | `2.21` |
+| `alaz.sqlite.jdbc` | `3.54.1.0` | `3.55.0.0` |
+
+The Nexo `1.31.0` jar holds signatures only: each static initializer and method body in it throws. A plugin test
+that creates or mocks a Nexo class, such as `mock(NexoItemsLoadedEvent.class)`, fails with
+`NoClassDefFoundError: Could not initialize class`.
+
+Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with FastStats `0.33.0` and bStats
+`3.2.1`.
