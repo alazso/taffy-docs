@@ -56,17 +56,21 @@ A breaking change removes or changes, incompatibly, any of:
 - a catalog alias,
 - documented behaviour.
 
-Before `1.0.0`, a patch upgrade (`0.1.0` to `0.1.1`) is safe to take without code changes, apart from the one case [What a patch changes](#what-a-patch-changes) names for a build that compiles with `-Werror`, and a minor upgrade (`0.1.x` to `0.2.0`) can need them. Read the `Changed` and `Deprecated` groups of the [changelog](#reading-the-changelog) before a minor upgrade. [Upgrading from 0.1](/docs/upgrading-from-0-1) lists each change since `0.1.0` that needs an action from a plugin, with its migration.
+Before `1.0.0`, a patch upgrade (`0.1.0` to `0.1.1`) is safe to take without code changes, apart from the three cases [What a patch changes](#what-a-patch-changes) names: a build that was already wrong, which a fixed convention can stop, a plugin jar that was already wrong, which a runtime check can refuse, and a build that compiles with `-Werror`. A minor upgrade (`0.1.x` to `0.2.0`) can need them. Read the `Changed` and `Deprecated` groups of the [changelog](#reading-the-changelog) before a minor upgrade. [Upgrading from 0.1](/docs/upgrading-from-0-1) lists each change since `0.1.0` that needs an action from a plugin, with its migration.
 
 ### What a patch changes
 
 A patch release leaves a plugin's build as it was, apart from these changes:
 
-- It adds catalog entries and repositories only for a new integration, and each new repository is filtered to that integration's group.
+- It adds catalog entries and repositories only for a new integration, and each new repository is filtered to that integration's group. It can also add a new module, with its `alaz.taffy.<name>` library in the catalog. A new module is opt-in: a build that does not declare its library is unchanged.
 - It changes no existing version except FastStats, bStats and a library whose new version fixes a security issue. `0.4.19` is the one exception: it moves the PostgreSQL driver, Oraxen, CraftEngine and Mockito, as [Upgrading](/docs/upgrading-from-0-1/0-4-11-and-later#0419) lists.
-- It changes a convention of the Gradle plugins only to fix a defect in it, such as a jar Paper cannot load or a license that is not the plugin's, and the changelog lists the fix under `Fixed`.
+- It changes a convention of the Gradle plugins only to fix a defect in it, such as a jar Paper cannot load or a license that is not the plugin's, and the changelog lists the fix under `Fixed`. A fixed convention can stop a build that was already wrong, and its error names the change the build needs. `0.4.1` fails a build on a Gradle older than 9.2.0, and `0.4.2` fails `shadowJar` when the project group is `so.alaz.taffy` or a package inside it.
+- It can add a runtime check that refuses a plugin jar that was already wrong, and its exception names the change the build needs. From `0.4.1`, a plugin whose hand-written `shadowJar` does not relocate Taffy throws `IllegalStateException` when it creates an `ErrorReports`.
+- It can add to the Gradle plugins a check that only warns, or a setting that changes nothing until a build sets it, as `0.4.5` adds `paperPlugin.generateLoader`. A build that gets the warning builds as before, and a build that does not set the setting is unchanged.
 - It never changes the `paper-api` pin and never raises the oldest supported server: a server that runs one patch of a release line runs the later ones. The pin moves, and the oldest supported server rises, only in a minor release. A patch can lower the oldest supported server, as `0.4.18` does for Paper ([Servers](#servers)).
 - From `0.4.17`, it can mark a member that is already deprecated `@Deprecated(forRemoval = true)`, and the changelog lists the member under `Deprecated`. javac then gives a call to the member its `[removal]` warning in place of the `[deprecation]` warning. `@SuppressWarnings("deprecation")` does not silence that warning and `@SuppressWarnings("removal")` does, so a build that compiles with `-Werror` fails on such a call until the call is replaced or carries `@SuppressWarnings("removal")`. A patch never removes the member.
+
+The promise covers `taffy-test` as it covers the runtime modules: a patch keeps its public API, such as `RaceRunner.race` and `FaultyDataSource.Faults`, compatible for the plugins that call it from their tests.
 
 Each release names the FastStats and bStats versions it was tested with, and [Add Taffy to an existing plugin](/docs/consuming-by-coordinates#faststats-and-bstats-versions) lists them. A plugin that declares other versions of either SDK runs a pairing that was not tested.
 
@@ -95,7 +99,7 @@ Log lines and exception messages are written for the server owner or for the dev
 
 Plugin code branches on exception types, statuses and return values, never on a message. A test that pins one of Taffy's own log lines (for example through `CapturedLog`) can break on any upgrade.
 
-The conventions the Gradle plugins add are published behaviour: the `tr-TR` test locale and `Pacific/Auckland` test zone, the Mockito agent on test tasks, the javadoc flags `-Xdoclint:all,-missing` and `--no-fonts`, and the root project's `LICENSE` file, when it has one, in `META-INF`. A change to one is listed in the changelog as a change to plugin builds, and a plugin build meets it only when it moves to that Taffy version. A patch release changes one only to fix a defect in it.
+The conventions the Gradle plugins add are published behaviour: the `tr-TR` test locale and `Pacific/Auckland` test zone, the Mockito agent on test tasks, the javadoc flags `-Xdoclint:all,-missing` and `--no-fonts`, and the root project's `LICENSE` file, when it has one, in `META-INF`. A change to one is listed in the changelog as a change to plugin builds, and a plugin build meets it only when it moves to that Taffy version. A patch release changes one only to fix a defect in it, and can add a check that only warns or a setting that is off until a build sets it.
 
 ## Deprecation and removal
 

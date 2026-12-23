@@ -45,6 +45,7 @@ A `null` argument throws `NullPointerException`, except where a parameter is mar
 | `EconomyProvider` calls | The thread `thread(UUID)` names. From `0.3.2` `balance`, `has`, `withdraw` and `deposit` of the Vault provider throw `IllegalStateException` on any other thread. From `0.4.7` the PlayerPoints provider names `ThreadTag.ASYNC` for every player and throws `IllegalStateException` on the main thread on Paper and on every region thread and the global region thread on Folia. From `0.4.13` the VaultUnlocked provider names `ThreadTag.GLOBAL` and the ExcellentEconomy provider `ThreadTag.ASYNC`, and each throws `IllegalStateException` on any other kind of thread. |
 | `PermissionProvider` writes | Off the server thread; they block until saved. From `0.3.2` a write on a server thread throws `IllegalStateException`, in `onDisable` too. |
 | `RegionProvider.regionsAt` | Any thread. |
+| `RegionProvider.lookup` | From `0.4.24`. Any thread. |
 | `RegionProvider.canBuild` | From `0.4.12`. The thread that owns the player: the main thread on Paper, the player's region thread on Folia. |
 | `BedrockProvider.bedrock` | The thread that asks. `Prompts` asks on the player's entity thread. |
 | `HologramProvider` calls | The server's global thread: the main thread on Paper, the global region thread on Folia. |
