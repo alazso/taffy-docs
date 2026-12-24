@@ -371,6 +371,7 @@ public void onEnable() {
 | `ErrorReports errors` | Where an `isMine` that throws is reported, as `RecipeGuard.SOURCE` (`recipe-guard.check`). |
 | `Predicate<ItemStack> isMine` | Whether a non-empty stack is one of the plugin's own items, such as a read of a key in the stack's persistent data. |
 | `Set<RecipeGuard.Station> stations` | The stations covered beyond the crafting grid and the crafter, such as `Set.of(RecipeGuard.Station.SMITHING)`, or an empty set for none. The form without it passes `Set.of()`. |
+| `RecipeGuard.Namespaces namespaces` | From `0.4.28`. The recipes blocked for a stack they do not ask for: `MINECRAFT` for the built-in ones, `EVERY` for those of every namespace. The forms without it pass `MINECRAFT`. |
 
 Nothing is guarded until the plugin calls `protect`. Each call registers a listener of the plugin that guards the
 stacks its `isMine` accepts and no others, so each plugin guards its own items and no guard is shared by the
@@ -378,13 +379,13 @@ plugins of a server. Call it while the plugin is enabled, such as in `onEnable`,
 copies the set and returns the guard. A `null` argument or element of `stations` throws `NullPointerException`, and
 for a plugin that is not enabled the server's `IllegalPluginAccessException` passes on. Nothing is registered then.
 
-The guard blocks a recipe when the recipe is a `minecraft` recipe and one of its non-empty input stacks is one
-`isMine` accepts and the recipe does not ask for, whatever the recipe would do with that stack: take it, keep it or
-copy it.
+The guard blocks a recipe when the recipe is a guarded recipe and one of its non-empty input stacks is one `isMine`
+accepts and the recipe does not ask for, whatever the recipe would do with that stack: take it, keep it or copy it.
 
-- A recipe is a `minecraft` recipe when it is `Keyed` and the namespace of its key is `NamespacedKey.MINECRAFT`, as
-  every built-in recipe is. At `PrepareItemCraftEvent` a repair of two damaged items (`isRepair()`) counts as one
-  whatever its key.
+- Under `Namespaces.MINECRAFT` a recipe is guarded when it is `Keyed` and the namespace of its key is
+  `NamespacedKey.MINECRAFT`, as every built-in recipe is. Under `Namespaces.EVERY`, from `0.4.28`, every `Keyed`
+  recipe is guarded, whatever its namespace. At `PrepareItemCraftEvent` a repair of two damaged items
+  (`isRepair()`) is guarded whatever its key.
 - The inputs are every stack of the crafting grid or the crafter, or the template, equipment and mineral of the
   smithing table.
 - A recipe asks for a stack when one of its choices is a `RecipeChoice.ExactChoice` whose `test` accepts the stack.
@@ -399,17 +400,24 @@ copy it.
 
 The check is per stack, not per slot: a stack the recipe asks for in one slot is let through in every slot. No other
 kind of choice asks for a stack, a `RecipeChoice.PredicateChoice` included, and a recipe with no choices, such as
-`minecraft:firework_rocket`, asks for none. A recipe of another namespace, such as one another plugin registered
-under its own key, is let through, since that plugin decides what its recipe takes, and so is a craft with no
-recipe. `isMine` is not called for either.
+`minecraft:firework_rocket`, asks for none. Under `Namespaces.MINECRAFT` a recipe of another namespace, such as one
+another plugin or a datapack registered under its own key, is let through, since that plugin decides what its recipe
+takes. Under `Namespaces.EVERY` it is guarded, so only a recipe that names the plugin's item through an
+`ExactChoice`, such as the plugin's own, takes one. This applies where the guard checks recipes: the crafting grid,
+the crafter and, with `Station.SMITHING`, the smithing table. A craft with no recipe is let through, and `isMine` is
+not called for it or for a recipe that is let through unguarded.
 
 | Where | What the guard does |
 |---|---|
 | The crafting table and the crafting grid of the player's inventory, always | Clears the result at `PrepareItemCraftEvent`, so none shows. Cancels the `CraftItemEvent` of a result taken anyway, as when another plugin set the result back after the guard, and clears that result. |
-| The crafter block, always | Cancels the `CrafterCraftEvent`, so the crafter does not craft. A crafter fires no `PrepareItemCraftEvent`, so the guard reads the crafter's grid through `Block.getState(false)`, without a snapshot. When the block's state is not a crafter, the craft of a `minecraft` recipe is cancelled. |
+| The crafter block, always | Cancels the `CrafterCraftEvent`, so the crafter does not craft. A crafter fires no `PrepareItemCraftEvent`, so the guard reads the crafter's grid through `Block.getState(false)`, without a snapshot. When the block's state is not a crafter, the craft of a guarded recipe, as `Namespaces` sets, is cancelled. |
 | The smithing table, with `RecipeGuard.Station.SMITHING` | Clears the result at `PrepareSmithingEvent`. Cancels the `SmithItemEvent` of a result taken anyway and clears that result. |
+| The anvil and the grindstone, with `Station.ANVIL` and `Station.GRINDSTONE`, from `0.4.28` | While either input holds a stack `isMine` accepts, clears the result at `PrepareAnvilEvent` or `PrepareGrindstoneEvent`, and cancels an `InventoryClickEvent` on the result slot, and one that collects to the cursor anywhere in the view, so a result another plugin set back is not taken. Neither has recipes, so no stack is asked for. |
+| The enchanting table, with `Station.ENCHANTING`, from `0.4.28` | While the item or the lapis slot holds a stack `isMine` accepts, cancels the `PrepareItemEnchantEvent`, so no offer shows, and the `EnchantItemEvent`. |
+| The use of a stack as the plain item of its material, with `Station.ITEM_USE`, from `0.4.28` | See [Item use](#item-use). |
 
-Each handler runs at `EventPriority.HIGHEST` and acts on an event another plugin cancelled too. The forms of
+Each handler runs at `EventPriority.HIGHEST` and acts on an event another plugin cancelled too, so the plugin's own
+handlers of the same event, at a lower priority, still see it first, such as a click that redeems a voucher. The forms of
 `Server.craftItem` and `Server.craftItemResult` that take a player fire a `PrepareItemCraftEvent`, so the guard
 clears their result as in the crafting grid.
 
@@ -422,31 +430,91 @@ RecipeGuard.protect(this, errors, stack -> stack.getPersistentDataContainer().ha
 
 `RecipeGuard.Station` may gain a constant in any release, so a `switch` over it needs a `default` branch.
 
+A plugin whose items are made of ordinary materials guards every station and every namespace:
+
+```java
+RecipeGuard.protect(this, errors, stack -> stack.getPersistentDataContainer().has(voucherId.key()),
+    EnumSet.allOf(RecipeGuard.Station.class), RecipeGuard.Namespaces.EVERY);
+```
+
 Not covered: the furnace, smoker, blast furnace and campfire, as food or as fuel, the stonecutter, the loom, the
-cartography table, the anvil, the grindstone, the brewing stand, the composter and villager trades, and a craft that
+cartography table, the brewing stand, the beacon, the composter fed by a hopper and villager trades, and a craft that
 fires none of the events above, such as one through the forms of `Server.craftItem` and `Server.craftItemResult`
 that take no player, or another plugin's auto-crafter. A plugin that keeps its items out of one of these blocks them
 there itself, as by cancelling the click that places one.
 
-`isMine` is called on the thread that fires the event: the thread that owns the player for the crafting grid and the
-smithing table, the thread that owns the crafter's block for the crafter, and the thread that calls a form of
+`isMine` is called on the thread that fires the event: the thread that owns the player for the crafting grid, the
+smithing table, the anvil, the grindstone, the enchanting table and a placement or a click, the thread that owns the
+block for the crafter and the dispenser, and the thread that calls a form of
 `Server.craftItem` or `Server.craftItemResult` that takes a player. On Paper that is the main thread. On Folia it is
 a region thread, and several region threads can call it at once, so `isMine` is thread-safe, does not block, does
 not change the stack and reads nothing but the stack, as a read of the stack's persistent data does. It is called
 only with a non-empty stack, at most once per stack of one event.
 
 When `isMine` throws a `RuntimeException`, the stack counts as the plugin's own and the recipe is blocked, whatever
-the recipe asks for. The exception is reported to the `ErrorReports` as `RecipeGuard.SOURCE` and logged through a
-[`ThrowLog`](/docs/modules/platform/logging) of the plugin's logger, with a warning that starts
-`Could not tell whether a stack in a recipe is one of the plugin's own items, so the recipe was blocked`. The
+the recipe asks for, and so is the result, the offer or the use at a station. The exception is reported to the
+`ErrorReports` as `RecipeGuard.SOURCE` and logged through a [`ThrowLog`](/docs/modules/platform/logging) of the
+plugin's logger, with a warning that starts
+`Could not tell whether a stack in a recipe is one of the plugin's own items, so the recipe was blocked`, or, at a
+station from `0.4.28`, `Could not tell whether a stack is one of the plugin's own items, so its use was blocked`. The
 `ThrowLog` logs the first failure with its stack trace and later ones at most once a minute. When
-`isMine` throws an `Error`, the recipe is blocked and the `Error` is passed on to the server, which logs it. Nothing is
-reported for it.
+`isMine` throws an `Error`, the recipe is blocked, and so is the result, the offer or the use at a station, and the
+`Error` is passed on to the server, which logs it. Nothing is reported for it.
 
 The guard ends when the plugin disables, since the server then unregisters every listener of the plugin, so a
 plugin needs no disable step for it. `close()` ends it earlier from any thread: it unregisters the guard's
 listeners, and a second call does nothing more. An event being handled on another thread while `close()` runs may
-still have its recipe blocked. To change `isMine` or the stations, close the guard and call `protect` again.
+still have its recipe blocked. To change `isMine`, the stations or the namespaces, close the guard and call
+`protect` again.
+
+### Item use
+
+<Since version="0.4.28" />
+
+With `Station.ITEM_USE`, a stack `isMine` accepts is not used as the plain item of its material:
+
+| Use | What the guard does |
+|---|---|
+| Placed as a block | Cancels the `BlockPlaceEvent`. |
+| A right click with it in the hand | Denies the item's own use in the `PlayerInteractEvent`, so it is not eaten, drunk, thrown or used through its own use on a block, such as a bucket that scoops a liquid. A cancelled event, as a right click in the air arrives, is handled too. |
+| A right click on a block that would take it or turn it into another item | Also denies the use of the block: a sign with an ink sac, a glow ink sac, honeycomb or a dye; a composter below its top level with a compostable stack; a respawn anchor with glowstone; a cake with a candle; a beehive or bee nest with a glass bottle; TNT with a flint and steel or a fire charge; a cauldron or an empty flower pot with any stack. Other blocks still answer the click, and a block that keeps the stack whole, such as a decorated pot, a chiseled bookshelf, a shelf, a jukebox or a lectern, still takes it. |
+| A right click on a mob that would take it, use it up or turn it into another item | Cancels the `PlayerInteractEntityEvent` in the cases listed below. Any other right click on a mob, such as mounting it or trading, is left alone, and `isMine` is not called for it. |
+| Fired by a dispenser | Cancels the `BlockDispenseEvent`, which keeps the stack in the dispenser, so a dispenser whose only stack is one fires nothing. A plugin that wants the stack dropped instead handles the cancelled event at `EventPriority.MONITOR`. A dropper is let through. |
+
+A name tag with a custom name, on any mob but a player, and a spawn egg of the mob's own kind are not given to any
+mob. On a mob the player leads on a leash, the click unties it, so nothing else is cancelled; on a sneaking click on a
+tamed adult horse, donkey, mule, llama, skeleton horse, zombie horse or nautilus, or any adult camel, the click
+opens its inventory, so nothing else is cancelled either. Otherwise:
+
+| Mob | Items it is not given |
+|---|---|
+| Any mob but a villager, a wandering trader or one another player leads | A lead |
+| A fish, an axolotl, a tadpole or a sulfur cube | A water bucket |
+| A baby animal but a zombie or skeleton horse, or a tadpole | A golden dandelion |
+| An allay | Any stack |
+| A horse, donkey, mule, camel, skeleton horse, zombie horse, pig, strider or nautilus | A saddle, while it can wear one and wears none |
+| A horse or zombie horse | A horse armor, while it wears no body armor |
+| A wolf | A wolf armor, on an adult the player tamed that wears none; an armadillo scute, on a sitting one the player tamed; a bone, on a wild one; a dye, on one the player tamed |
+| A nautilus | A nautilus armor, while it wears none |
+| A happy ghast | A harness, while it wears none |
+| A llama | A carpet, while it wears none |
+| An animal | Its breeding food, as `Animals.isBreedItem` reports it, except on a skeleton horse, which eats nothing, and on an adult happy ghast, which only a baby's food grows |
+| A tamed donkey, mule or llama that carries no chest | A chest |
+| A cow, mooshroom or goat | A bucket |
+| A mooshroom | A bowl or a small flower |
+| A parrot | A cookie, and its other food while it is wild |
+| A sheep, or a cat the player tamed | A dye |
+| An adult piglin | A gold ingot, or a material of its barter list |
+| An iron golem | An iron ingot |
+| A copper golem | Honeycomb |
+| A zombie villager | A golden apple |
+| A creeper | A flint and steel or a fire charge |
+| A dolphin | A fish |
+| A tadpole | The frog food, a slime ball |
+| A sulfur cube | Its food while a baby; a fire charge or a stack it swallows while an adult |
+
+A case reads only the state its row names: a dye that matches a collar's color, or a scute on an armor that needs no
+repair, is cancelled as well.
 
 ## Colors and Sounds
 
