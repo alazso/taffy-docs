@@ -1,6 +1,6 @@
 ---
 title: Time
-description: Durations parsing and formatting, Expiry timestamps, CooldownManager and ExpiringCounter.
+description: Durations parsing and formatting, DurationFormat for players, Expiry timestamps, CooldownManager and ExpiringCounter.
 ---
 
 ## Durations
@@ -15,6 +15,46 @@ is not accepted. The longest accepted duration is `Long.MAX_VALUE / 2` milliseco
 | `parse(Object)` | the same, or `IllegalArgumentException` with `invalid duration '<value>': expected ` followed by `Durations.EXPECTED` |
 | `format(Duration)` | the largest unit that divides exactly: `1d`, `90s`, `1500ms`; zero is `0s` |
 | `format(List<Duration>)` | `[30s, 1d]` |
+
+## DurationFormat
+
+<Since version="0.4.29" />
+
+`DurationFormat` writes a duration for a player, such as the time left on a cooldown or before an expiry, and
+offers it to a MiniMessage template as a tag whose argument picks the style. It is a record of the words the full
+style uses, singular and plural for each unit; `DurationFormat.ENGLISH` holds the English ones.
+
+```java
+TagResolver left = DurationFormat.ENGLISH.tag("cooldown", cooldowns.remaining(player.getUniqueId()));
+messages.send(text, player, "kit.wait", left);
+```
+
+```yaml
+kit:
+  wait: "<red>You can claim this kit again in <cooldown:full>."
+```
+
+| Style | Tag | `1h 2m 3s` written | Zero |
+|---|---|---|---|
+| `CLOCK` | `<cooldown:clock>` | `1:02:03`; `m:ss` under an hour, `d:hh:mm:ss` from a day | `0:00` |
+| `COMPACT` | `<cooldown:compact>` or `<cooldown>` | `1h 2m 3s`; each unit that is not zero, with its letter `d`, `h`, `m` or `s` | `0s` |
+| `FULL` | `<cooldown:full>` | `1 hour 2 minutes 3 seconds`; each unit that is not zero, with its word | `0 seconds` |
+
+- The largest unit is the day, so more than a day keeps counting in days (`400d 5s`), and the smallest is the
+  second.
+- A duration is rounded up to a whole second: a remainder below one second is written as one second, so a cooldown
+  that has not run out never shows zero, and a remainder below ten seconds is written in whole seconds as well. Zero
+  and a negative duration are written as zero. At `Long.MAX_VALUE` seconds, the longest a `Duration` holds, a
+  remainder below one second is dropped.
+- The full style takes the singular word for 1 and the plural word for any other number. Numbers are written in
+  ASCII digits with no grouping, whatever the locale.
+- The style name in a tag is read in any letter case. A tag with any other style, such as `<cooldown:compat>`, or
+  with more than one argument, is shown as it was written, so a mistyped style is visible in the message.
+- The words are inserted as plain text, not read as MiniMessage.
+
+Taffy ships no language files, so a plugin with more languages than English builds one format per language from
+its own lang files, for example `new DurationFormat(messages.template(locale, "units.day"), ...)`.
+`format(Duration, Style)` writes the same text without a template. A format can be used from any thread.
 
 ## Expiry
 
