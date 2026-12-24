@@ -1,6 +1,6 @@
 ---
 title: "YamlFolder"
-description: "Reads the .yml files directly inside a folder, one id per file."
+description: "Reads the .yml files directly inside a folder, one id per file, and keeps the last good entry of a file that fails on a reload."
 ---
 
 `new YamlFolder(Path folder)` reads the files directly inside `folder`. A file counts when its name ends in `.yml` in any letter case with at least one character before it and does not start with a dot; its id is the name without those four characters, in the letter case the file has. Subfolders are not read.
@@ -47,6 +47,50 @@ A file that fails adds one line to `errors()` and the other files still load:
 | A regular file is named `<name>.yaml` (from `0.4.0`) | `<name>.yaml: rename it to <name>.yml to have it read` |
 
 `load` reports a subfolder whose name ends in `.yml` as a file that cannot be read. A folder built with one of the two constructors above is never written to. Nothing is kept between calls, so one instance may be used from any thread. The reads block the calling thread, and the consumers below are called on it.
+
+## reload
+
+<Since version="0.4.30" />
+
+`reload(Map<String, ? extends T> previous, Parser<T> parser)` reads the folder as `load` does and keeps the entry a
+plugin already holds for a file that no longer loads. Without it, a reload through `load` drops an entry whose file
+an owner broke, so a kit or a voucher players still hold stops working until the file is fixed.
+
+```java
+Map<String, Kit> reloadKits(Map<String, Kit> current) throws ConfigLoadException {
+    // parseKit is a YamlFolder.Parser<Kit>: Kit parseKit(String id, String fileName, YamlConfiguration yaml)
+    YamlFolder.Reloaded<Kit> reloaded = new YamlFolder(getDataPath().resolve("kits")).reload(current, this::parseKit);
+    reloaded.errors().forEach(getLogger()::warning);
+    reloaded.kept().forEach(id -> getLogger().warning("Kit " + id + " keeps its previous settings."));
+    reloaded.removed().forEach(id -> getLogger().info("Kit " + id + " was removed."));
+    return reloaded.entries();
+}
+```
+
+| A file of an id | Entry |
+|---|---|
+| loads | the new entry, as `load` gives it |
+| fails, and `previous` has the id | the previous entry, in the place of the file; the id is in `kept()` |
+| fails, and `previous` does not have the id | none, as with `load` |
+| is gone, and `previous` has the id | none; the id is in `removed()` |
+
+`YamlFolder.Reloaded<T>` is a record of `entries()`, `errors()`, `kept()` and `removed()`, each an unmodifiable
+copy.
+
+- `entries()` is in the order `load` gives, a kept entry in the place of the first file of its id.
+- `errors()` holds the same lines as `load`, so the file of a kept entry still has its line and the owner sees why
+  the change did not take.
+- `kept()` is in file name order. An id is kept only when every file of that id fails.
+- `removed()` is in the order `previous` gave its ids. A file whose name ends in `.yaml` does not count as the file
+  of an id, so a `shop.yml` renamed to `shop.yaml` removes `shop` and adds the rename line.
+- A folder that does not exist or is not a directory has no files, so every previous id is removed. When the folder
+  cannot be listed, `reload` throws as `load` does, no file has been read, and the plugin keeps its entries itself.
+- Ids are compared in the letter case of the file name, as `load` gives them.
+- `previous` is copied when the call starts and is not kept, so a `YamlFolder` still keeps nothing between calls. A
+  null `previous`, parser, id or entry throws `NullPointerException`.
+
+A reader of files with a version keeps the previous entry of a file that is newer than the version it knows, or
+whose upgrade step fails, as it would of any file that fails.
 
 ## Warnings beside a loaded entry
 
@@ -119,7 +163,7 @@ The save rewrites the file [as an upgrade of `config.yml` does](/docs/modules/co
 
 A step that throws leaves its file unchanged, and the parser does not see the file. The file adds the line `<name>: the step that upgrades it from version 1 failed: <exception class> <message>`, and the logger receives a warning with the exception, so its stack trace is in the log.
 
-`loadOne` upgrades its file the same way. Such a folder is written only inside `load`, `loadReport` and `loadOne`, on the calling thread. Two loads of one folder that overlap both load every entry, and the one that comes second to a file logs that it could not save it. The `.bak` copies and the temporary files do not end in `.yml`, so no load reads them.
+`loadOne` and, from `0.4.30`, `reload` upgrade their files the same way. Such a folder is written only inside `load`, `loadReport`, `reload` and `loadOne`, on the calling thread. Two loads of one folder that overlap both load every entry, and the one that comes second to a file logs that it could not save it. The `.bak` copies and the temporary files do not end in `.yml`, so no load reads them.
 
 With `recursive` set, the files in subfolders are read too:
 
