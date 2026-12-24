@@ -19,6 +19,9 @@ Before `0.3.1` the same setup is `FAILED`, with a report under `hook.worldguard`
 | `List<String> regionsAt(Location location)` | The ids of every region covering the block, in an unmodifiable list. |
 | `RegionLookup lookup(Location location)` | From `0.4.24`. The same ids with whether WorldGuard answered: see [A failed lookup](#a-failed-lookup). |
 | `boolean canBuild(Player player, Location location)` | From `0.4.12`. Whether WorldGuard lets the player build at the location. |
+| `FlagState flag(Location location, String flag)` | From `0.4.25`. The state of a flag that allows or denies: see [Flags](#flags). |
+| `FlagState flag(Player player, Location location, String flag)` | From `0.4.25`. The same, as the flag applies to a player. |
+| `FlagState pvp(Player attacker, Player victim)` | From `0.4.25`. Whether WorldGuard lets one player attack another: see [Whether a player may attack another](#whether-a-player-may-attack-another). |
 
 `regionsAt` returns an empty list when WorldGuard is not available, the location has no world or its world has unloaded, WorldGuard keeps no regions for that world, or the lookup fails. Only a failed lookup is logged (at most once a minute) and reported under `hook.worldguard`. From `0.4.24`, `lookup` tells a failed lookup and a WorldGuard that is not available apart from the other cases. A lookup may run on any thread, since WorldGuard's region index supports concurrent reads.
 
@@ -85,7 +88,7 @@ The answer comes in two steps, as in WorldGuard's own listeners:
 | WorldGuard was detected and is disabled now (`available()` is `false`) | `true`, and WorldGuard is not asked. |
 | The location has no world, or its world has unloaded | `true`, and WorldGuard is not asked. |
 | WorldGuard's regions are turned off in that world | `true`, and WorldGuard's regions are not asked. Before `0.4.24`, a player without the bypass got `false` there. |
-| WorldGuard could not load the region data of that world | `false`, as WorldGuard denies building there, unless the player has the bypass. |
+| WorldGuard could not load the region data of that world | `false`, as WorldGuard denies building there, unless step 1 lets the player through: the player has the bypass, or, from `0.4.24`, WorldGuard counts the player as a fake player while `regions.fake-player-build-override` is on in that world. |
 | WorldGuard throws, or lacks a method the check calls | `true`, logged as a warning (at most once a minute) and reported under `hook.worldguard`. |
 | The player has left the server | Asked in the same way. A player who is not online has no bypass, so the answer is the one of the `build` flag. |
 | `player` or `location` is `null` | `NullPointerException`. |
@@ -94,3 +97,69 @@ The answer comes in two steps, as in WorldGuard's own listeners:
 - **Thread.** Call it on the thread that owns the player: the main thread on Paper, the player's region thread on Folia. The provider asks WorldGuard on the calling thread and schedules nothing.
 - **Detection is unchanged.** `RegionProvider.worldGuard` does not look for the methods the build check calls, so it gives the same status as before `0.4.12`.
 - **Other providers.** `canBuild` is a default method of `RegionProvider` that answers `true`. A `RegionProvider` a plugin or a test implements itself keeps compiling and lets every player build until it overrides the method.
+
+## Flags
+
+<Since version="0.4.25" />
+
+From `0.4.25`, `flag(Location location, String flag)` gives the state of a WorldGuard flag that allows or denies, such as `pvp`, `mob-damage`, `damage-animals` or a flag another plugin registers. The name is compared without regard to case, also on a Turkish server. The answer is what WorldGuard's region query gives at the block: the regions covering it, their priorities, the flags they inherit from their parents and the global region.
+
+| `FlagState` | When |
+|---|---|
+| `ALLOW` | A region allows it, or no region sets it and the flag allows by default. |
+| `DENY` | A region denies it. |
+| `UNSET` | No region sets it and the flag has no default. WorldGuard reads `UNSET` as allowed for some flags and as denied for others. |
+| `UNKNOWN_FLAG` | WorldGuard has no flag of that name, the flag holds something other than allow or deny, such as `greeting`, or its default comes from membership, as the `build` flag, which `canBuild` reads. |
+| `UNAVAILABLE` | WorldGuard is not enabled, and was not asked. |
+| `FAILED` | The query threw. It is logged (at most once a minute) and reported under `hook.worldguard`. |
+
+```java
+RegionProvider wg = regions.provider();
+if (wg != null && wg.flag(animal.getLocation(), "damage-animals") == FlagState.DENY) {
+    return; // a region sets damage-animals to deny here
+}
+```
+
+`flag` answers only what the flag itself says. WorldGuard's own protection of animals also refuses a player who is not a member of the region through the `build` flag, which `flag` does not combine with `damage-animals`.
+
+- **As a non-member or as a player.** `flag(location, flag)` reads the flag as for a player who is a member of no region, so a value a region limits to its members or owners (`-g members`) is not read. `flag(player, location, flag)` counts such a value when the player is a member or owner.
+- **Bypass.** Neither form reads WorldGuard's bypass permission, as WorldGuard's region query does not.
+- **No world.** A location with no world or whose world has unloaded, a world WorldGuard's regions are turned off in, and a world whose region data WorldGuard could not load give the flag's default: `ALLOW` for a flag that allows by default, `UNSET` for the others.
+- **Thread.** `flag(location, flag)` may run on any thread. `flag(player, location, flag)` runs on the thread that owns the player, since membership can ask the permission plugin about the player's groups. WorldGuard keeps the set of regions covering a block for up to two ticks, so a region that is added, removed or redefined can take that long to show.
+- **Errors.** An `Error` other than a `LinkageError` propagates. A `null` argument throws `NullPointerException`.
+- **More values.** A later version may add values to `FlagState`, so a `switch` over it keeps a `default` branch.
+
+## Whether a player may attack another
+
+<Since version="0.4.25" />
+
+From `0.4.25`, `pvp(Player attacker, Player victim)` answers as WorldGuard's damage listener judges one player hitting another, for a plugin that harms a player for another player, such as an aura or a pull:
+
+```java
+RegionProvider wg = regions.provider();
+if (wg != null && wg.pvp(holder, target) != FlagState.ALLOW) {
+    continue; // WorldGuard protects this player here, or could not say
+}
+```
+
+The first case that applies gives the answer:
+
+| Case | Answer |
+|---|---|
+| WorldGuard is not enabled | `UNAVAILABLE`, and nothing is asked. |
+| The attacker and the victim are the same player | `ALLOW`, and WorldGuard's regions are not asked. |
+| Either player has the `NPC` metadata another plugin sets | `ALLOW`, and WorldGuard's regions are not asked. |
+| The victim's location has no world, or its world has unloaded | `ALLOW`, and WorldGuard's regions are not asked. |
+| WorldGuard's regions are turned off in the victim's world | `ALLOW`, and WorldGuard's regions are not asked. |
+| WorldGuard counts the attacker as a fake player and its `regions.fake-player-build-override` is on in that world | `ALLOW`, and WorldGuard's regions are not asked. |
+| WorldGuard's `build` test with the `pvp` flag fails at the victim's location for the attacker | `DENY`. |
+| `pvp` is set to deny at the attacker's location or at the victim's location | `DENY`. |
+| Any other case | `ALLOW`. |
+| A call into WorldGuard throws | `FAILED`, logged (at most once a minute) and reported under `hook.worldguard`. |
+
+With `pvp` set nowhere, the attack is allowed where that build test passes: with `build` and `passthrough` also unset and a global region without members, in a place no region covers, and in a region only for an attacker who is one of its members. A world whose region data WorldGuard could not load denies it.
+
+- **No bypass.** WorldGuard's bypass permission `worldguard.region.bypass.<world>` does not let a player attack another, as it does not in WorldGuard.
+- **Not judged.** WorldGuard's `DisallowedPVPEvent` is not fired, so a plugin that cancels it to allow a hit does not change the answer. The `invincible` flag and god mode, and damage between players that is not an attack by one on the other, are not judged. For mobs and animals, read `mob-damage` or `damage-animals` with `flag`.
+- **Thread.** Call it on a thread that owns both players: the main thread on Paper, on Folia the region thread of both players' regions.
+- **Other providers.** `flag` and `pvp` are default methods of `RegionProvider` that answer `UNAVAILABLE`, so a `RegionProvider` a plugin or a test implements keeps compiling.

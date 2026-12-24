@@ -46,6 +46,9 @@ A `null` argument throws `NullPointerException`, except where a parameter is mar
 | `PermissionProvider` writes | Off the server thread; they block until saved. From `0.3.2` a write on a server thread throws `IllegalStateException`, in `onDisable` too. |
 | `RegionProvider.regionsAt` | Any thread. |
 | `RegionProvider.lookup` | From `0.4.24`. Any thread. |
+| `RegionProvider.flag(Location, String)` | From `0.4.25`. Any thread. |
+| `RegionProvider.flag(Player, Location, String)` | From `0.4.25`. The thread that owns the player: the main thread on Paper, the player's region thread on Folia. |
+| `RegionProvider.pvp` | From `0.4.25`. A thread that owns both players: the main thread on Paper, on Folia the region thread of both players' regions. |
 | `RegionProvider.canBuild` | From `0.4.12`. The thread that owns the player: the main thread on Paper, the player's region thread on Folia. |
 | `BedrockProvider.bedrock` | The thread that asks. `Prompts` asks on the player's entity thread. |
 | `HologramProvider` calls | The server's global thread: the main thread on Paper, the global region thread on Folia. |
