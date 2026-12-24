@@ -651,6 +651,14 @@
     "module": "platform",
     "package": "so.alaz.taffy.platform"
   },
+  "RegionLookup": {
+    "module": "hooks",
+    "package": "so.alaz.taffy.hooks"
+  },
+  "RegionLookup.Status": {
+    "module": "hooks",
+    "package": "so.alaz.taffy.hooks"
+  },
   "RegionProvider": {
     "module": "hooks",
     "package": "so.alaz.taffy.hooks"
