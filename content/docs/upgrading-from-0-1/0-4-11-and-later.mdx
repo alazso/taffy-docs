@@ -770,3 +770,26 @@ duration for a player in a clock, compact or full style and offers it to a templ
 
 Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with FastStats `0.33.1` and bStats
 `3.2.1`.
+
+## 0.4.30
+
+**Modules:** `taffy-config`. **Action needed:** no.
+
+Change the version of the settings plugin:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.4.30"
+}
+```
+
+Every signature of `0.4.29` is still there. `0.4.30` adds to `taffy-config`, and a plugin that does not use the
+addition changes no code to move to it.
+
+`0.4.30` adds, in `taffy-config`, [`YamlFolder.reload`](/docs/modules/config/yaml-folder#reload), which reads a
+folder of entry files as `load` does and keeps the entry the plugin already holds for a file that no longer loads,
+with the new `YamlFolder.Reloaded` result listing the kept ids and the ids whose file is gone. A plugin that reloads
+a folder through `load` keeps its behaviour until it calls `reload`.
+
+Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with FastStats `0.33.1` and bStats
+`3.2.1`.

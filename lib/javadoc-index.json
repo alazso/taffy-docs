@@ -903,6 +903,10 @@
     "module": "config",
     "package": "so.alaz.taffy.config"
   },
+  "YamlFolder.Reloaded": {
+    "module": "config",
+    "package": "so.alaz.taffy.config"
+  },
   "YamlFolder.Report": {
     "module": "config",
     "package": "so.alaz.taffy.config"
