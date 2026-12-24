@@ -271,6 +271,14 @@
     "module": "hooks",
     "package": "so.alaz.taffy.hooks"
   },
+  "DurationFormat": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "DurationFormat.Style": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
   "Durations": {
     "module": "platform",
     "package": "so.alaz.taffy.platform"
