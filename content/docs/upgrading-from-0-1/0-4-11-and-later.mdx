@@ -724,3 +724,26 @@ source over scoreboard teams.
 
 Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with FastStats `0.33.1` and bStats
 `3.2.1`.
+
+## 0.4.28
+
+**Modules:** `taffy-platform`. **Action needed:** no.
+
+Change the version of the settings plugin:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.4.28"
+}
+```
+
+Every signature of `0.4.27` is still there. `0.4.28` adds to `taffy-platform`, and a plugin that does not use the
+additions changes no code to move to it. A `RecipeGuard` built as before guards what it guarded before.
+
+`0.4.28` adds, in `taffy-platform`, the [`RecipeGuard`](/docs/modules/platform/items#recipeguard) stations
+`ANVIL`, `GRINDSTONE`, `ENCHANTING` and `ITEM_USE`, which keep a plugin's items out of those stations and from being
+used as the plain item of their material, and `RecipeGuard.Namespaces`, whose `EVERY` guards the recipes of every
+namespace, through a new form of `RecipeGuard.protect`.
+
+Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with FastStats `0.33.1` and bStats
+`3.2.1`.

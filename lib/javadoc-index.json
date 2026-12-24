@@ -651,6 +651,10 @@
     "module": "platform",
     "package": "so.alaz.taffy.platform"
   },
+  "RecipeGuard.Namespaces": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
   "RecipeGuard.Station": {
     "module": "platform",
     "package": "so.alaz.taffy.platform"
