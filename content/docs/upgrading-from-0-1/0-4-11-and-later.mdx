@@ -702,3 +702,25 @@ starts or after its last add.
 
 Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with FastStats `0.33.1` and bStats
 `3.2.1`.
+
+## 0.4.27
+
+**Modules:** `taffy-hooks`. **Action needed:** no.
+
+Change the version of the settings plugin:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.4.27"
+}
+```
+
+Every signature of `0.4.26` is still there. `0.4.27` adds to `taffy-hooks`, and a plugin that does not use the
+additions changes no code to move to it.
+
+`0.4.27` adds, in `taffy-hooks`, [`RelationProvider`](/docs/modules/hooks/relations), which tells whether two
+entities are friendly, neutral, hostile or unknown, combined from `RelationSource`s, with `ScoreboardTeams` as the
+source over scoreboard teams.
+
+Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with FastStats `0.33.1` and bStats
+`3.2.1`.
