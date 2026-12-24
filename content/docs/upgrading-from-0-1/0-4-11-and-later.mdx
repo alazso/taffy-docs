@@ -644,3 +644,38 @@ FastStats.
 
 Taffy is still built against `paper-api` `26.3.build.256-stable`, and is tested with FastStats `0.33.1` and bStats
 `3.2.1`.
+
+## 0.4.25
+
+**Modules:** `taffy-hooks`, `alaz` catalog. **Action needed:** no.
+
+Change the version of the settings plugin:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.4.25"
+}
+```
+
+Every signature of `0.4.24` is still there. `0.4.25` adds to `taffy-hooks`, and a plugin that does not use the
+additions changes no code to move to it.
+
+`0.4.25` adds, in [`taffy-hooks`](/docs/modules/hooks/regions#flags), `RegionProvider.flag(Location, String)` and
+`RegionProvider.flag(Player, Location, String)`, which give the state of a WorldGuard flag that allows or denies, such
+as `pvp`, `mob-damage` or `damage-animals`, as a `FlagState`. It also adds
+[`RegionProvider.pvp(Player attacker, Player victim)`](/docs/modules/hooks/regions#whether-a-player-may-attack-another),
+which answers whether WorldGuard lets one player attack another, as WorldGuard's damage listener judges it, without
+the bypass permission. The three are default methods that answer `UNAVAILABLE`, so a `RegionProvider` a plugin or a
+test implements keeps compiling.
+
+The [`alaz` catalog](/docs/gradle-plugins#the-alaz-version-catalog) of `0.4.25` raises three of the versions that
+`0.4.24` pins, and `taffy-hooks` is built against them.
+
+| Aliases | `0.4.24` | `0.4.25` |
+|---|---|---|
+| `alaz.fancyholograms` | `2.12.0` | `2.13.0` |
+| `alaz.holograms` | `1.5.4` | `1.5.5` |
+| `alaz.fancynpcs` | `2.12.1` | `2.13.0` |
+
+Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with FastStats `0.33.1` and bStats
+`3.2.1`.
