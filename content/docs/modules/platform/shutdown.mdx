@@ -1,10 +1,11 @@
 ---
 title: Shutdown
-description: Shutdown.closeQuietly, TaskGate and PendingSettlements for the disable side of a plugin, and the order to run them in.
+description: Shutdown.closeQuietly, TaskGate, PendingSettlements and ShutdownStack for the disable side of a plugin, and the order to run them in.
 ---
 
 Three classes cover the disable side. Each one solves a different problem: a step that throws, async tasks still
-running, and work no callback will ever finish.
+running, and work no callback will ever finish. From `0.4.26`, a [`ShutdownStack`](#shutdownstack) runs the steps in
+order.
 
 ## Shutdown.closeQuietly
 
@@ -110,3 +111,53 @@ public void onDisable() {
     Shutdown.closeQuietly("close the webhook client", () -> webhook.close(), log, errors);
 }
 ```
+
+## ShutdownStack
+
+<Since version="0.4.26" />
+
+`ShutdownStack` holds the steps of a plugin's disable. The plugin adds each step during enable, as it opens the part
+the step closes, and calls `close()` from `onDisable`, which runs the steps last added first, each through
+`Shutdown.closeQuietly`, so a failing step is logged and reported under `shutdown` and the steps after it still run.
+`new ShutdownStack(logger, errors)` takes the logger the failures are logged to, typically the plugin's, and the
+`ErrorReports` they are reported to.
+
+```java title="ShopPlugin.java"
+private final ErrorReports errors = new ErrorReports();
+private ShutdownStack shutdown;
+
+@Override
+public void onEnable() {
+    shutdown = new ShutdownStack(getLogger(), errors);
+    DiscordWebhook webhook = new DiscordWebhook();
+    shutdown.add("close the webhook client", webhook::close);
+    PendingSettlements settlements = new PendingSettlements();
+    shutdown.add("settle pending work",
+        () -> settlements.settleAll(failure -> errors.report("settlement", failure)));
+    TaskGate gate = new TaskGate();
+    shutdown.add("wait for async tasks", () -> gate.close(Duration.ofSeconds(5)));
+    Scheduler scheduler = new Scheduler(this, errors);
+    shutdown.add("stop repeating tasks", scheduler::close);
+    Metrics metrics = new MetricsBuilder(this, errors, true).bStats(SERVICE_ID).start();
+    shutdown.addLast("shut down metrics", metrics::shutdown);
+}
+
+@Override
+public void onDisable() {
+    if (shutdown != null) {
+        shutdown.close();
+    }
+}
+```
+
+| Method | What it adds |
+|---|---|
+| `add(String what, ShutdownStep step)` | A step that runs before the steps already added. `what` completes "Failed to", as for `closeQuietly`. |
+| `register(String what, T part)` | The `close()` of an `AutoCloseable` as such a step. It returns `part`, so a part is opened and added in one expression. |
+| `addLast(String what, ShutdownStep step)` | A step that runs after every step of the two rows above, whenever it was added, and before the steps already added with `addLast`. |
+
+- **The documented order.** A plugin that adds its steps in the reverse of the [disable order](#disable-order), as the example does, and the metrics shutdown with `addLast`, gets that order. The stack never clears its `ErrorReports`, so the reports of the steps before the metrics shutdown reach the sink, which `Metrics.shutdown` sends.
+- **Once.** `close()` runs each step once. A later call, also one made by a step while `close()` runs, runs nothing.
+- **During and after close.** A step added while `close()` runs, by a step or by another thread, joins the steps still to run: one added with `add` or `register` runs next, and one added with `addLast` runs after every step of the other kind. A step added after `close()` has returned, such as the close of a part whose start completes after the plugin disabled, runs at once on the calling thread, also through `closeQuietly`.
+- **Listeners.** The stack has no step for listeners. Paper marks a plugin disabled before its `onDisable` runs, delivers no event to the listeners of a disabled plugin, and unregisters them after `onDisable`.
+- **Threads.** Any thread may add a step. `close()` runs the steps on the calling thread, which in `onDisable` is the thread that disables the plugin.

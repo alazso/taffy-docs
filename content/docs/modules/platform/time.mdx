@@ -1,6 +1,6 @@
 ---
 title: Time
-description: Durations parsing and formatting, Expiry timestamps and CooldownManager.
+description: Durations parsing and formatting, Expiry timestamps, CooldownManager and ExpiringCounter.
 ---
 
 ## Durations
@@ -73,3 +73,47 @@ An expired cooldown stays in memory until its key is read, started again or exte
 `purgeExpired()` removes every expired cooldown and returns how many it removed, for keys that are not read again,
 such as those of players who left. It removes them key by key, so a cooldown started while it runs is kept. Call it
 from a repeating task, on any thread.
+
+## ExpiringCounter
+
+<Since version="0.4.26" />
+
+`ExpiringCounter<K>` keeps a count per key in memory that runs out a set time after it starts or after its last
+add, such as rage built by hits, a combo or a streak. A key is any object compared by `equals` and
+`hashCode`.
+
+```java
+ExpiringCounter<UUID> rage = new ExpiringCounter<>(256);
+
+long built = rage.add(player.getUniqueId(), 1, 10, Duration.ofSeconds(8), ExpiringCounter.Window.SLIDING);
+if (built == 10) {
+    long spent = rage.take(player.getUniqueId());
+    unleash(player, spent);
+}
+```
+
+`add(key, amount, maximum, lifetime, window)` adds a positive or negative amount and returns the count after the
+add. A key that is not kept, or whose count has run out, counts as 0 before the add. The count is kept between 0 and
+`maximum`, so a count above a lower maximum than before is lowered to it, and a count that reaches 0 removes the
+key. An add of 0 or less to a key not kept keeps nothing.
+
+| `Window` | When the count runs out |
+|---|---|
+| `SLIDING` | `lifetime` after the last add to the key: each add, also an add of 0, starts the time again. |
+| `FIXED` | `lifetime` after the first add: later adds keep the end time. |
+
+| Method | What it does |
+|---|---|
+| `get(key)` | The count, 0 when the key is not kept or has run out. |
+| `remaining(key)` | The time left, `Duration.ZERO` when the key is not kept or has run out. |
+| `take(key)` | Removes the key and returns its count in one step, 0 when the key is not kept or has run out. |
+| `forget(key)` and `clear()` | Remove one key, or every key. |
+| `size()` | The keys kept, those that have run out and have not been dropped included. |
+| `purgeExpired()` | Drops every count that has run out and returns how many it dropped. |
+| `expired()` | The running total of counts dropped after they ran out, whichever call dropped them. |
+
+- **Key maximum.** The constructor names the most keys kept. At that many, an add to a new key first drops the counts that have run out, and is refused, returning 0, when none can be dropped. An add to a key already kept always goes through, and the maximum holds while many threads add new keys at once.
+- **Time.** Time is read from `System.nanoTime`, so a change of the system clock moves no count, and a count read at exactly its end time has run out. A lifetime longer than `Long.MAX_VALUE` nanoseconds is capped to `Long.MAX_VALUE` nanoseconds, about 292 years.
+- **Errors.** A lifetime of zero or less, a count maximum below 1 and a key maximum below 1 throw `IllegalArgumentException`, and a `null` key, lifetime or window throws `NullPointerException`.
+- **Threads.** Each call on a key is atomic, so many threads may add to and take from one key and no amount is lost. The counter may be used from any thread, on Folia also for the key of an entity that moves between regions. It owns no thread and schedules no task: a run-out count stays in memory until a call on its key drops it, so a plugin whose keys are not read again calls `purgeExpired()` from its own repeating task.
+- **Memory only.** Nothing survives a restart, so the counter holds no balance or saved progress. A count is a plain `long` with nothing attached.
