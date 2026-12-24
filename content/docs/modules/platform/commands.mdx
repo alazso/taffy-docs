@@ -1,17 +1,18 @@
 ---
 title: Commands
-description: "CommandHelpers: the permission check of a Brigadier node, tab-completion candidates and resolving a typed player name or UUID."
+description: "CommandHelpers: the permission and player checks of a Brigadier node, tab-completion candidates and resolving a typed player name or UUID."
 ---
 
 <Since version="0.4.10" />
 
-`CommandHelpers` holds three pieces a plugin's commands repeat: the permission check of a Brigadier
+`CommandHelpers` holds the pieces a plugin's commands repeat: the permission and player checks of a Brigadier
 node, the candidates that start with what was typed, and the player a typed name or UUID stands for. It registers
 no command and sends no message, and it never reads typed text as MiniMessage or as a legacy colour code.
 
 | Member | Behaviour |
 |---|---|
 | `permission(String node)` | The `Predicate<CommandSourceStack>` for `requires`: whether the sender of the source holds the node. |
+| `playerOnly()` | From `0.4.29`. The `Predicate<CommandSourceStack>` for `requires`: whether the executor of the source is a `Player`. |
 | `matching(String typed, Collection<String> candidates)` | The candidates that start with the typed text, in the collection's order, as an unmodifiable `List<String>`. |
 | `suggest(SuggestionsBuilder builder, Collection<String> candidates)` | Suggests `matching(builder.getRemaining(), candidates)` and returns `builder.buildFuture()`. |
 | `target(Server server, String input)` | The `OfflinePlayer` the text stands for, or `null`. |
@@ -38,6 +39,28 @@ LiteralArgumentBuilder<CommandSourceStack> give = Commands.literal("give")
 ```
 
 The typed name goes into the answer through `Component.text`, as plain text.
+
+`playerOnly()` reads the executor of the source, and a source with no executor, such as the console's, fails.
+Brigadier checks `requires` while it parses the command, against the source of the one who typed it, and
+`/execute as` changes the source only when the command runs. So the console fails also through `/execute as` a
+player, and a player passes also through `/execute as` another entity: a command body that needs the player checks
+`getExecutor() instanceof Player` itself rather than cast.
+
+A node that fails a `requires` check is left out of the sender's command tree and suggestions, and a sender who types
+it gets the server's unknown command error, not a message of the plugin's own. A plugin that answers with a line of
+its own checks the executor in the command's body instead of in `requires`.
+
+```java
+LiteralArgumentBuilder<CommandSourceStack> claim = Commands.literal("claim")
+    .requires(CommandHelpers.playerOnly().and(CommandHelpers.permission("kits.claim")))
+    .executes(context -> {
+        if (!(context.getSource().getExecutor() instanceof Player player)) {
+            return 0;
+        }
+        kits.claim(player);
+        return Command.SINGLE_SUCCESS;
+    });
+```
 
 - `permission` asks `CommandSourceStack.getSender()`, so for a command run through `/execute as` it asks the one
   who ran the command, not the entity it runs as.

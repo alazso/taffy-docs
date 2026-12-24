@@ -178,6 +178,7 @@ A key no file has renders as the visible marker `<red>missing:key` and never thr
 | `sendActionBar(Text, Player, String key, TagResolver...)` | From `0.4.8`. Renders the same way and shows an action bar. |
 | `showTitle(Text, Player, String titleKey, String subtitleKey, Title.Times, TagResolver...)` | From `0.4.8`. Shows a title from two keys with the given times. |
 | `showTitle(Text, Player, String key, TagResolver...)` | From `0.4.8`. Shows a title written as one lang entry, times included. |
+| `showBossBar(Text, Player, String key, float progress, BossBar.Color, BossBar.Overlay, TagResolver...)` | From `0.4.29`. Shows a new boss bar named by the message and returns it, as [Boss bars](#boss-bars) describes. |
 | `withChatPrefix(Supplier<String>)` | From `0.4.8`. A `Messages` over the same files whose `send` puts a prefix from the plugin in front. |
 | `withBracedNamesIgnoringCase()` | From `0.4.8`. A `Messages` over the same files that also fills `{crateName}` from a value named `cratename`. |
 | `addMissingKeys()`, `addMissingKeys(String locale)` | From `0.4.8`. Appends the bundled keys an owner's file lacks, as [New keys in an owner's file](#new-keys-in-an-owners-file) describes. |
@@ -246,6 +247,31 @@ A time that no file has, that is not a whole number of at least 0, or that is to
 is the one of Adventure's `Title.DEFAULT_TIMES` (10, 70 and 20 ticks). A `subtitle` no file has gives an empty subtitle, and a `title` no file
 has shows the missing-key marker.
 
+### Boss bars
+
+<Since version="0.4.29" />
+
+`showBossBar` renders the message for its key as the other sends do and shows it to the player as the name of a new
+Adventure `BossBar` with the progress, the color and the overlay given. It returns the bar, and the bar is the
+plugin's: `Messages` keeps no reference to it and never changes or hides it.
+
+```java
+BossBar bar = messages.showBossBar(text, player, "arena.wave", 1f, BossBar.Color.RED, BossBar.Overlay.PROGRESS,
+    Placeholder.unparsed("wave", "3"));
+bar.progress(0.4f);
+bar.name(messages.render(text, player, "arena.wave", Placeholder.unparsed("wave", "4")));
+player.hideBossBar(bar);
+```
+
+- The plugin changes the progress through `bar.progress(float)` and the name through `bar.name(Component)`. A new
+  render for the same player keeps the name in that player's language.
+- The plugin hides the bar through `player.hideBossBar(bar)`, also when the player leaves.
+- A progress outside 0 to 1, or one that is not a number, throws `IllegalArgumentException`.
+- An empty message gives a bar that is not shown, so the plugin changes and hides it as any other. A key no file has
+  names the bar with the `<red>missing:key` marker.
+- The prefix of `withChatPrefix` is not added, and a delivery section is not read.
+- It belongs on the thread that owns the player.
+
 ## Delivery in the lang file
 
 From `0.4.14`, an owner chooses in the lang file where `send` shows a message. A message is written either as a
@@ -294,7 +320,7 @@ and no new release of the plugin.
 - `send` belongs on the thread that owns the player, on Folia the thread of the player's region. For a sender that
   is not a player it may be called from any thread.
 
-Only `send` reads a delivery section. For `render`, `lines`, `has`, `template`, `sendActionBar` and `showTitle` the
+Only `send` reads a delivery section. For `render`, `lines`, `has`, `template`, `sendActionBar`, `showTitle` and `showBossBar` the
 file is read as on `0.4.13`: the entries are the keys `pay.sent.delivery.actionbar` and so on, and the key
 `pay.sent` is one that file does not have, so those methods take it from the next file of the lookup or give the
 missing-key marker. A plugin that also renders a key itself keeps that key a value in its bundled file.
@@ -346,7 +372,7 @@ Messages messages = Messages.load(getDataFolder().toPath(), () -> getResource("l
   text means no prefix.
 - It is written in front of the message's template and rendered with it: its PlaceholderAPI placeholders are filled
   in for a player, and a tag it leaves open, such as `<gray>`, applies to the message.
-- Only `send` adds it. `render`, `lines`, `sendActionBar` and `showTitle` do not.
+- Only `send` adds it. `render`, `lines`, `sendActionBar`, `showTitle` and `showBossBar` do not.
 - A message of several lines gets it once, in front of its first line. An empty message, which is not sent, gets
   none.
 - A template can still write `<prefix>` for the lang file's prefix; the two are independent.
