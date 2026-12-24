@@ -76,7 +76,7 @@ if (wg != null && !wg.canBuild(player, block.getLocation())) {
 
 The answer comes in two steps, as in WorldGuard's own listeners:
 
-1. A player WorldGuard lets through answers `true` (`SessionManager.hasBypass`). That is a player with the permission `worldguard.region.bypass.<world>` for the world of the location, unless the player turned the bypass off with WorldGuard's `/rg bypass`. It is also a player another plugin marked as an NPC, while WorldGuard's `regions.fake-player-build-override` setting is on for that world.
+1. A player WorldGuard lets through answers `true`. That is a player with the permission `worldguard.region.bypass.<world>` for the world of the location, unless the player turned the bypass off with WorldGuard's `/rg bypass` (`SessionManager.hasBypass`). From `0.4.24`, it is also a player WorldGuard counts as a fake player, such as one another plugin marked as an NPC, while WorldGuard's `regions.fake-player-build-override` setting is on for that world (`InteropUtils.isFakePlayer`). Before `0.4.24`, such a player went on to step 2.
 2. Every other player gets what WorldGuard's region query gives for the `build` flag at the location (`RegionQuery.testBuild`): the regions covering the block, their members and owners, their priorities and the global region.
 
 | Case | Answer |
@@ -84,7 +84,7 @@ The answer comes in two steps, as in WorldGuard's own listeners:
 | WorldGuard is not installed, switched off or not `ON` at detection | There is no provider: `regions.provider()` is `null`, and the plugin lets the player build, as in the example. |
 | WorldGuard was detected and is disabled now (`available()` is `false`) | `true`, and WorldGuard is not asked. |
 | The location has no world, or its world has unloaded | `true`, and WorldGuard is not asked. |
-| WorldGuard's regions are turned off in that world | `true`. |
+| WorldGuard's regions are turned off in that world | `true`, and WorldGuard's regions are not asked. Before `0.4.24`, a player without the bypass got `false` there. |
 | WorldGuard could not load the region data of that world | `false`, as WorldGuard denies building there, unless the player has the bypass. |
 | WorldGuard throws, or lacks a method the check calls | `true`, logged as a warning (at most once a minute) and reported under `hook.worldguard`. |
 | The player has left the server | Asked in the same way. A player who is not online has no bypass, so the answer is the one of the `build` flag. |
