@@ -331,6 +331,10 @@
     "module": "test",
     "package": "so.alaz.taffy.test"
   },
+  "FlagState": {
+    "module": "hooks",
+    "package": "so.alaz.taffy.hooks"
+  },
   "Frame": {
     "module": "gui",
     "package": "so.alaz.taffy.gui"

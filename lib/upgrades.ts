@@ -233,4 +233,10 @@ export const upgrades: UpgradeRelease[] = [
     modules: ['taffy-hooks', 'taffy-metrics', 'alaz catalog'],
     action: false,
   },
+  {
+    version: '0.4.25',
+    href: '/docs/upgrading-from-0-1/0-4-11-and-later#0425',
+    modules: ['taffy-hooks', 'alaz catalog'],
+    action: false,
+  },
 ];
