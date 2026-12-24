@@ -747,3 +747,26 @@ namespace, through a new form of `RecipeGuard.protect`.
 
 Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with FastStats `0.33.1` and bStats
 `3.2.1`.
+
+## 0.4.29
+
+**Modules:** `taffy-platform`. **Action needed:** no.
+
+Change the version of the settings plugin:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.4.29"
+}
+```
+
+Every signature of `0.4.28` is still there. `0.4.29` adds to `taffy-platform`, and a plugin that does not use the
+additions changes no code to move to it.
+
+`0.4.29` adds, in `taffy-platform`, [`DurationFormat`](/docs/modules/platform/time#durationformat), which writes a
+duration for a player in a clock, compact or full style and offers it to a template as a tag, the boss bar send
+[`Messages.showBossBar`](/docs/modules/platform/messages#boss-bars), and the Brigadier check
+[`CommandHelpers.playerOnly()`](/docs/modules/platform/commands).
+
+Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with FastStats `0.33.1` and bStats
+`3.2.1`.
