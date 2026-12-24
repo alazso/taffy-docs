@@ -239,4 +239,10 @@ export const upgrades: UpgradeRelease[] = [
     modules: ['taffy-hooks', 'alaz catalog'],
     action: false,
   },
+  {
+    version: '0.4.26',
+    href: '/docs/upgrading-from-0-1/0-4-11-and-later#0426',
+    modules: ['taffy-platform'],
+    action: false,
+  },
 ];
