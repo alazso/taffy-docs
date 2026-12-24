@@ -1,0 +1,101 @@
+---
+title: "Relations"
+description: "RelationProvider combines relation sources, such as scoreboard teams, into whether two entities are friendly, neutral, hostile or unknown."
+---
+
+<Since version="0.4.27" />
+
+`RelationProvider` tells how one entity stands to another, for a plugin with ally effects, or with area effects that
+spare friends. It asks the `RelationSource`s the plugin names and combines their answers into a `Relation`:
+
+| `Relation` | Meaning |
+|---|---|
+| `FRIENDLY` | On the same side, such as two members of one team, party or town. |
+| `NEUTRAL` | Neither friend nor foe, also when nothing puts either entity on a side. |
+| `HOSTILE` | On opposing sides, such as members of two different teams. |
+| `UNKNOWN` | A source failed or could not tell, and no source answered `FRIENDLY`. |
+
+A later version may add values, so a `switch` over them keeps a `default` branch.
+
+```java title="SpellPlugin.java"
+RelationProvider relations = RelationProvider.combine(this, errors,
+    List.of(new ScoreboardTeams(ScoreboardTeams.Counted.FRIENDLY_FIRE_OFF)));
+getLogger().info(HookStatus.summary("Relations", relations.statuses()));
+
+// On the caster's thread, for each entity the blast reaches:
+switch (relations.between(caster, target)) {
+    case FRIENDLY -> heal(target);
+    case HOSTILE, NEUTRAL -> damage(target);
+    default -> { }
+}
+```
+
+The example leaves an `UNKNOWN` target alone, so a source that failed neither hurts a friend nor heals a foe.
+
+## Combining the answers
+
+`between(actor, other)` asks each source whose state is `ON`, in the order the plugin listed them:
+
+<Steps>
+  <Step>The first source that answers `FRIENDLY` gives the answer, and the sources after it are not asked.</Step>
+  <Step>Otherwise, when a source failed or answered `UNKNOWN`, the answer is `UNKNOWN`.</Step>
+  <Step>Otherwise, when a source answered `HOSTILE`, the answer is `HOSTILE`.</Step>
+  <Step>Otherwise, also with no source on, the answer is `NEUTRAL`.</Step>
+</Steps>
+
+An entity and itself are `NEUTRAL` without asking a source: an entity is never its own friend.
+
+A source fails when its status or its answer throws an exception or a `LinkageError` or is `null`, and a source
+that is `LOADING`, `NOT_VISIBLE`, `API_MISSING` or `FAILED` makes the answer `UNKNOWN` without being asked. A source
+that is `SWITCHED_OFF`, `NOT_INSTALLED`, `NOT_ENABLED` or `NOT_REGISTERED` is not asked and changes nothing. Each
+time a source's status or answer throws or is `null`, the failure is reported under `hook.relations` and logged as a
+warning, at most once a minute per source. `between` throws nothing else but an `Error` other than a `LinkageError`,
+which propagates.
+
+`statuses()` gives the status of each source in the order they are asked, read when called, for
+[`HookStatus.summary`](/docs/modules/hooks/wiring) and diagnostics. A source whose status throws or is `null` reads
+as `FAILED`, with the version `unknown` and the reason `Its status could not be read.`, and the failure is logged and
+reported as for `between`.
+
+## Scoreboard teams
+
+`new ScoreboardTeams(Counted counted)` is a source over the server's scoreboard teams. It reads the teams on the
+actor's scoreboard: a player's own scoreboard, which is the main scoreboard unless a plugin set another, and the main
+scoreboard for any other entity. It reads the server only when asked, so it may be built before the worlds load.
+
+| Pair | Relation |
+|---|---|
+| Both on one counted team | `FRIENDLY` |
+| Each on a different counted team | `HOSTILE` |
+| The actor on no team or an uncounted team, or the other on no team or an uncounted team | `NEUTRAL` |
+| An actor that is not a player, before the server has a main scoreboard, which it has once its first world has loaded | `UNKNOWN` |
+
+| `Counted` | Teams that count |
+|---|---|
+| `FRIENDLY_FIRE_OFF` | Only teams with friendly fire off, whose members cannot hurt each other. |
+| `ALL` | Every team. |
+
+Its name is `Scoreboard teams`, and its status is always `ON`, with the server's Minecraft version.
+
+- **Entries.** An entity's team is the team of its scoreboard entry, also for a non-player entity while Paper's world setting `scoreboards.allow-non-player-entities-on-scoreboards` is off.
+- **Friendly fire.** The server's own friendly fire reads the attacker's scoreboard for a direct hit and the target's for an arrow, a tamed wolf or an explosion, so the two can differ while players have scoreboards of their own.
+- **Folia.** Folia does not support the scoreboard API: there a team change made on another thread may not be seen at once, and a read that throws makes the answer `UNKNOWN`.
+
+## A source of your own
+
+A plugin implements `RelationSource` over a party, faction or claim plugin, or over its own data:
+
+| Method | What it gives |
+|---|---|
+| `String name()` | The name the server owner sees in the log and in diagnostics. |
+| `HookStatus status()` | The state of the source now. Only an `ON` source is asked. Called from any thread. |
+| `Relation between(LivingEntity actor, LivingEntity other)` | How the actor stands to the other, `UNKNOWN` when the source cannot tell. It may throw, which counts as a failure. |
+
+A source is never asked about an entity and itself. `between` is called on a thread that owns both entities;
+`name` and `status` may be called from any thread.
+
+## Threads
+
+Call `between` on a thread that owns both entities: the main thread on Paper, on Folia the region thread of both
+entities. The provider asks each source on that thread. `statuses()` may be called from any thread, and the provider
+is thread-safe.

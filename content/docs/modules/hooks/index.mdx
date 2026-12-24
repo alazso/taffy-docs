@@ -13,6 +13,7 @@ description: Custom items, a Vault economy, PlayerPoints, VaultUnlocked and Exce
 - `EconomyProvider.vaultUnlocked` and `EconomyProvider.coinsEngine` give one named currency of a VaultUnlocked economy and of ExcellentEconomy, the renamed CoinsEngine (from `0.4.13`).
 - `PermissionProvider.luckPerms` gives LuckPerms groups and permission writes.
 - `RegionProvider.worldGuard` gives the WorldGuard region ids at a location and, from `0.4.12`, whether WorldGuard lets a player build there.
+- `RelationProvider.combine` tells whether two entities are friendly, neutral, hostile or unknown, from scoreboard teams and sources the plugin adds (from `0.4.27`).
 - `BedrockProvider.detect` tells which players joined from Bedrock Edition, through Floodgate or Geyser (from `0.4.3`).
 - `PlaceholderExpansionBuilder` registers one set of placeholders with PlaceholderAPI and MiniPlaceholders, and, from `0.4.22`, the placeholders of a leaderboard.
 - `PlaceholderCache` gives a placeholder its last known value at once and refreshes it off the asking thread (from `0.4.7`).
@@ -33,6 +34,7 @@ No public signature names an integration type. Each integration sits behind an i
 | [Economy](/docs/modules/hooks/economy) | EconomyProvider, EconomyResult and EconomyReceipt let a plugin call Vault, VaultUnlocked, PlayerPoints or ExcellentEconomy synchronously, on the thread the provider names. |
 | [Permissions](/docs/modules/hooks/permissions) | PermissionProvider over LuckPerms. Plain permission checks stay with Bukkit. |
 | [Regions](/docs/modules/hooks/regions) | RegionProvider over WorldGuard, with the WorldEdit classes it needs to see. |
+| [Relations](/docs/modules/hooks/relations) | RelationProvider combines relation sources, such as scoreboard teams, into whether two entities are friendly, neutral, hostile or unknown. |
 | [Bedrock players](/docs/modules/hooks/bedrock) | BedrockProvider detects Floodgate, then Geyser, and tells which players joined from Minecraft Bedrock Edition. |
 | [Holograms](/docs/modules/hooks/holograms) | HologramProvider detects one supported hologram plugin and gives one interface to its holograms. |
 | [NPCs](/docs/modules/hooks/npcs) | NpcProvider detects one NPC plugin, answers where an NPC stands and passes the clicks players make on NPCs to one listener. |
