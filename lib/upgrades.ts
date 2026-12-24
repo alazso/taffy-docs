@@ -227,4 +227,10 @@ export const upgrades: UpgradeRelease[] = [
     action: true,
     who: 'a build that takes from Maven Central a dependency of a group the repositories plugin no longer asks Maven Central for',
   },
+  {
+    version: '0.4.24',
+    href: '/docs/upgrading-from-0-1/0-4-11-and-later#0424',
+    modules: ['taffy-hooks', 'taffy-metrics', 'alaz catalog'],
+    action: false,
+  },
 ];
