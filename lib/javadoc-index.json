@@ -675,6 +675,18 @@
     "module": "hooks",
     "package": "so.alaz.taffy.hooks"
   },
+  "Relation": {
+    "module": "hooks",
+    "package": "so.alaz.taffy.hooks"
+  },
+  "RelationProvider": {
+    "module": "hooks",
+    "package": "so.alaz.taffy.hooks"
+  },
+  "RelationSource": {
+    "module": "hooks",
+    "package": "so.alaz.taffy.hooks"
+  },
   "Relocation": {
     "module": "platform",
     "package": "so.alaz.taffy.platform"
@@ -698,6 +710,14 @@
   "Scheduler.Mode": {
     "module": "platform",
     "package": "so.alaz.taffy.platform"
+  },
+  "ScoreboardTeams": {
+    "module": "hooks",
+    "package": "so.alaz.taffy.hooks"
+  },
+  "ScoreboardTeams.Counted": {
+    "module": "hooks",
+    "package": "so.alaz.taffy.hooks"
   },
   "Shutdown": {
     "module": "platform",
