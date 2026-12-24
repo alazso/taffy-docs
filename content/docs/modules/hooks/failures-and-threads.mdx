@@ -20,6 +20,7 @@ A failure inside a later call is logged at most once a minute per kind of call, 
 | `hook.playerpoints` | From `0.4.7`. A failed detection. |
 | `hook.luckperms` | A failed detection, every failed call, and from `0.3.2` a push of a saved write that threw. |
 | `hook.worldguard` | A failed detection, and every failed lookup. From `0.4.12`, also every failed build check. |
+| `hook.relations` | From `0.4.27`, each time a relation source's status or answer throws or is `null`. |
 | `hook.floodgate`, `hook.geyser-spigot` | From `0.4.3`, a failed detection, and every failed check of a player. |
 | `hook.decentholograms`, `hook.fancyholograms`, `hook.holograms`, `hook.hologramlib` | A failed detection, and every failed hologram call. |
 | `hook.displays` | From `0.4.11`, a failed spawn, text change or removal of a display hologram, and a line MiniMessage refuses. |
@@ -50,6 +51,8 @@ A `null` argument throws `NullPointerException`, except where a parameter is mar
 | `RegionProvider.flag(Player, Location, String)` | From `0.4.25`. The thread that owns the player: the main thread on Paper, the player's region thread on Folia. |
 | `RegionProvider.pvp` | From `0.4.25`. A thread that owns both players: the main thread on Paper, on Folia the region thread of both players' regions. |
 | `RegionProvider.canBuild` | From `0.4.12`. The thread that owns the player: the main thread on Paper, the player's region thread on Folia. |
+| `RelationProvider.between` | From `0.4.27`. A thread that owns both entities: the main thread on Paper, on Folia the region thread of both entities. |
+| `RelationProvider.statuses` | From `0.4.27`. Any thread. |
 | `BedrockProvider.bedrock` | The thread that asks. `Prompts` asks on the player's entity thread. |
 | `HologramProvider` calls | The server's global thread: the main thread on Paper, the global region thread on Folia. |
 | `DisplayHolograms` calls | From `0.4.11`. Any thread. The entities change on the region thread of the hologram's location. |
