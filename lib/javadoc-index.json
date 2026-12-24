@@ -311,6 +311,14 @@
     "module": "platform",
     "package": "so.alaz.taffy.platform"
   },
+  "ExpiringCounter": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "ExpiringCounter.Window": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
   "Expiry": {
     "module": "platform",
     "package": "so.alaz.taffy.platform"
@@ -696,6 +704,10 @@
     "package": "so.alaz.taffy.platform"
   },
   "Shutdown.ShutdownStep": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "ShutdownStack": {
     "module": "platform",
     "package": "so.alaz.taffy.platform"
   },

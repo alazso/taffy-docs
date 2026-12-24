@@ -679,3 +679,26 @@ The [`alaz` catalog](/docs/gradle-plugins#the-alaz-version-catalog) of `0.4.25` 
 
 Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with FastStats `0.33.1` and bStats
 `3.2.1`.
+
+## 0.4.26
+
+**Modules:** `taffy-platform`. **Action needed:** no.
+
+Change the version of the settings plugin:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.4.26"
+}
+```
+
+Every signature of `0.4.25` is still there. `0.4.26` adds to `taffy-platform`, and a plugin that does not use the
+additions changes no code to move to it.
+
+`0.4.26` adds, in `taffy-platform`, [`ShutdownStack`](/docs/modules/platform/shutdown#shutdownstack), which runs
+the steps a plugin adds while it enables in reverse order when it disables, with the metrics shutdown last, and
+[`ExpiringCounter`](/docs/modules/platform/time#expiringcounter), a count per key that runs out a set time after it
+starts or after its last add.
+
+Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with FastStats `0.33.1` and bStats
+`3.2.1`.
