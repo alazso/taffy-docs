@@ -318,6 +318,45 @@ The file goes through Gradle's `expand`, and `version` is the only property defi
 
 From `0.4.1`, every backslash in the file stays as it is: `description: "First\nSecond"` and `Reads C:\data\shop` reach the jar unchanged. Before `0.4.1`, `expand` read `\n`, `\t`, `\\` and the other backslash sequences as the characters they name, so the first description came out with a line break in the middle of the YAML string and the second lost its backslashes, while the build passed.
 
+### Descriptor checks
+
+<Since version="0.4.33" />
+
+From `0.4.33`, `check`, and with it `build`, runs `verifyPluginDescriptor`. It reads `src/main/resources/paper-plugin.yml` as YAML and logs a warning for each problem Paper would meet when it loads the plugin. It never fails the build. It warns when:
+
+- the file is not valid YAML, or its top level is not a mapping of keys;
+- the file has no `main` key;
+- `main`, `loader` or `bootstrapper` names a class that is in neither the plugin's compiled classes nor a jar on its runtime classpath;
+- the build declares an integration API of the [`alaz` catalog](#integration-apis) on `compileOnly`, and the file does not list that integration's plugin under `dependencies.server`.
+
+Paper lets a plugin see the classes of another plugin only when `dependencies.server` lists it, or a plugin it lists depends on it, so an integration left out stays off on the server ([hooks](/docs/modules/hooks)). The warning names the entry to add:
+
+```text
+The build declares me.clip:placeholderapi, but src/main/resources/paper-plugin.yml does not list PlaceholderAPI under dependencies.server, so Paper does not let the plugin see its classes. Add PlaceholderAPI with load: BEFORE and required: false. https://alaz.so/taffy/docs/gradle-plugins#descriptor-checks
+```
+
+```yaml title="src/main/resources/paper-plugin.yml"
+dependencies:
+  server:
+    PlaceholderAPI:
+      load: BEFORE
+      required: false
+```
+
+The check reads the file as Paper does:
+
+- Plugin names compare in their exact case: an entry `placeholderapi` does not count for PlaceholderAPI, and the warning then names the entry that differs in case. Both Vault APIs need `Vault`, the name VaultUnlocked also installs under.
+- An entry whose `join-classpath` is false, also written `no`, `off` or `0`, does not count, because Paper then hides that plugin's classes. Nor does an entry with nothing under it, such as `PlaceholderAPI:` alone, which Paper drops: write `PlaceholderAPI: {}` or give it keys.
+- The `server` key may be in any case. In the older list form of `dependencies`, each `name` counts unless its entry sets `bootstrap: true`.
+- A file with `has-open-classloader: true` sees every plugin's classes, so its integrations are not checked.
+- `ExcellentEconomy` counts for nightcore, `MMOItems` for MythicLib and `WorldGuard` for WorldEdit when the build also declares that plugin's API, since the plugin then reaches the API through it. A dependency on `implementation` is shaded into the jar and is not checked, and neither is an integration the plugin reaches only through a Taffy module, because Taffy declares its integration APIs on its own compile classpath only.
+
+From `0.4.33`, `check` also runs `verifyTaffyVersions`, which warns when the plugin's runtime classpath holds a Taffy module of another version than the Taffy Gradle plugins, and when the build asks for a Taffy module by a range, a `+` version or a `latest.` version ([one version](/docs/versioning#one-version-for-plugins-catalog-and-modules)). It never fails the build either:
+
+```text
+The plugin jar is built from Taffy modules of more than one version, or of another version than the Taffy Gradle plugins, which are 0.4.33: so.alaz.taffy:taffy-hooks:0.4.33, so.alaz.taffy:taffy-platform:0.4.0. Take every Taffy module at 0.4.33 through the alaz catalog: https://alaz.so/taffy/docs/versioning#one-version-for-plugins-catalog-and-modules
+```
+
 ### Compiler flag
 
 The plugin adds `-Xlint:-classfile` to every `JavaCompile` task. Some integration APIs are Kotlin-compiled and declared without their transitive dependencies, so the `kotlin.*` annotation types their class files name are absent; the flag keeps javac from warning about each of them.
