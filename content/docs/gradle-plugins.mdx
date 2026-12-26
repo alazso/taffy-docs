@@ -179,7 +179,16 @@ META-INF/licenses/taffy-platform-%release.version%/LICENSE
 META-INF/licenses/taffy-config-%release.version%/LICENSE
 ```
 
-Two shaded jars with one file name, compared without case, get `META-INF/licenses/<name>/` and `META-INF/licenses/<name>-2/`, in runtime classpath order, and a third gets `-3`. A second license file of one jar whose name differs only in case, such as `license` beside `LICENSE`, gets the same suffix. A `META-INF/LICENSE*` file the build adds to `shadowJar` by hand, such as `from("LICENSE.md") { into("META-INF") }`, still ships: only the copies from the shaded jars move.
+From `0.4.32` the `NOTICE` files of each shaded jar, the files directly in `META-INF` whose name starts with `NOTICE` in any case, and the license files at the root of each shaded jar move there too. A file at the root of a jar is a license file when its name is `LICENSE` or `NOTICE` in any case, optionally followed by `-` or `_` and more text in which each dot comes before a digit, with no extension or the extension `txt`, `md`, `html` or `htm`, such as `LICENSE`, `NOTICE.txt` or `LICENSE-APACHE-2.0.txt`. Any other file at the root, such as `license.properties`, stays where it is:
+
+```text
+META-INF/licenses/example-1.0/NOTICE
+META-INF/licenses/example-1.0/LICENSE-APACHE-2.0.txt
+```
+
+Before `0.4.32` the first copy of each of these paths won and the others were dropped.
+
+Two shaded jars with one file name, compared without case, get `META-INF/licenses/<name>/` and `META-INF/licenses/<name>-2/`, in runtime classpath order, and a third gets `-3`. A second license file of one jar whose name differs only in case, such as `license` beside `LICENSE`, gets the same suffix, and so does a root `LICENSE` beside `META-INF/LICENSE`: the one that comes later in the jar ships as `LICENSE-2`. A `META-INF/LICENSE*` file the build adds to `shadowJar` by hand, such as `from("LICENSE.md") { into("META-INF") }`, still ships: only the copies from the shaded jars move.
 
 The task `collectDependencyLicenses` gathers those files into `build/generated/resources/dependencyLicenses`, and `shadowJar` depends on it. A `META-INF/LICENSE` in the plugin's own main resources also ships as the plugin's own file, and comes before the root project's. Only the shadow jar changes: the plain, sources and javadoc jars that `so.alaz.taffy.java` builds are as before.
 
