@@ -80,12 +80,15 @@ The conventions write no `api-version` or other descriptor key: the plugin's own
   <Card title="taffy-comficonf" href="/docs/modules/comficonf">
     A plugin's YAML settings registered with the ComfiConf bridge, so the server owner edits them in the web config editor.
   </Card>
+  <Card title="taffy-expression" href="/docs/modules/expression">
+    Number formulas from a plugin's config, such as `min(12, fall_distance * 0.65 + level)`, compiled once and evaluated from any thread.
+  </Card>
   <Card title="taffy-test" href="/docs/modules/test">
     Test helpers for plugin code without a server: `CapturedLog`, `FakeItems`, `FakeFolders`, `FaultyDataSource`, `JvmDefaults`, `RaceRunner` and more.
   </Card>
 </Cards>
 
-Every module is published under the group `so.alaz.taffy` with its module name as the artifact id, for example `so.alaz.taffy:taffy-config`, and appears in the `alaz` catalog as `alaz.taffy.<name>`, for example `alaz.taffy.config`. Every runtime module depends on `taffy-platform`; `taffy-comficonf` also depends on `taffy-config`. `taffy-test` depends on no Taffy module.
+Every module is published under the group `so.alaz.taffy` with its module name as the artifact id, for example `so.alaz.taffy:taffy-config`, and appears in the `alaz` catalog as `alaz.taffy.<name>`, for example `alaz.taffy.config`. Every runtime module other than `taffy-expression` depends on `taffy-platform`; `taffy-comficonf` also depends on `taffy-config`. `taffy-expression` and `taffy-test` depend on no Taffy module.
 
 ## Gradle plugins
 

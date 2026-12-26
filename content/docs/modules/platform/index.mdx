@@ -6,8 +6,8 @@ description: The base module every other Taffy module builds on, with Folia-safe
 <ModuleHeader module="platform" />
 
 `taffy-platform` holds the classes a Paper plugin needs before it needs anything else. Every other Taffy
-runtime module (all but `taffy-test`) depends on it through `api`, so a plugin that uses `taffy-config`,
-`taffy-storage` or any other runtime module already has it on its classpath.
+runtime module (all but `taffy-test` and `taffy-expression`) depends on it through `api`, so a plugin that uses
+`taffy-config`, `taffy-storage` or any other runtime module but those two already has it on its classpath.
 
 All classes live in one package, `so.alaz.taffy.platform`.
 

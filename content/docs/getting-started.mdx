@@ -125,7 +125,7 @@ coverage {
 
 The plugin id needs no version: the settings plugin already put the Taffy Gradle plugins on the build's classpath.
 
-Each Taffy module has a catalog alias named after it: `alaz.taffy.platform`, `alaz.taffy.config`, `alaz.taffy.storage`, `alaz.taffy.hooks`, `alaz.taffy.gui`, `alaz.taffy.metrics`, `alaz.taffy.comficonf` and `alaz.taffy.test`. `taffy-config` and `taffy-metrics` bring `taffy-platform` with them. Declare a module with `implementation` so the shadow jar carries it. Paper is `compileOnly`, because the server provides it, and `testImplementation` too when tests touch Paper types such as `YamlConfiguration`.
+Each Taffy module has a catalog alias named after it: `alaz.taffy.platform`, `alaz.taffy.config`, `alaz.taffy.storage`, `alaz.taffy.hooks`, `alaz.taffy.gui`, `alaz.taffy.metrics`, `alaz.taffy.comficonf`, `alaz.taffy.expression` (from `0.4.34`) and `alaz.taffy.test`. `taffy-config` and `taffy-metrics` bring `taffy-platform` with them. Declare a module with `implementation` so the shadow jar carries it. Paper is `compileOnly`, because the server provides it, and `testImplementation` too when tests touch Paper types such as `YamlConfiguration`.
 
 `so.alaz.taffy.paper-plugin` gives the module:
 

@@ -1,4 +1,4 @@
 {
   "title": "Modules",
-  "pages": ["platform", "config", "storage", "hooks", "gui", "metrics", "comficonf", "test"]
+  "pages": ["platform", "config", "storage", "hooks", "gui", "metrics", "comficonf", "expression", "test"]
 }

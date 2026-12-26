@@ -21,6 +21,7 @@ const modules = [
   ['gui', 'taffy-gui'],
   ['metrics', 'taffy-metrics'],
   ['comficonf', 'taffy-comficonf'],
+  ['expression', 'taffy-expression'],
   ['test', 'taffy-test'],
 ] as const;
 

@@ -1,0 +1,175 @@
+---
+title: taffy-expression
+description: Number formulas a server owner writes in a plugin's config, compiled once when the config loads and evaluated with the plugin's inputs from any thread.
+---
+
+<ModuleHeader module="expression" />
+
+<Since version="0.4.34" />
+
+`taffy-expression` lets a server owner write a number in a plugin's config as a formula over the inputs of a use, such as the level of an enchantment and the distance a player fell:
+
+```yaml title="config.yml"
+fall-damage: min(12, fall_distance * 0.65 + level)
+```
+
+At level 2 and a fall of 10 blocks the formula gives 8.5, and at a fall of 20 blocks it gives 12. The plugin compiles the formula once when the config loads and evaluates it on every event, with the numbers it has at that moment. It gives the plugin:
+
+- `Formula`, compiled from a source over the variables the plugin declares, immutable, and evaluated from any thread with no allocation.
+- `FormulaException`, thrown by a compile that fails and by an evaluation that gives no number.
+- `FormulaProblem`, the reason, the line and the column of a failure, with a message for the owner.
+
+The module is plain Java: it depends on no other Taffy module and no other library, names no Paper type, and runs no script. The plugin keeps the units, the rounding, the limits of the value it computes, what a failure does and its YAML.
+
+## Setup
+
+The module is `so.alaz.taffy:taffy-expression`, `alaz.taffy.expression` in the catalog:
+
+```kotlin title="build.gradle.kts"
+plugins {
+    id("so.alaz.taffy.paper-plugin")
+}
+
+dependencies {
+    compileOnly(alaz.paper.api)
+    implementation(alaz.taffy.expression)
+}
+```
+
+## Compile when the config loads
+
+The plugin declares the variables a use allows, in the order it passes their values. A name that is not among them fails the compile, so an owner who writes `fal_distance` hears about it at load and not on the first fall:
+
+```java title="FallDamageFormula.java"
+import so.alaz.taffy.expression.Formula;
+import so.alaz.taffy.expression.FormulaException;
+
+import java.util.List;
+import java.util.logging.Logger;
+
+final class FallDamageFormula {
+
+    /** The variables of a fall damage formula, in the order of their values. */
+    static final List<String> INPUTS = List.of("level", "fall_distance");
+
+    private FallDamageFormula() {
+    }
+
+    /** The compiled formula, or {@code null} after a warning when the source is not a formula. */
+    static Formula read(String key, String source, Logger logger) {
+        try {
+            return Formula.compile(source, INPUTS);
+        } catch (FormulaException e) {
+            logger.warning("config.yml, " + key + ": " + e.getMessage());
+            return null;
+        }
+    }
+}
+```
+
+A `null` tells the plugin's loader that the entry did not load, so it keeps its last good settings or leaves the entry out, as it does for any other value that fails to read.
+
+`e.getMessage()` is the owner's line, such as `Unknown variable fal_distance at line 1, column 9. The variables here are level and fall_distance.` It names the position in the formula but not the file or the key, which the plugin adds. `e.problem()` gives the same failure in parts: `reason()`, `line()`, `column()`, `subject()` (the name, number or operator it is about) and `message()`.
+
+Each declared name is ASCII letters, digits and underscores, starting with a letter or an underscore, in one or more parts joined by dots, as in `counter.momentum`. Names are compared in their case. The names of the functions and the words `if`, `and` and `or` cannot be declared, and declaring one, a name twice or a name that is not a name throws `IllegalArgumentException`: it is a mistake in the plugin, not in the config.
+
+## Evaluate with the inputs of each use
+
+`evaluate` takes one value for each declared variable, at the index of its name, and gives a finite number:
+
+```java
+double[] inputs = {level, event.getEntity().getFallDistance()};
+try {
+    double damage = formula.evaluate(inputs);
+    event.setDamage(Math.max(0, damage));
+} catch (FormulaException e) {
+    // The plugin decides: skip the effect, use a fallback, or report it once.
+}
+```
+
+An evaluation reads the array and keeps no reference to it. Given one value for each declared variable, it allocates nothing, whether it gives a number or throws a `FormulaException`: the exceptions it throws are made when the formula is compiled, one for each place that can fail, and hold no stack trace. A caller that keeps one array per thread evaluates with no allocation at all. Passing the values as separate arguments, `formula.evaluate(level, distance)`, allocates the array at the call.
+
+One `Formula` is evaluated from any number of threads at once, so a plugin on Folia keeps one per config entry and shares it between regions.
+
+### A missing input
+
+A use that does not have a value passes `Formula.MISSING` for it. A formula that reads that value fails with `MISSING_INPUT`, naming the variable, so a missing value is never read as zero. A formula that does not name it, or reads it only in a branch of `if` or an operand of `and` or `or` that the evaluation does not take, gives its number. This one gives 1 for a melee hit, where the plugin passes 0 for `is_projectile` and `Formula.MISSING` for `projectile_distance`:
+
+```text
+if(is_projectile == 1, projectile_distance * 0.2, 1)
+```
+
+The condition of `if` is always evaluated, so `if(projectile_distance > 0, projectile_distance * 0.2, 1)` fails for that hit: it reads the missing value to decide.
+
+`formula.uses("projectile_distance")` tells the plugin whether the source names a variable at all, so it can skip working out a value that costs something.
+
+## What a formula can hold
+
+From the loosest binding to the tightest:
+
+| Level | Operators | Takes | Gives |
+|---|---|---|---|
+| 1 | `or` | two conditions | a condition |
+| 2 | `and` | two conditions | a condition |
+| 3 | `<` `<=` `>` `>=` `==` `!=` | two numbers | a condition |
+| 4 | `+` `-` | two numbers | a number |
+| 5 | `*` `/` `%` | two numbers | a number |
+| 6 | `-` before a value | a number | a number |
+| 7 | a number, a variable, a call, `( ... )` | | |
+
+Operators of one level apply from left to right: `8 - 3 - 2` is 3, and `8 / 4 / 2` is 1. A comparison is not compared again: `1 < x < 5` fails, and is written `1 < x and x < 5`. `and` and `or` evaluate the right condition only when the left one does not decide. `==` compares the numbers exactly, so `0.1 + 0.2 == 0.3` is false. `%` gives the remainder with the sign of the left operand, so `-7 % 3` is -1.
+
+A number is written as ASCII digits with an optional dot and more digits, such as `12` or `0.65`, the same in every locale. It does not start or end with a dot (`.5` and `5.` fail), and has no exponent (`1e5` fails), no separators and no sign of its own: `-2` is the minus sign before `2`. Spaces, tabs and line breaks may stand between the parts, so a YAML block scalar can spread a formula over several lines.
+
+| Function | Gives |
+|---|---|
+| `min(a, b, ...)` | the least of two or more numbers |
+| `max(a, b, ...)` | the greatest of two or more numbers |
+| `clamp(value, lowest, highest)` | `value` kept within `lowest` and `highest` |
+| `abs(x)` | `x` without its sign |
+| `floor(x)` | the greatest whole number at most `x` |
+| `ceil(x)` | the least whole number at least `x` |
+| `round(x)` | the nearest whole number, with halves away from zero: `round(2.5)` is 3 and `round(-2.5)` is -3 |
+| `if(condition, then, else)` | `then` when the condition holds, `else` when it does not; only that branch is evaluated |
+
+A formula gives a number. One that gives a condition, such as `level > 2`, fails to compile; `if(level > 2, 1, 0)` turns it into a number. A condition where a number is needed, or a number where a condition is needed, fails the compile at the place it stands.
+
+A value scaled by level, starting at 2, adding 0.5 for each level above 1 and kept between 2 and 6, is:
+
+```text
+clamp(2 + 0.5 * (level - 1), 2, 6)
+```
+
+## Failures
+
+A failure is a `FormulaProblem` whose `reason()` says what went wrong. The position is that of the first character of the part it is about. Lines and columns count from 1, a line ends at a line feed, a carriage return or the pair of them, and a problem at the end of the source has the position just after its last character.
+
+| Reason | When |
+|---|---|
+| `EMPTY` | The source holds nothing, or only spaces, tabs and line breaks. |
+| `TOO_LONG`, `TOO_DEEP`, `TOO_MANY_NODES` | The source is past one of the [limits](#limits). |
+| `UNEXPECTED_CHARACTER` | A character that is no part of a formula, such as `=`, `&` or a letter outside ASCII. The message names the fix where there is one, such as `==` for `=`. |
+| `MALFORMED_NUMBER`, `NUMBER_TOO_LARGE` | A number written another way, such as `.5`, `5.`, `1.2.3` or `2level`, or too large for a `double`. |
+| `UNEXPECTED_TOKEN`, `UNEXPECTED_END`, `UNCLOSED_PARENTHESIS` | A part where it cannot stand, a source that ends too early, or an opening parenthesis with no closing one. |
+| `UNKNOWN_VARIABLE`, `UNKNOWN_FUNCTION`, `ARGUMENT_COUNT` | A name the plugin did not declare, a function that does not exist, or a call with the wrong number of arguments. |
+| `EXPECTED_NUMBER`, `EXPECTED_CONDITION`, `CHAINED_COMPARISON` | A condition where a number is needed, a number where a condition is needed, or a comparison compared again. |
+| `MISSING_INPUT`, `INPUT_NOT_FINITE` | At evaluation: a value passed as `Formula.MISSING`, or an infinite value, that the evaluation read. |
+| `DIVISION_BY_ZERO`, `NOT_FINITE`, `CLAMP_BOUNDS` | At evaluation: a `/` or `%` by zero, a result too large for a `double`, or a `clamp` whose lowest bound is above its highest. |
+
+A compile reports one problem, the first it meets as it reads the source. An evaluation never gives `NaN`, an infinity or `-0.0`: a result is always a finite number.
+
+## Limits
+
+The limits are public constants of `Formula`:
+
+| Constant | Value | Bounds |
+|---|---|---|
+| `MAX_LENGTH` | 1024 | the characters of the source |
+| `MAX_DEPTH` | 32 | how deep parentheses, calls and minus signs nest |
+| `MAX_NODES` | 256 | the numbers, variables, operations and calls of the formula |
+
+A minus sign counts as an operation, also before a number.
+
+## What it does not do
+
+A formula reads only the numbers it is given. It does not expand placeholders, call into the plugin, run a script or use reflection, and it computes with `double`s, so it is not for money: keep balances and prices in [`MinorUnits`](/docs/modules/platform) and `taffy-storage`'s money columns.

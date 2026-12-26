@@ -355,6 +355,22 @@
     "module": "hooks",
     "package": "so.alaz.taffy.hooks"
   },
+  "Formula": {
+    "module": "expression",
+    "package": "so.alaz.taffy.expression"
+  },
+  "FormulaException": {
+    "module": "expression",
+    "package": "so.alaz.taffy.expression"
+  },
+  "FormulaProblem": {
+    "module": "expression",
+    "package": "so.alaz.taffy.expression"
+  },
+  "FormulaProblem.Reason": {
+    "module": "expression",
+    "package": "so.alaz.taffy.expression"
+  },
   "Frame": {
     "module": "gui",
     "package": "so.alaz.taffy.gui"
