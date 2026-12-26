@@ -10,7 +10,8 @@ description: Helpers for testing Paper plugin code without a server, from fake i
 | Helper | What it is for |
 |---|---|
 | `CapturedLog` | Assert on what code logged, levels and throwables included. |
-| `FakeItems` | `ItemStack` stand-ins whose amount, similarity and copies behave like Paper's. |
+| `FakeItems` | `ItemStack` stand-ins whose amount, similarity and copies behave like Paper's, from `0.4.31` also with a data container, a name, lore and flags. |
+| `FakeDataContainer` | From `0.4.31`, a `PersistentDataContainer` held in memory that matches types as a server does. |
 | `FakeFolders` | A folder whose listing fails or returns a fixed stream. |
 | `FaultyDataSource` | A `javax.sql.DataSource` that fails statements, commits or the whole process on demand. |
 | `JvmDefaults` | Run a block under another default locale or time zone. |
@@ -207,10 +208,113 @@ Behaviour:
 - `add(int)` raises the amount by the quantity, to the maximum stack size at most, and `subtract(int)` lowers it, to 0 at least, as Paper's do. `add()` and `subtract()` move it by 1. Each returns the item itself. `add` uses the maximum stack size the item was made with and both use the amount `FakeItems` keeps, so a later `when(item.getMaxStackSize())` or `when(item.getAmount())` stubbing changes neither. None of the four is recorded on the mock as a `getAmount`, `setAmount` or `getMaxStackSize` call, so `verifyNoMoreInteractions(item)` sees only the calls the code under test made.
 - `isEmpty()` is `true` once the amount is 0 or less. From `0.4.1`, it is also `true` at any amount for an item made from `Material.AIR`, `Material.CAVE_AIR` or `Material.VOID_AIR`, as on Paper; before, `item(Material.AIR, 1).isEmpty()` was `false`. An item made from the type name `"air"` has no material and is empty only by its amount.
 - `toString()` is the type, `" x "` and the current amount, such as `gem x 5`.
-- Every other method gives Mockito's default answer: `getItemMeta()` is `null`, `hasItemMeta()` is `false`. The item is an ordinary Mockito mock, so a test with `alaz.mockito.core` on its classpath can stub more on it, such as `when(item.getItemMeta()).thenReturn(meta)`.
+- Every other method gives Mockito's default answer: `getItemMeta()` is `null`, `hasItemMeta()` is `false`. From `0.4.31`, an item from [`itemWithData`](#items-with-data) answers the data methods instead. The item is an ordinary Mockito mock, so a test with `alaz.mockito.core` on its classpath can stub more on it, such as `when(item.getItemMeta()).thenReturn(meta)`.
 - From `0.4.1`, the stubbings are lenient: a test under Mockito's strict stubs, such as one with `@ExtendWith(MockitoExtension.class)` or a `MockitoSession` with `Strictness.STRICT_STUBS`, passes when it calls only some of the stubbed methods. Before, it failed with `UnnecessaryStubbingException` for the others. A stubbing the test itself adds to the item is lenient as well, so strict stubs do not report it when it goes unused.
 - Code that switches on `getType()` needs the `Material` overloads; an item made from a type name returns `null` there.
 - The type of a `Material` item is lowercased with `Locale.ROOT`, so it is the same under the Turkish test locale.
+
+### Items with data
+
+<Since version="0.4.31" />
+
+`itemWithData` makes an item that also holds data as a server item does, so a test of an item marked with a key, a name or lore needs no server. An item from `item` holds none, as before.
+
+| Member | What it gives |
+|---|---|
+| `itemWithData(String type, int amount)` | An item of that type and amount that holds data, maximum stack size 64. `getType()` is `null`. |
+| `itemWithData(String type, int amount, int maxStack)` | The same with its own maximum stack size. |
+| `itemWithData(Material material, int amount)` | An item that holds data, whose `getType()` is the material, on its copies too. Maximum stack size 64. |
+| `itemWithData(Material material, int amount, int maxStack)` | The same with its own maximum stack size. |
+
+```java title="VoucherItemTest.java"
+import net.kyori.adventure.text.Component;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.persistence.PersistentDataType;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static so.alaz.taffy.test.FakeItems.itemWithData;
+
+class VoucherItemTest {
+
+    static final NamespacedKey CODE = new NamespacedKey("vouchers", "code");
+
+    /** Marks an item as the voucher with this code, the way the plugin does when it gives one. */
+    static void mark(ItemStack item, String code) {
+        item.editMeta(meta -> {
+            meta.customName(Component.text("Voucher " + code));
+            meta.lore(List.of(Component.text("Right-click to redeem")));
+            meta.getPersistentDataContainer().set(CODE, PersistentDataType.STRING, code);
+        });
+    }
+
+    @Test
+    void aMarkedItemCarriesItsCodeOnEveryCopy() {
+        ItemStack voucher = itemWithData(Material.PAPER, 3);
+
+        mark(voucher, "SPRING");
+
+        ItemStack one = voucher.asOne();
+        assertEquals("SPRING", one.getPersistentDataContainer().get(CODE, PersistentDataType.STRING));
+        assertEquals(Component.text("Voucher SPRING"), one.getItemMeta().customName());
+        assertTrue(one.isSimilar(voucher));
+    }
+
+    @Test
+    void vouchersWithAnotherCodeDoNotStack() {
+        ItemStack spring = itemWithData(Material.PAPER, 1);
+        ItemStack summer = itemWithData(Material.PAPER, 1);
+
+        mark(spring, "SPRING");
+        mark(summer, "SUMMER");
+
+        assertFalse(spring.isSimilar(summer));
+    }
+}
+```
+
+An item with data answers:
+
+- `getPersistentDataContainer()` with the item's own [`FakeDataContainer`](#fakedatacontainer), and `editPersistentDataContainer(consumer)` by handing the consumer that container and returning `true`.
+- `getItemMeta()` with a new meta that holds a copy of the item's data, as a server gives a copy. The meta reads and writes `customName` and `displayName` (one name, as on Paper), `itemName`, `lore` (a `null` or empty list removes it), the item flags and `isUnbreakable`, each with its `has` method, and has its own `FakeDataContainer`. `clone()` is a new meta with a copy of its data. Two metas are equal when their data is equal.
+- `setItemMeta(meta)` by giving the item a copy of the meta's data, and `setItemMeta(null)` by clearing it. A meta `FakeItems` did not make, such as a Mockito mock, is refused with `IllegalArgumentException`, as Paper refuses a meta its item factory did not make. `editMeta(consumer)` hands the consumer a new meta, then sets it. `editMeta(Class, consumer)` does so when the meta is an instance of the class, which only `ItemMeta` and its supertypes are, and returns `false` otherwise.
+- `hasItemMeta()` with `true` when the item holds any of this data.
+- `lore()`, `lore(List)`, `addItemFlags`, `removeItemFlags`, `getItemFlags` and `hasItemFlag` by running Paper's own code, which goes through the meta.
+
+The meta keeps only the parts above. It is not a Mockito mock: every other method returns what an unstubbed mock returns, such as `false`, zero, an empty collection or `null`, so enchantments, model data and data components are not kept.
+
+An item with data made from `Material.AIR`, `Material.CAVE_AIR` or `Material.VOID_AIR` holds none, as on a server: `getItemMeta()` is `null`, `editPersistentDataContainer`, `editMeta` and `setItemMeta` change nothing and return `false`, and `lore(List)`, `addItemFlags` and `removeItemFlags` throw `IllegalStateException`, as Paper's do.
+
+Copies made with `asQuantity`, `asOne` and `clone` carry a copy of the data. Two items are similar when they were made with the same type and hold equal data: equal containers, names, lore, flags and `isUnbreakable`. An item from `item` is similar to an item with data of its type that holds none. An item with data and its metas are used from one thread.
+
+## FakeDataContainer
+
+<Since version="0.4.31" />
+
+A `PersistentDataContainer` held in memory, which reads and writes values as Paper's does, so a test of data kept on an item, an entity or a chunk needs no server. `new FakeDataContainer()` is an empty container; an item from `itemWithData` holds one.
+
+A value is stored in the primitive form its `PersistentDataType` gives it and read back through the type, so a type of the plugin's own, such as one that stores a `UUID` as a string, works as on a server. A type is matched by its primitive type:
+
+- A value set as `BOOLEAN` reads as `BYTE` too, and a value set as `TAG_CONTAINER_ARRAY` reads as `LIST.dataContainers()` and back, since a server stores both as one list of containers.
+- `get` and `getOrDefault` of a key that holds a value of another primitive type throw `IllegalArgumentException`, and `has(key, type)` is `false`.
+- `has` of a list type compares the element type of the stored list at its first depth only, as Paper's does; `get` compares it at every depth. An empty list matches every list type.
+
+| Behaviour | Detail |
+|---|---|
+| Copies | An array, a list and a nested container are copied when stored and when read, so a change to what was passed in or read out does not reach the container. A list read out lets elements be removed but not added, as on a server. |
+| Nested containers | A nested container must come from `getAdapterContext().newPersistentDataContainer()` or be another `FakeDataContainer`. Another one is refused with `IllegalArgumentException`. |
+| Nulls | A `null` key, type, value or container is refused with `IllegalArgumentException`, as Paper's contract says. |
+| `copy()` and `copyTo` | `copy()` is a new container with copies of the values. `copyTo` copies into another `FakeDataContainer`, and into any other container every value but a list or a nested container, for which it throws `UnsupportedOperationException`. |
+| Bytes | `serializeToBytes` and `readFromBytes` throw `UnsupportedOperationException`, since the byte form is the server's NBT. |
+| Equality | Two containers are equal when they hold the same keys with equal values of the same primitive types, arrays compared by their elements and two empty lists equal whatever type they were set with. `toString()` lists the keys and values in the order they were first set. |
+
+A container is used from one thread.
 
 ## FakeFolders
 
