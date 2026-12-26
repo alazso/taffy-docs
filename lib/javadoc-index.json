@@ -331,6 +331,10 @@
     "module": "platform",
     "package": "so.alaz.taffy.platform"
   },
+  "FakeDataContainer": {
+    "module": "test",
+    "package": "so.alaz.taffy.test"
+  },
   "FakeFolders": {
     "module": "test",
     "package": "so.alaz.taffy.test"
