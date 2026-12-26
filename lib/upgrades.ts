@@ -281,4 +281,10 @@ export const upgrades: UpgradeRelease[] = [
     modules: ['Gradle plugins'],
     action: false,
   },
+  {
+    version: '0.4.33',
+    href: '/docs/upgrading-from-0-1/0-4-11-and-later#0433',
+    modules: ['Gradle plugins'],
+    action: false,
+  },
 ];
