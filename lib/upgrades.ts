@@ -7,6 +7,7 @@ export type UpgradeModule =
   | 'taffy-hooks'
   | 'taffy-metrics'
   | 'taffy-comficonf'
+  | 'taffy-expression'
   | 'taffy-test'
   | 'Gradle plugins'
   | 'alaz catalog'
@@ -285,6 +286,12 @@ export const upgrades: UpgradeRelease[] = [
     version: '0.4.33',
     href: '/docs/upgrading-from-0-1/0-4-11-and-later#0433',
     modules: ['Gradle plugins'],
+    action: false,
+  },
+  {
+    version: '0.4.34',
+    href: '/docs/upgrading-from-0-1/0-4-11-and-later#0434',
+    modules: ['taffy-expression', 'alaz catalog'],
     action: false,
   },
 ];

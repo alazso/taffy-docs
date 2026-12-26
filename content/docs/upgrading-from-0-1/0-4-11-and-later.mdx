@@ -878,3 +878,22 @@ checks](/docs/gradle-plugins#descriptor-checks) lists each warning and its fix.
 
 Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with FastStats `0.33.1` and bStats
 `3.2.1`.
+
+## 0.4.34
+
+**Modules:** `taffy-expression`, `alaz` catalog. **Action needed:** no.
+
+Change the version of the settings plugin:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.4.34"
+}
+```
+
+Every signature of `0.4.33` is still there. `0.4.34` adds a new opt-in module, [`taffy-expression`](/docs/modules/expression),
+with the classes `Formula`, `FormulaException` and `FormulaProblem`, and its catalog entry `alaz.taffy.expression`.
+A plugin that does not declare the module gets nothing new.
+
+Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with FastStats `0.33.1` and bStats
+`3.2.1`.
