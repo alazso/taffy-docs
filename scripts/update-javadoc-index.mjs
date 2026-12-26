@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const { version } = JSON.parse(readFileSync(`${root}lib/release.json`, 'utf8'));
-const modules = ['platform', 'config', 'storage', 'hooks', 'gui', 'metrics', 'comficonf', 'test'];
+const modules = ['platform', 'config', 'storage', 'hooks', 'gui', 'metrics', 'comficonf', 'expression', 'test'];
 
 const types = new Map();
 const shared = new Set();

@@ -112,6 +112,7 @@ Every Taffy module is published under the group `so.alaz.taffy`, with its module
 | `taffy-gui` | `so.alaz.taffy:taffy-gui` | [gui](/docs/modules/gui) |
 | `taffy-metrics` | `so.alaz.taffy:taffy-metrics` | [metrics](/docs/modules/metrics) |
 | `taffy-comficonf` | `so.alaz.taffy:taffy-comficonf` | [comficonf](/docs/modules/comficonf) |
+| `taffy-expression` | `so.alaz.taffy:taffy-expression` | [expression](/docs/modules/expression) |
 | `taffy-test` | `so.alaz.taffy:taffy-test` | [test](/docs/modules/test) |
 
 Declare the modules in the plugin's own version catalog, beside its third-party APIs, with one `taffy` version that names an exact release:
@@ -155,7 +156,7 @@ dependencies {
 }
 ```
 
-The modules are Java 25 class files, so the plugin compiles with a Java 25 toolchain. A module goes on `implementation` so the shadow jar carries it. Each runtime module other than `taffy-platform` brings `taffy-platform` with it, and `taffy-metrics` brings bStats and FastStats as runtime dependencies. `taffy-test` depends on no Taffy module and goes on `testImplementation`.
+The modules are Java 25 class files, so the plugin compiles with a Java 25 toolchain. A module goes on `implementation` so the shadow jar carries it. Each runtime module other than `taffy-platform` and `taffy-expression` brings `taffy-platform` with it, and `taffy-metrics` brings bStats and FastStats as runtime dependencies. `taffy-test` depends on no Taffy module and goes on `testImplementation`.
 
 `taffy-storage` ships neither HikariCP nor a JDBC driver. Without `so.alaz.taffy.paper-plugin` there is no generated `RuntimeLibraries` class, so the plugin's own `PluginLoader` lists the coordinates of HikariCP and each driver itself. [Storage](/docs/modules/storage) covers the loader.
 

@@ -27,7 +27,7 @@ plugins {
 
 - `so.alaz.taffy.settings` applies `so.alaz.taffy.repositories` and creates the `alaz` catalog from `so.alaz.taffy:taffy-catalog` at the same version as the plugin itself.
 - The convention plugins (`so.alaz.taffy.paper-plugin`, `so.alaz.taffy.paper-api`, `so.alaz.taffy.library`, `so.alaz.taffy.coverage`, `so.alaz.taffy.java`) are applied in `build.gradle.kts` without a version and come from the same `so.alaz.taffy:taffy-gradle` release.
-- The catalog holds a `taffy` version and one library per module (`alaz.taffy.platform`, `alaz.taffy.test`, `alaz.taffy.config`, `alaz.taffy.storage`, `alaz.taffy.hooks`, `alaz.taffy.gui`, `alaz.taffy.metrics`, `alaz.taffy.comficonf`), each resolving at that `taffy` version.
+- The catalog holds a `taffy` version and one library per module (`alaz.taffy.platform`, `alaz.taffy.test`, `alaz.taffy.config`, `alaz.taffy.storage`, `alaz.taffy.hooks`, `alaz.taffy.gui`, `alaz.taffy.metrics`, `alaz.taffy.comficonf`, and from `0.4.34` `alaz.taffy.expression`), each resolving at that `taffy` version.
 
 ```kotlin title="build.gradle.kts"
 dependencies {

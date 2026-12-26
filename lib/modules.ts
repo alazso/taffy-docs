@@ -6,6 +6,7 @@ export type ModuleId =
   | 'gui'
   | 'metrics'
   | 'comficonf'
+  | 'expression'
   | 'test';
 
 export interface TaffyModule {
@@ -130,6 +131,18 @@ export const modules: TaffyModule[] = [
       'The ComfiConf API, declared by the plugin as `compileOnly(alaz.comficonf.api)`.',
       'The ComfiConf bridge plugin, listed as an optional server dependency.',
     ],
+  },
+  {
+    id: 'expression',
+    title: 'Expression',
+    artifact: 'taffy-expression',
+    alias: 'alaz.taffy.expression',
+    javaPackage: 'so.alaz.taffy.expression',
+    configuration: 'implementation',
+    summary:
+      'Number formulas from config, compiled once and evaluated with the plugin\'s inputs from any thread.',
+    href: '/docs/modules/expression',
+    requirements: ['No other Taffy module and no other library: it is plain Java.'],
   },
   {
     id: 'test',
