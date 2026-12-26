@@ -1,0 +1,125 @@
+---
+title: Release and CI workflows
+description: The reusable GitHub workflows a plugin calls to build, test and release itself, with the inputs, secrets and order of each step.
+---
+
+<Since version="0.4.32" />
+
+The Taffy repository holds two reusable GitHub Actions workflows that a plugin calls from its own workflow files:
+
+| Workflow | Does |
+|---|---|
+| `alazso/taffy/.github/workflows/plugin-release.yml` | Checks the tag against `gradle.properties`, builds, then publishes to repo.alaz.so and Modrinth and creates the GitHub Release with the plugin jar |
+| `alazso/taffy/.github/workflows/plugin-ci.yml` | Builds and tests on each push and pull request, uploads the test reports and, when asked, the plugin jar |
+
+Each plugin keeps its own `release.yml` and `ci.yml`, a few lines long, that call these. The plugin names a Taffy tag after `@`, as it names the Taffy version in `settings.gradle.kts`, and Dependabot's `github-actions` updates move that tag as they move any other action.
+
+## Release workflow
+
+```yaml title=".github/workflows/release.yml"
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Build only; do not publish
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    permissions:
+      contents: write
+    uses: alazso/taffy/.github/workflows/plugin-release.yml@v%release.version%
+    with:
+      jar: build/libs/myplugin-{version}.jar
+      dry-run: ${{ inputs.dry_run == true }}
+      maven-publish-task: ":myplugin-api:publishLibraryPublicationToAlazsoRepository"
+      modrinth-id: AbCdEfGh
+      modrinth-game-versions: |
+        26.1.2
+        26.2
+        26.3
+    secrets:
+      ALAZSO_REPO_USER: ${{ secrets.ALAZSO_REPO_USER }}
+      ALAZSO_REPO_TOKEN: ${{ secrets.ALAZSO_REPO_TOKEN }}
+      MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+```
+
+The calling job grants `contents: write`, which the publish job needs to create the GitHub Release. A grant lower than that fails the run before any job starts. A plugin repository in the alazso organization can write `secrets: inherit` instead, which passes every secret of the repository; a repository elsewhere names the secrets.
+
+### Inputs
+
+| Input | Default | Meaning |
+|---|---|---|
+| `jar` | required | Path of the plugin jar after the build, relative to the checkout. `{version}` stands for the version, as in `build/libs/myplugin-{version}.jar`. An absolute path or one with a `..` segment fails the run. |
+| `dry-run` | `false` | On a manual run, build and stage only, and publish nothing. A tag push ignores it. |
+| `build-arguments` | `build` | The Gradle tasks and arguments of the build. The workflow runs `./gradlew <build-arguments> --no-configuration-cache --stacktrace`, split into words at spaces, tabs and line breaks. |
+| `java-version` | `25` | The Temurin Java version of the runner. |
+| `maven-publish-task` | empty | A Gradle task that publishes to repo.alaz.so, such as `:myplugin-api:publishLibraryPublicationToAlazsoRepository`. Empty publishes nothing there. |
+| `modrinth-id` | empty | The Modrinth project id. Empty uploads nothing to Modrinth. |
+| `modrinth-loaders` | `paper`, `folia`, `purpur` | The Modrinth loaders, one per line. |
+| `modrinth-game-versions` | empty | The Minecraft versions of the Modrinth upload, one per line. Required with `modrinth-id`. |
+
+The secrets `ALAZSO_REPO_USER` and `ALAZSO_REPO_TOKEN` are needed with `maven-publish-task`, and `MODRINTH_TOKEN` with `modrinth-id`. A target that is set without its secrets or its game versions fails the publish job in its first step, before anything is published.
+
+The workflow gives the outputs `version`, `tag` and `skipped`, which is `true` when the GitHub Release of the tag already existed and nothing was published.
+
+### What a run does
+
+The `verify` job holds no secret and reads the repository only:
+
+1. It checks out the plugin, and Taffy's release scripts at the commit of the workflow file, so a plugin that calls `@v%release.version%` runs the scripts of that tag. The scripts are moved out of the plugin's checkout before the build, so the build and `git status` see none of Taffy's files.
+2. It reads `version` from `gradle.properties`. A pushed tag that is not `v<version>` fails the run, and so does a version that ends in `-SNAPSHOT` outside a dry run. A manual run that publishes needs the tag `v<version>` to exist on the commit it builds.
+3. It skips the rest when the GitHub Release of the tag already exists, unless the run is a dry run.
+4. It builds, then stages the jar and the release notes: the lines under the `## [<version>]` heading of `CHANGELOG.md`, up to the next `## [` heading.
+
+The `publish` job then runs, one at a time per plugin repository with up to 100 waiting, and never on a dry run:
+
+1. It publishes to repo.alaz.so when `maven-publish-task` is set, with no Gradle cache and no build cache. A release publish is skipped when repo.alaz.so already has that release complete: its `maven-metadata.xml` lists the version, `maven-metadata.xml.sha512` matches it, and the version's POM is there.
+2. It uploads the jar to Modrinth when `modrinth-id` is set, named `v<version>`, as a release, with the release notes as its changelog.
+3. It creates the GitHub Release last, titled `v<version>`, with the jar attached and the release notes as its text. When `CHANGELOG.md` has no section for the version, GitHub generates the notes.
+
+The GitHub Release comes last because its existence is what marks a tag as done: a run that fails before it can run again on the same tag, and each module repo.alaz.so already has complete is skipped, while a module whose upload stopped part way is uploaded again. A run that failed after the Modrinth upload uploads the jar to Modrinth a second time when it runs again, so delete that Modrinth version first.
+
+Every action the workflow uses is pinned to a commit. The plugin's own repository settings must allow actions and reusable workflows from other repositories.
+
+## CI workflow
+
+```yaml title=".github/workflows/ci.yml"
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    uses: alazso/taffy/.github/workflows/plugin-ci.yml@v%release.version%
+    with:
+      jar: build/libs/myplugin-*.jar
+```
+
+| Input | Default | Meaning |
+|---|---|---|
+| `build-arguments` | `build` | The Gradle tasks and arguments of the build, as in the release workflow. |
+| `java-version` | `25` | The Temurin Java version of the runner. |
+| `jar` | empty | A glob of the plugin jar, uploaded as the artifact `<repository>-snapshot-<commit>`. Empty uploads no jar. |
+
+The test and coverage reports under `build/reports/tests` and `build/reports/jacoco` of every project are uploaded as `test-reports`, also when the build fails.
