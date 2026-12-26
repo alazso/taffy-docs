@@ -729,6 +729,8 @@ Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with
 
 **Modules:** `taffy-platform`. **Action needed:** no.
 
+`0.4.28` was tagged but never published: the release check failed on the `RecipeGuard` change of `0.4.28`, which named a type the oldest supported `paper-api` lacks. Its changes reach plugins with [`0.4.31`](#0431), and a plugin moves from `0.4.27` straight to `0.4.31`.
+
 Change the version of the settings plugin:
 
 ```kotlin title="settings.gradle.kts"
@@ -751,6 +753,8 @@ Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with
 ## 0.4.29
 
 **Modules:** `taffy-platform`. **Action needed:** no.
+
+`0.4.29` was tagged but never published: the release check failed on the `RecipeGuard` change of `0.4.28`, which named a type the oldest supported `paper-api` lacks. Its changes reach plugins with [`0.4.31`](#0431), and a plugin moves from `0.4.27` straight to `0.4.31`.
 
 Change the version of the settings plugin:
 
@@ -775,6 +779,8 @@ Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with
 
 **Modules:** `taffy-config`. **Action needed:** no.
 
+`0.4.30` was tagged but never published: the release check failed on the `RecipeGuard` change of `0.4.28`, which named a type the oldest supported `paper-api` lacks. Its changes reach plugins with [`0.4.31`](#0431), and a plugin moves from `0.4.27` straight to `0.4.31`.
+
 Change the version of the settings plugin:
 
 ```kotlin title="settings.gradle.kts"
@@ -790,6 +796,35 @@ addition changes no code to move to it.
 folder of entry files as `load` does and keeps the entry the plugin already holds for a file that no longer loads,
 with the new `YamlFolder.Reloaded` result listing the kept ids and the ids whose file is gone. A plugin that reloads
 a folder through `load` keeps its behaviour until it calls `reload`.
+
+Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with FastStats `0.33.1` and bStats
+`3.2.1`.
+
+## 0.4.31
+
+**Modules:** `taffy-platform`, `taffy-test`. **Action needed:** no.
+
+Change the version of the settings plugin:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.4.31"
+}
+```
+
+`0.4.31` is the first release published after `0.4.27`: `0.4.28`, `0.4.29` and `0.4.30` were tagged but never
+published, and their changes, in the sections above, reach plugins with this release. Every signature of `0.4.27`
+is still there, and a plugin that uses none of the additions of `0.4.28` to `0.4.31` changes no code to move to it.
+
+`0.4.31` fixes, in `taffy-platform`, `RecipeGuard`, which from `0.4.28` named the sulfur cube and its two item tags.
+The oldest supported `paper-api`, `26.1.2.build.66-stable`, has none of them. `RecipeGuard` now finds them by name
+when the server has them, and on a server without sulfur cubes the sulfur cube rule of
+[item use](/docs/modules/platform/items) matches no mob.
+
+`0.4.31` adds, in `taffy-test`, [`FakeItems.itemWithData`](/docs/modules/test#items-with-data), items that hold a
+data container, a name, lore and flags as a server item does, and
+[`FakeDataContainer`](/docs/modules/test#fakedatacontainer), a data container held in memory. Items from
+`FakeItems.item` are unchanged.
 
 Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with FastStats `0.33.1` and bStats
 `3.2.1`.
