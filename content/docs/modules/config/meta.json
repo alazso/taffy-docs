@@ -6,6 +6,7 @@
     "moving-off-getconfig",
     "config-loader",
     "config-reader",
+    "condition-trees",
     "yaml-folder",
     "file-helpers",
     "testing"
