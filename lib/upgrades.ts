@@ -294,4 +294,11 @@ export const upgrades: UpgradeRelease[] = [
     modules: ['taffy-expression', 'alaz catalog'],
     action: false,
   },
+  {
+    version: '0.5.0',
+    href: '/docs/upgrading-from-0-1/0-5-0#050',
+    modules: ['taffy-gui', 'taffy-hooks', 'Gradle plugins', 'taffy-metrics', 'taffy-storage', 'alaz catalog'],
+    action: true,
+    who: 'a plugin that calls Menus.listener(), Prompts.listener() or the EconomyProvider.vault overload that takes a Scheduler.Mode, and the other plugins and builds the table names',
+  },
 ];

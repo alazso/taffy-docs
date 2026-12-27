@@ -62,7 +62,7 @@ What the module brings and what it does not:
 
 | Dependency | On the test classpath through `taffy-test` | Add it yourself when |
 |---|---|---|
-| Mockito (`org.mockito:mockito-core`) | Runtime only | A test calls Mockito itself (`mock`, `mockStatic`, `mockConstruction`): `testImplementation(alaz.mockito.core)`. |
+| Mockito (`org.mockito:mockito-core`) | Runtime only | A test calls Mockito itself (`mock`, `mockStatic`, `mockConstruction`): `testImplementation(alaz.mockito.core)`. From `0.5.0`, a test that runs with `MockitoExtension` adds `testImplementation(alaz.mockito.junit.jupiter)`, at the version of `alaz.mockito.core`. |
 | paper-api | No | A test uses `FakeItems` or `ApiRules`, which name Paper types: `testImplementation(alaz.paper.api)`. `compileOnly` does not reach the test classpath. |
 | A JDBC driver | No | A test uses `FaultyDataSource`: for SQLite, `testRuntimeOnly(alaz.sqlite.jdbc)`. |
 | `FakeDispatcher` | No | A test fakes a `Dispatcher`: `testImplementation(testFixtures(alaz.taffy.platform))`, from `0.4.5`. |

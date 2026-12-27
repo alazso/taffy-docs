@@ -68,7 +68,7 @@ Behaviour of a layout:
 
 - An item with an action is a button the menu draws for that action. An item without one is decoration, drawn as written, with its tooltip hidden when it has no name. From `0.4.21`, a decoration whose reference gives an item keeps that item's own name and tooltip.
 - From `0.4.21`, an item shows its material unless it names an item model, an item reference or a head texture, as [Item models, item references and head textures](#item-models-item-references-and-head-textures) describes.
-- An item with a `permission` shows only to viewers who have it, and one with `enabled` false never shows. The permission decides only whether the item is drawn, each time the menu draws. A click is not checked against it, so a viewer who lost the permission since the last draw can still click the button: a handler whose action needs a permission checks it itself.
+- An item with a `permission` shows only to viewers who have it, and one with `enabled` false never shows. The menu checks the permission each time it draws, and from `0.5.0` again when a click would run the item's action: such a click by a viewer who lost the permission since the last draw is cancelled, runs no handler and draws the menu again, which leaves the item out. Before `0.5.0` a click was not checked against it, and such a viewer could click the button until the next redraw.
 - A `name`, `lore` or `title` written in the layout is trusted MiniMessage from the owner and replaces the lang text in every language.
 - `items` keeps its order. Decoration is placed first, then each action when the menu draws it. Where two items share a slot, the one placed later wins.
 - Every slot nothing fills shows the filler.

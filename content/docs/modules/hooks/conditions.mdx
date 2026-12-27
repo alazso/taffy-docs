@@ -70,7 +70,7 @@ A number is read as `Double.parseDouble` reads the text without the spaces aroun
 
 While PlaceholderAPI is not installed, or its pass throws, the placeholder stays as written and is compared that way: every operator denies, except `!=`, which passes, and `contains` with a value the written placeholder holds.
 
-While the registry's supplier gives no region provider, or the provider is not available (WorldGuard switched off, not installed or disabled), a `region` condition denies with the message `condition.region-unavailable`.
+While the registry's supplier gives no region provider, or the provider is not available (WorldGuard switched off, not installed or disabled), a `region` condition denies with the message `condition.region-unavailable`. The condition reads the regions through `RegionProvider.lookup`, and from `0.5.0` a lookup whose status is not `AVAILABLE`, such as a [failed lookup](/docs/modules/hooks/regions#a-failed-lookup), denies with `condition.region-unavailable` too. Before `0.5.0` a failed lookup denied with `condition.region`, as if the player stood in none of the listed regions.
 
 ## Denial messages
 

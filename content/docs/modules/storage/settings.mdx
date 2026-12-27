@@ -18,7 +18,7 @@ public static StorageSettings server(Dialect dialect, Server server)
 | The connection pool | `pool()` | `pool(Pool)` | `Pool.of(4)` | |
 | The database threads | `asyncThreads()` | `asyncThreads(int)` | 2 | 1 or more, and not above `Pool.maxSize()` when storage starts. |
 | The SQLite backups | `backupKeep()` | `backupKeep(int)` | 5 | How many SQLite backups taken before a migration to keep, 0 or more. 0 takes none. |
-| The version table | `versionTable()` | `versionTable(String)` | `null`, the default name | 1 to 54 lowercase letters, digits and underscores starting with a letter or underscore. [The version table](/docs/modules/storage/migrations#the-version-table) gives the default name. |
+| The version table | `versionTable()` | `versionTable(String)` | `null`, the default name | 1 to 54 lowercase letters, digits and underscores starting with a letter or underscore. [The version table](/docs/modules/storage/migrations#the-version-table) gives the default name, and from `0.5.0` `versionTableFor(Plugin)` the name for a plugin. |
 
 `StorageSettings.Pool.of(int maxSize)` gives a pool of up to `maxSize` connections that keeps 1 idle connection open and lets a caller wait 10 seconds for a connection. `maxSize(int)` (1 or more), `minIdle(int)` (0 to `maxSize`) and `connectionTimeout(Duration)` (250 milliseconds or more) each give a copy.
 

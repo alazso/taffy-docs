@@ -1,0 +1,162 @@
+---
+title: Upgrading to 0.5.0
+description: What changes for a plugin in Taffy 0.5.0, in menus, prompts, the economy lookup, the region condition and the build checks, and what it adds.
+---
+
+## 0.5.0
+
+**Modules:** `taffy-gui`, `taffy-hooks`, Gradle plugins, `taffy-metrics`, `taffy-storage`, `alaz` catalog. **Action needed:** yes, for a plugin that calls `Menus.listener()`, `Prompts.listener()` or the `EconomyProvider.vault` overload that takes a `Scheduler.Mode`, and the other plugins and builds the table names.
+
+Change the version of the settings plugin:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.5.0"
+}
+```
+
+`0.5.0` removes the three members `0.4.17` marked for removal, and changes four behaviours and two build checks:
+
+| Change | Affects | Action |
+|---|---|---|
+| [Menus.listener() and Prompts.listener() are removed](#menuslistener-and-promptslistener-are-removed) | a plugin that passes `menus.listener()` or `prompts.listener()` to `registerEvents` | delete the `registerEvents` calls |
+| [The Vault lookup that takes a Scheduler.Mode is removed](#the-vault-lookup-that-takes-a-schedulermode-is-removed) | a plugin that passes a `Scheduler.Mode` to `EconomyProvider.vault` | pass `mode == Scheduler.Mode.FOLIA` in place of the mode |
+| [A click without the item's permission runs no handler](#a-click-without-the-items-permission-runs-no-handler) | a menu or a test that expects the handler of a layout item to run for a viewer who lacks the item's `permission` | expect the click to run nothing and the menu to draw again |
+| [A chat line typed while an answer is decided reaches no one](#a-chat-line-typed-while-an-answer-is-decided-reaches-no-one) | a plugin or test that expects a chat line typed while an `Answer.Later`, or a `TextRequest` whose check decides later, runs to reach chat | expect the line cancelled with an empty audience |
+| [A failed region lookup denies as unavailable](#a-failed-region-lookup-denies-as-unavailable) | a plugin with `region` conditions whose lang files lack `condition.region-unavailable`, and a test that expects `condition.region` for a failed lookup | add the key, and expect it in the test |
+| [Runtime libraries need a paper-plugin.yml](#runtime-libraries-need-a-paper-pluginyml) | a build that lists `paperPlugin.runtimeLibraries` and holds no `paper-plugin.yml` | add a `paper-plugin.yml` with a `loader` key, or remove the list |
+| [A loader class the jar lacks fails the build](#a-loader-class-the-jar-lacks-fails-the-build) | a build whose `paper-plugin.yml` names under `loader` a class that is in neither its compiled classes nor the jars the plugin jar is built from | name the loader class the plugin compiles, or the one `paperPlugin.generateLoader` generates |
+
+A server owner changes nothing for `0.5.0`. [What 0.5.0 adds](#what-050-adds) lists the new members.
+
+### Menus.listener() and Prompts.listener() are removed
+
+`Menus.listener()` and `Prompts.listener()` are gone. Since `0.3.0` each returned a listener with no event handler,
+because `new Menus(parts)` and `new Prompts(menus, ...)` register their own listener when they are built. A call to
+either no longer compiles.
+
+**Migration:** delete the `registerEvents` call that took one of them.
+
+```java title="0.4.34"
+menus = new Menus(parts);
+prompts = new Prompts(menus, PromptMode.CHAT, BedrockPlayers.NONE, scheduler::delayedAsync);
+getServer().getPluginManager().registerEvents(menus.listener(), this);
+getServer().getPluginManager().registerEvents(prompts.listener(), this);
+```
+
+```java title="0.5.0"
+menus = new Menus(parts);
+prompts = new Prompts(menus, PromptMode.CHAT, BedrockPlayers.NONE, scheduler::delayedAsync);
+```
+
+[Enable and disable](/docs/modules/gui/lifecycle#enable-and-disable) describes what the constructors register.
+
+### The Vault lookup that takes a Scheduler.Mode is removed
+
+`EconomyProvider.vault(Plugin, ErrorReports, boolean, Scheduler.Mode, Integer)` is gone. The overload that takes
+the server kind as a `boolean`, `true` on Folia, gives the same result. A call with a `Scheduler.Mode` no longer
+compiles.
+
+**Migration:** pass `mode == Scheduler.Mode.FOLIA` in place of the mode.
+
+```java title="0.4.34"
+Detected<EconomyProvider> economy = EconomyProvider.vault(this, errors, true, scheduler.mode(), null);
+```
+
+```java title="0.5.0"
+Detected<EconomyProvider> economy =
+    EconomyProvider.vault(this, errors, true, scheduler.mode() == Scheduler.Mode.FOLIA, null);
+```
+
+[Economy](/docs/modules/hooks/economy) describes the lookup.
+
+### A click without the item's permission runs no handler
+
+A layout item with a `permission` shows only to viewers who have it, and the menu checks the permission each time
+it draws. From `0.5.0` it checks it again when the viewer clicks the item. A click by a viewer who lacks the
+permission is cancelled, runs no handler, plays no `Cue.CLICK` and draws the menu again, which leaves the item out.
+In `0.4.34` the permission decided only whether the item was drawn, so a viewer who lost the permission while the
+menu was open could click the button until the next redraw and its handler ran.
+
+**Migration:** a handler that checked the item's permission itself for that case keeps working: it is no longer
+run for such a viewer. A test that clicks a permission-gated item as a viewer without the permission expects no
+handler to run and the menu to be drawn again. [Layouts](/docs/modules/gui/layouts) describes the permission.
+
+### A chat line typed while an answer is decided reaches no one
+
+While the future of an `Answer.Later` runs, or the future of a `TextRequest` whose check decides later, the ask
+takes no answer. From `0.5.0`, a chat line the asked player types meanwhile into an ask answered in chat is
+cancelled and its audience emptied, as an answer is, so it reaches no one. It answers nothing either, also once
+the ask waits for an answer again. In `0.4.34` such a line was sent as public chat. A line typed while an anvil
+ask waits is still ordinary chat.
+
+**Migration:** none for a plugin that reads the answer through the prompts. A plugin or test that expects such a
+line in public chat expects the event cancelled with no viewers. A chat handler of another plugin that does not
+ignore cancelled events still receives the line, with an empty audience. [Text prompts](/docs/modules/gui/prompts)
+describes the ask.
+
+### A failed region lookup denies as unavailable
+
+The built-in `region` condition reads the regions at the player's location through `RegionProvider.lookup`. From
+`0.5.0`, a lookup whose status is not `AVAILABLE`, such as a `FAILED` lookup of a WorldGuard that threw, denies with
+`condition.region-unavailable`, as the condition does while no region provider is available. In `0.4.34` a failed
+lookup denied with `condition.region`, as if the player stood in none of the listed regions.
+
+**Migration:** a plugin that lets owners write `region` conditions keeps `condition.region-unavailable` in its
+bundled lang files, as [Denial messages](/docs/modules/hooks/conditions#denial-messages) shows. A key no lang file
+holds shows as `missing:condition.region-unavailable`. A test whose `RegionProvider` answers `FAILED` expects the
+new key.
+
+### Runtime libraries need a paper-plugin.yml
+
+`verifyPluginLoader`, which `processResources` depends on, fails a build that lists `paperPlugin.runtimeLibraries`
+while no main resources directory holds a `paper-plugin.yml`, since nothing then names a loader that downloads the
+libraries. In `0.4.34` such a build passed, and the plugin failed at its first use of a library. With four
+libraries listed it fails with:
+
+```text
+paperPlugin.runtimeLibraries lists 4 libraries and the main resources hold no paper-plugin.yml, so no loader downloads them and the plugin fails at its first use of one. Add a paper-plugin.yml with a loader key, or remove the list: https://alaz.so/taffy/docs/gradle-plugins#runtime-libraries
+```
+
+**Migration:** add a `paper-plugin.yml` whose `loader` key names the plugin's `PluginLoader`, or the one
+`paperPlugin.generateLoader` generates, or remove the list. [Runtime
+libraries](/docs/gradle-plugins#runtime-libraries) describes the loader.
+
+### A loader class the jar lacks fails the build
+
+`verifyPluginDescriptor`, which `check` runs, fails the build when the `loader` key of `paper-plugin.yml` names a
+class that is in neither the compiled classes nor the jars the plugin jar is built from, such as a mistyped loader
+name. It logs its warnings first. In `0.4.33` and `0.4.34` it warned about such a class and never failed the build.
+The same check for `main` and `bootstrapper` still only warns.
+
+```text
+src/main/resources/paper-plugin.yml names the loader class com.example.myplugin.MyPluginLoadr, which is not among the classes the plugin jar is built from, so Paper cannot load the plugin. Name the PluginLoader class the plugin compiles, or the one paperPlugin.generateLoader generates: https://alaz.so/taffy/docs/gradle-plugins#runtime-libraries
+```
+
+**Migration:** correct the class name under `loader`. [Descriptor checks](/docs/gradle-plugins#descriptor-checks)
+lists every check.
+
+From `0.5.0`, `verifyPluginDescriptor` also warns when the root project has no `LICENSE` file, since the plugin jar
+then carries no `META-INF/LICENSE` of its own. The licenses of the jars it shades stay under `META-INF/licenses`.
+The warning does not fail the build, and a `LICENSE` file in the root project directory clears it.
+
+### What 0.5.0 adds
+
+- `MetricsBuilder.downloadSource()` adds a `download_source` chart to bStats and FastStats with the place the
+  plugin's jar was downloaded from: the first line of `META-INF/taffy/channel` in the jar, in lowercase and cut at
+  32 characters, and `other` for a jar without it. [Download source](/docs/modules/metrics#download-source)
+  describes the chart.
+- `paperPlugin.channel` of `so.alaz.taffy.paper-plugin` names the place a build is published to, such as
+  `modrinth` or `hangar`, and `processResources` writes it to `META-INF/taffy/channel`. A value that is not 1 to 32
+  letters, digits, hyphens and underscores fails `generatePluginChannel`, and a build that does not set it writes
+  nothing. [Download channel](/docs/gradle-plugins#download-channel) lists the usual values.
+- `StorageSettings.versionTableFor(Plugin)` gives the name of the version table of the storage started for the
+  plugin with those settings: the name set with `versionTable`, or else the default named after the plugin. [The
+  name for a plugin](/docs/modules/storage/migrations#the-name-for-a-plugin) describes it.
+- The `alaz` catalog has `alaz.mockito.junit.jupiter`, at the version of `alaz.mockito.core`, so a plugin test can
+  use `MockitoExtension`.
+
+A plugin that uses none of these gets nothing new.
+
+Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with FastStats `0.33.1` and bStats
+`3.2.1`.
