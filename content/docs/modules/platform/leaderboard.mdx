@@ -149,7 +149,8 @@ that is newer than the held version is applied when it arrives, even when the re
 the next change or reconcile of that id corrects it. A sort follows at once.
 
 Until the first reconcile is applied, the snapshot is empty, so the board never ranks the few ids changed since it
-started as if they were all.
+started as if they were all. From `0.5.3`, `loaded()` on the snapshot tells that empty snapshot from a sorted one
+that ranks nobody.
 
 ### A failed reconcile
 
@@ -188,6 +189,7 @@ for (Leaderboard.Entry place : ranking.top()) {
 | `rank(UUID id)` | An `OptionalInt` of the id's rank, from 1, when it is ranked at the exact ranks or better; empty past them or when not ranked. |
 | `tracked(UUID id)` | Whether the id is ranked at any depth. |
 | `exactRanks()` | The exact ranks the snapshot was sorted with. |
+| `loaded()` | From `0.5.3`. Whether a sort made the snapshot: `false` before the first sort, so before the first reconcile is applied, while a first reconcile keeps failing or the filter throws at every sort, and after `close()`. |
 
 A sort runs right after a reconcile is applied, right after `settings(...)`, and otherwise when values changed and a
 sort interval has passed since the last sort, so a change shows within about one sort interval.

@@ -206,3 +206,29 @@ hand can move to it with a new migration that creates the documented table and c
 
 Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with FastStats `0.33.1` and bStats
 `3.2.1`.
+
+## 0.5.3
+
+**Modules:** `taffy-platform`, `taffy-hooks`. **Action needed:** no.
+
+Change the version of the settings plugin:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.5.3"
+}
+```
+
+Every signature of `0.5.2` is still there. The additions:
+
+- `Scheduler.repeatingAsyncWithHandle`, `repeatingGlobalWithHandle`, `repeatingRegionWithHandle` and
+  `repeatingEntityWithHandle` pass a repeating task its own handle, so a task stops itself without a field that
+  holds the handle. [A task that stops itself](/docs/modules/platform/scheduler#a-task-that-stops-itself)
+  describes them.
+- `Leaderboard.Snapshot.loaded()` tells a board that has not loaded from one that ranks nobody, and
+  `PlaceholderExpansionBuilder.leaderboard(board, value, none, loading)` shows a text of its own while the board
+  has not loaded and after it is closed.
+  [Before the board has loaded](/docs/modules/hooks/placeholders#before-the-board-has-loaded) describes it.
+
+Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with FastStats `0.33.1` and bStats
+`3.2.1`.

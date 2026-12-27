@@ -69,7 +69,7 @@ From `0.4.4`, these methods return Paper's own `ScheduledTask`, the handle of th
 | `delayedEntity(Entity, Runnable, Runnable, Duration)` | once on the entity's region thread after the delay, or the `retired` callback |
 | `repeatingEntity(Entity, Runnable, Runnable, Duration, Duration)` | on the entity's region thread after the initial delay, then every period, with the `retired` callback when the entity retires |
 
-`null` always means a refusal: the plugin is not enabled, or, for the two entity methods, the entity is already
+`null` always means a refusal: the plugin is not enabled, or, for the entity methods, the entity is already
 removed. Nothing else gives `null`. `ScheduledTask.cancel()` stops that one task and leaves every other task of
 the plugin running, so a task whose period comes from the config is replaced on a reload without `close()`:
 
@@ -84,31 +84,42 @@ void startAutosave(Duration period) {
 }
 ```
 
-`repeatingAsync` keeps its `boolean` and gives no handle. The tasks of all five repeating methods are tracked for
+`repeatingAsync` keeps its `boolean` and gives no handle. The tasks of every repeating method are tracked for
 `close()`, and each new repeating task drops the cancelled ones from that list, so a plugin that cancels and
 restarts a task on every reload holds no more than its live tasks.
 
-A task is not passed its own handle. A task that stops itself cancels the returned handle, which the plugin keeps
-where the task's thread reads it, in a `volatile` field or an `AtomicReference`:
+### A task that stops itself
+
+<Since version="0.5.3" />
+
+Four methods pass a repeating task its own `ScheduledTask` on every run, the handle they also return, so a task
+that is done calls `cancel()` on the handle it is given:
+
+| Method | As |
+|---|---|
+| `repeatingAsyncWithHandle(Consumer<ScheduledTask>, Duration, Duration)` | `repeatingAsyncTask` |
+| `repeatingGlobalWithHandle(Consumer<ScheduledTask>, Duration, Duration)` | `repeatingGlobal` |
+| `repeatingRegionWithHandle(Location, Consumer<ScheduledTask>, Duration, Duration)` | `repeatingRegion` |
+| `repeatingEntityWithHandle(Entity, Consumer<ScheduledTask>, Runnable, Duration, Duration)` | `repeatingEntity` |
 
 ```java
-private final AtomicReference<ScheduledTask> countdown = new AtomicReference<>();
-
-void startCountdown() {
-    countdown.set(scheduler.repeatingGlobal(this::tick, Duration.ofSeconds(1), Duration.ofSeconds(1)));
-}
-
-private void tick() {
-    ScheduledTask self = countdown.get();
-    if (secondsLeft.decrementAndGet() <= 0 && self != null) {
+scheduler.repeatingGlobalWithHandle(self -> {
+    if (secondsLeft.decrementAndGet() <= 0) {
         self.cancel();
     }
-}
+}, Duration.ofSeconds(1), Duration.ofSeconds(1));
 ```
 
-When the scheduling call is made on another thread than the one that runs the task, a first run can start before
-the handle is stored, and at once for `repeatingAsyncTask` with a zero initial delay. That run finds no handle
-(`null` above) and a later run cancels.
+The handle is there on the first run too, also one that starts before the scheduling call has returned, as it can
+at once with a zero initial delay of `repeatingAsyncWithHandle`. Everything else is as for the method in the right
+column: the ticks, the refusal while the plugin is not enabled, the report of a task that throws, `close()` and,
+for the entity form, the `retired` callback, which a task that cancels itself does not run. The methods have names
+of their own rather than overloading the `Runnable` ones, so a method reference to a method that has both a
+no-argument and a one-argument form stays unambiguous.
+
+A task of the other methods is not passed its handle. One that stops itself cancels the returned handle, which the
+plugin keeps where the task's thread reads it, in a `volatile` field or an `AtomicReference`, and a first run that
+starts before the handle is stored finds none to cancel.
 
 ### Ticks
 
@@ -152,7 +163,8 @@ takes the global, async and entity tags only.
 milliseconds. Paper throws `IllegalArgumentException` for a negative delay or a period below one millisecond.
 
 `close()` cancels every task `repeatingAsync` and, from `0.4.4`, `repeatingAsyncTask`, `repeatingGlobal`,
-`repeatingRegion` and `repeatingEntity` started through this instance. A run already in progress finishes,
+`repeatingRegion` and `repeatingEntity`, and from `0.5.3` the four `repeating...WithHandle` methods, started
+through this instance. A run already in progress finishes,
 and other one-shot tasks are left to Paper. From `0.2.0`, it also completes every future `dispatch` returned whose
 task has not started, as described under [Dispatcher, ThreadTag and EntityThread](#dispatcher-threadtag-and-entitythread).
 The instance stays usable after the call: a repeating task started later, or a dispatch made later, is handled by
@@ -267,10 +279,10 @@ to FastStats with `handled` set to `false`. Before, it was made through `report`
 
 | Source | Tasks |
 |---|---|
-| `scheduler.global` | `global`, and from `0.4.4` `delayedGlobal` and `repeatingGlobal` |
-| `scheduler.async` | `async`, `asyncExecutor`, `asyncOrRun`, `delayedAsync`, `repeatingAsync`, and from `0.4.4` `repeatingAsyncTask` |
-| `scheduler.entity` | `entity` tasks and, from `0.4.4`, `delayedEntity` and `repeatingEntity` tasks, and `retired` callbacks Paper runs |
-| `scheduler.region` | From `0.4.4`: `region`, `delayedRegion` and `repeatingRegion` |
+| `scheduler.global` | `global`, from `0.4.4` `delayedGlobal` and `repeatingGlobal`, and from `0.5.3` `repeatingGlobalWithHandle` |
+| `scheduler.async` | `async`, `asyncExecutor`, `asyncOrRun`, `delayedAsync`, `repeatingAsync`, from `0.4.4` `repeatingAsyncTask`, and from `0.5.3` `repeatingAsyncWithHandle` |
+| `scheduler.entity` | `entity` tasks and, from `0.4.4`, `delayedEntity` and `repeatingEntity` tasks, from `0.5.3` `repeatingEntityWithHandle` tasks, and `retired` callbacks Paper runs |
+| `scheduler.region` | From `0.4.4`: `region`, `delayedRegion` and `repeatingRegion`, and from `0.5.3` `repeatingRegionWithHandle` |
 
 Each throw is reported once, so a repeating task that throws on several runs is reported for each run. A task or
 `retired` callback run on the calling thread is not reported, and what it throws reaches the caller. `dispatch`
@@ -281,8 +293,8 @@ reports nothing: its future carries what the task threw.
 The scheduler never waits for work and never runs leftover work on its own. Once the plugin is disabling:
 
 - `global`, `async`, `delayedAsync` and `repeatingAsync` return `false` and run nothing,
-- the methods that return a `ScheduledTask` return `null` and run nothing, and `delayedEntity` and `repeatingEntity`
-  first run `retired` on the calling thread,
+- the methods that return a `ScheduledTask` return `null` and run nothing, and `delayedEntity`, `repeatingEntity`
+  and `repeatingEntityWithHandle` first run `retired` on the calling thread,
 - `entity(Entity, Runnable, Runnable)` runs `retired` on the calling thread,
 - `dispatch` completes exceptionally,
 - `asyncExecutor()` rejects,
