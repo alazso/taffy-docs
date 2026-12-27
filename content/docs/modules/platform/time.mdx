@@ -73,7 +73,9 @@ Bad values throw `IllegalArgumentException` with `invalid expiry '<raw>': expect
 ## CooldownManager
 
 Keyed cooldowns against the system clock. A key is any object compared by `equals` and `hashCode`, typically a
-record of a player id and what is on cooldown.
+record of a player id and what is on cooldown. The cooldowns live in memory only and end with a restart; from
+`0.5.2`, [stored cooldowns](/docs/modules/storage/cooldowns) of `taffy-storage` keep per-player cooldowns in the
+plugin's database.
 
 ```java
 record Cooldown(UUID player, String action) {}

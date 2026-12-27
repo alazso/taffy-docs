@@ -186,3 +186,23 @@ additions:
 
 Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with FastStats `0.33.1` and bStats
 `3.2.1`.
+
+## 0.5.2
+
+**Modules:** `taffy-storage`. **Action needed:** no.
+
+Change the version of the settings plugin:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.5.2"
+}
+```
+
+Every signature of `0.5.1` is still there. The addition is `StoredCooldowns`, cooldowns per player and key kept in
+a table of the plugin's database and loaded at join by the `PlayerCache` that `loadOnJoin` builds. A plugin that stores cooldowns by
+hand can move to it with a new migration that creates the documented table and copies its rows across.
+[Stored cooldowns](/docs/modules/storage/cooldowns) describes it.
+
+Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with FastStats `0.33.1` and bStats
+`3.2.1`.
