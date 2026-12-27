@@ -1,0 +1,115 @@
+---
+title: "Stored cooldowns"
+description: "StoredCooldowns: cooldowns per player and key kept in the plugin's database, loaded at join through a PlayerCache."
+---
+
+<Since version="0.5.2" />
+
+`StoredCooldowns` keeps cooldowns per player and key, such as a kit, a crate or a voucher, in memory and in a table
+of the plugin's database. A cooldown then lasts through a restart and a relog, and a server that shares the
+database reads it when the player joins there, once the write of the other server has committed. For cooldowns that may end with a restart, the in-memory
+[`CooldownManager`](/docs/modules/platform/time#cooldownmanager) of `taffy-platform` needs no database.
+
+## The table
+
+The plugin creates the table in one of its own [migrations](/docs/modules/storage/migrations), one script for
+each dialect it offers. SQLite and PostgreSQL take the same text, shipped as `db/migration/sqlite/V2__cooldowns.sql`
+and `db/migration/postgres/V2__cooldowns.sql`:
+
+```sql title="src/main/resources/db/migration/sqlite/V2__cooldowns.sql"
+CREATE TABLE IF NOT EXISTS ${prefix}cooldowns (
+    player_uuid CHAR(36) NOT NULL,
+    cooldown_key VARCHAR(64) NOT NULL,
+    expires_at BIGINT NOT NULL,
+    PRIMARY KEY (player_uuid, cooldown_key)
+);
+```
+
+On MySQL and MariaDB the key column takes a binary collation that does not pad, so keys that differ only in case,
+accents or trailing spaces, such as `Daily` and `daily`, stay two cooldowns as they are in memory. MySQL uses
+`utf8mb4_0900_bin`:
+
+```sql title="src/main/resources/db/migration/mysql/V2__cooldowns.sql"
+CREATE TABLE IF NOT EXISTS ${prefix}cooldowns (
+    player_uuid CHAR(36) NOT NULL,
+    cooldown_key VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL,
+    expires_at BIGINT NOT NULL,
+    PRIMARY KEY (player_uuid, cooldown_key)
+);
+```
+
+MariaDB takes the same script with `COLLATE utf8mb4_nopad_bin` in its place, in
+`db/migration/mariadb/V2__cooldowns.sql`.
+
+`player_uuid` holds the player's UUID as text, `cooldown_key` the key, and `expires_at` the end of the cooldown in
+milliseconds since the epoch. PostgreSQL, and MySQL and MariaDB in strict mode, refuse a key longer than the
+column when it is written, and SQLite stores it, so a plugin keeps its keys within the column or declares a wider
+one. The constructor takes the table name without the table prefix: lowercase letters, digits and underscores that
+start with a letter or an underscore, at most 63 characters together with the prefix.
+
+## Loading at join
+
+`loadOnJoin` builds the [`PlayerCache`](/docs/modules/platform/player-cache) that reads a player's cooldowns
+when they join, and tries again while the read fails, for as long as the player stays online. It also loads every
+player online when it is called. The plugin closes the cache at disable, before storage closes.
+
+```java
+StoredCooldowns cooldowns = new StoredCooldowns(storage, "cooldowns");
+PlayerCache<Integer> loads = cooldowns.loadOnJoin(this, errors, scheduler, scheduler::delayedAsync);
+```
+
+```java
+@EventHandler
+public void onQuit(PlayerQuitEvent event) {
+    cooldowns.forget(event.getPlayer().getUniqueId());
+}
+```
+
+A load that succeeds replaces the player's memory with what it read, so what another server changed while the
+player was away is read, and a load that fails leaves the memory as it was. Until the load of the player's latest
+join has succeeded, `loaded(player)` is `false`, `tryStart` starts nothing
+and returns `false`, and `isOnCooldown` is `true`. A relog, also a quick quit and rejoin, therefore cannot run an
+action under a cooldown a second time while the stored cooldowns are still being read. A plugin that wants to
+tell the player why can check `loaded(player)` first.
+
+A change made while the load runs is kept: a key that `set` or `tryStart` changed keeps its value, and a key that
+only `extend` changed keeps the later of the two expiries. `forget(player)` frees the memory of a player who quit,
+and a load of the cache that ends once the player has left the server frees it too. Their cooldowns stay in the table, and
+a load that was running at the forget changes nothing.
+
+A plugin may call `load(player)` itself instead, such as from a `PlayerCache` of its own. A load that such a cache
+starts just before a quit can then reach `StoredCooldowns` after the quit's `forget`, and the memory it leaves is
+answered after a rejoin until the rejoin's load has succeeded, so such a plugin also checks that its own cache is
+`ready` for the player.
+
+## Starting and changing a cooldown
+
+```java
+UUID id = player.getUniqueId();
+if (!cooldowns.tryStart(id, "daily", Duration.ofHours(24))) {
+    player.sendMessage(text.render("<red>Wait " + Durations.format(cooldowns.remaining(id, "daily"))));
+    return;
+}
+giveDailyReward(player);
+```
+
+| Method | Behaviour |
+|---|---|
+| `tryStart(player, key, length)` | starts a cooldown when the key has none running, as one atomic step, and returns `true`; `false` while the player is not loaded or a cooldown runs. A length of zero or less starts nothing and returns whether the key was free |
+| `set(player, key, length)` | starts or restarts a cooldown, also for a player who is not online; a length of zero or less clears the key and deletes its row |
+| `extend(player, key, length)` | makes the cooldown last at least `length` from now, keeping the later expiry in memory and in the table in one statement, so it never shortens a longer cooldown, also one another server wrote; a length of zero or less changes nothing |
+| `isOnCooldown(player, key)` | whether a cooldown runs, and `true` while the player is not loaded |
+| `remaining(player, key)` | the time left in memory, or `Duration.ZERO` |
+| `deleteExpired()` | deletes the rows of cooldowns that have ended, for a plugin that runs it now and then, and completes with the number deleted |
+
+Each change applies to the memory at once and is written to the table off the calling thread, as a
+[write under a key](/docs/modules/storage/threads#writes-under-a-key) of one key per player, so a player's writes
+commit in the order they were made on every database, and a load reads every write made before it. `set` and
+`extend` return a future that completes once the change has committed. A write that `tryStart` makes and that
+fails is logged and reported to the storage's `ErrorReports`, and the cooldown then lasts in memory until the
+player's next load. Times come from the clock the storage was started with, and a length is read in whole
+milliseconds, so a positive length below one millisecond counts as zero. While `Storage.close` drains, a change
+made from a database thread may run its write on that thread.
+
+Cooldowns are not shared live between servers: a server reads the table only when it loads a player, and a write
+that another server has not committed yet is not read.

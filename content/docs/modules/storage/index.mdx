@@ -17,7 +17,8 @@ description: JDBC storage over HikariCP for SQLite, MySQL, MariaDB and PostgreSQ
 | `Tx`, `TxWork` | The open transaction, and the work run inside it. |
 | `Params`, `Row` | Typed placeholder binding and column reading: UUID, text, integer, `int`, boolean, money, decimal, time, JSON, bytes. |
 | `MoneyColumn` | Stores an amount as a whole number at 4 decimal places. |
-| `StorageException`, `CommitUnknownException`, `MoneyOutOfRangeException` | A failure for the server owner, a commit with an unknown outcome, an amount out of range. |
+| `StoredCooldowns` | Cooldowns per player and key in a table of the plugin's database, loaded at join through a `PlayerCache`. |
+| `StorageException`, `CommitUnknownException`, `MoneyOutOfRangeException`, `StorageBusyException` | A failure for the server owner, a commit with an unknown outcome, an amount out of range, a write refused at the limit on queued writes. |
 
 All types are in the package `so.alaz.taffy.storage`. The module depends on `taffy-platform` (for `ErrorReports`, see [taffy-platform](/docs/modules/platform)).
 
@@ -29,6 +30,7 @@ All types are in the package `so.alaz.taffy.storage`. The module depends on `taf
 | [Starting storage](/docs/modules/storage/starting) | Storage.start and its overloads, and close with a drain at disable. |
 | [Running work](/docs/modules/storage/running-work) | TxWork and Tx. Each piece of work runs in one transaction that commits when it returns and rolls back when it throws. |
 | [Threads](/docs/modules/storage/threads) | The threads and pools Storage owns for each dialect, and which methods may be called from which thread. |
+| [Stored cooldowns](/docs/modules/storage/cooldowns) | StoredCooldowns: cooldowns per player and key kept in the plugin's database, loaded at join through a PlayerCache. |
 | [Migrations](/docs/modules/storage/migrations) | Migration versions and the scripts a plugin ships for each dialect, and taking over the version table of another migration runner. |
 | [Diagnostics](/docs/modules/storage/diagnostics) | Storage.diagnostics() gives the lines of a storage section for a DiagnosticReport. |
 
