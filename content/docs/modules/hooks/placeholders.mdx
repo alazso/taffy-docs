@@ -24,6 +24,7 @@ placeholders = new PlaceholderExpansionBuilder()
 | `offlinePrefix(String prefix, BiFunction<OfflinePlayer, String, @Nullable String> handler)` | From `0.4.7`. A prefix placeholder for a player who may be offline. PlaceholderAPI only. |
 | `globalPrefix(String prefix, Function<String, @Nullable String> handler)` | From `0.4.7`. A prefix placeholder with no player. |
 | `leaderboard(Leaderboard board, Function<BigDecimal, @Nullable String> value, String none)` | From `0.4.22`. The [standard placeholders of a leaderboard](#leaderboard-placeholders). |
+| `leaderboard(Leaderboard board, Function<BigDecimal, @Nullable String> value, String none, String loading)` | From `0.5.3`. The same, with a [text of its own](#before-the-board-has-loaded) while the board has not loaded. |
 | `register(Plugin owner, ErrorReports errors, boolean switchedOn)` | Registers what was added so far, PlaceholderAPI first, and returns the `PlaceholderRegistration`. |
 
 Without `identifier`, the identifier is the owner's name in lower case with only the letters `a` to `z` and digits kept. When that leaves nothing, `register` throws `IllegalStateException`, also when switched off. A name holds only lower case `a` to `z`, digits, `_` and `-`; any other name throws `IllegalArgumentException`. A later placeholder of the same kind and name replaces the earlier one.
@@ -115,9 +116,35 @@ With the identifier `ledger` and the board `baltop`, an owner writes:
   prefix placeholder.
 - Each placeholder reads the board's snapshot once and never waits. A name and a value on one line can come from
   two snapshots when a sort ran between them.
-- Before the board's first reconcile, every place gives `none`, `_rank` is empty, `_rank_display` is `none` and
-  `_tracked` is `false`.
+- While the board has not loaded, as before its first reconcile, and after it is closed, every place gives `none`,
+  `_rank` is empty, `_rank_display` is `none` and `_tracked` is `false`, unless the board was added with a
+  [loading text](#before-the-board-has-loaded).
 - A later placeholder of the same kind and name replaces one of these, as for any placeholder.
+
+### Before the board has loaded
+
+<Since version="0.5.3" />
+
+Right after a restart the board has not read its ranking yet, and an empty top list reads as if nobody had a
+balance. `leaderboard(board, value, none, loading)` shows `loading` instead while the board's snapshot is not
+[loaded](/docs/modules/platform/leaderboard#reading): until its first sort, so before its first reconcile
+is applied, while a first reconcile keeps failing or the filter throws at every sort, and after the board is
+closed.
+
+```java
+.leaderboard(baltop, amount -> coins.format(amount, Locale.US), "-", "...")
+```
+
+| Placeholder | Not loaded | Loaded |
+|---|---|---|
+| `_rank_display` | `loading` | as in the table above |
+| `_top_<N>_name`, `_top_<N>_value`, `_top_<N>_rank` | `loading` for a place within the top size | as in the table above |
+| `_rank` | empty | as in the table above |
+| `_tracked` | `false` | as in the table above |
+
+`none` keeps its meaning of a ranking that does not reach the player or the place, so a loaded board that ranks
+nobody shows `none`. A rest that is not a place and a field still gives no value. The three-argument form shows
+`none` in both cases.
 
 ## PlaceholderCache
 
