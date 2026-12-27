@@ -274,3 +274,25 @@ where it threw an `IllegalArgumentException`. Bukkit cannot store either key.
 
 Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with FastStats `0.33.1` and bStats
 `3.2.1`.
+
+## 0.5.6
+
+**Modules:** `taffy-config`, `taffy-comficonf`. **Action needed:** yes, for a plugin whose own test checks the whole message of `YamlFileProvider` for a file that is not UTF-8.
+
+Change the version of the settings plugin:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.5.6"
+}
+```
+
+Every signature of `0.5.5` is still there. The additions:
+
+- `YamlFileProvider.Builder.settings(factory)` has each apply the mapper's checks accept run the plugin's own settings factory over the document before the write, and refuses a value its reader rejects or newly warns about. [Checking an apply with the plugin's settings factory](/docs/modules/comficonf#checking-an-apply-with-the-plugins-settings-factory) gives the exact rule.
+- `StrictYaml.decode(content, source)` decodes bytes strictly as UTF-8 and names the line of the first byte that is not.
+
+The `ConfigLoadException` of `YamlFileProvider.read()` and `apply` for a file that is not UTF-8 now names that line, as `StrictYaml` does: `config.yml is not saved as UTF-8: the first byte that is not UTF-8 is on line 2`. Before `0.5.6` the message ended after `UTF-8`. A test that checks the whole message changes with it.
+
+Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with FastStats `0.33.1` and bStats
+`3.2.1`.

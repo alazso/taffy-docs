@@ -273,6 +273,7 @@ A status read after a connect that reached `ON` moves to `NOT_ENABLED` while the
 | `Builder rules(Function<ConfigValues, ValidationResult> rules)` | The same builder. |
 | `Builder notLoadedMessage(String message)` | The same builder. From `0.2.2`. |
 | `Builder backups(BackupPolicy policy)` | The same builder. From `0.2.2`. |
+| `Builder settings(Function<? super ConfigReader, ?> factory)` | The same builder. From `0.5.6`. |
 | `YamlFileProvider build(Logger logger)` | The provider. |
 
 | Input | Meaning |
@@ -282,8 +283,9 @@ A status read after a connect that reached `ON` moves to `NOT_ENABLED` while the
 | `activation` | Reads the file into the plugin on the main thread and returns `true` when the new values are in effect. `holder::reload` of a `ConfigHolder` serves. It must not write the file. |
 | `rules` | Optional. The plugin's own checks, merged after the mapper's issues by `validate`. An error refuses the proposal. It runs on the bridge worker thread, must not touch the main thread, and returns a result for every proposal: a `null` result makes `validate` throw. |
 | `message` | Optional, from `0.2.2`. The message of the `savedRestartRequired` result when the file was saved and the activation did not put the values in effect. The editor shows it to the server owner, so it names what makes the plugin load the file, such as its reload command, and holds no configuration value. Without it the message is "The values were saved, but the plugin could not load them, so they are not in effect." |
+| `factory` | Optional, from `0.5.6`. The plugin's own settings factory, such as `Settings::read`, which `apply` runs over the document before the write, as [Checking an apply with the plugin's settings factory](#checking-an-apply-with-the-plugins-settings-factory) describes. |
 | `policy` | Optional, from `0.2.2`. A ComfiConf `BackupPolicy`: the folder that receives the backups of the file and the number kept. Without it the 10 newest backups are kept in a `backups` folder beside the file. |
-| `logger` | The plugin's logger. It receives the apply lines and the activation failures with their stacks. |
+| `logger` | The plugin's logger. It receives the apply lines, the activation failures and, from `0.5.6`, the failures of the `settings` factory, with their stacks. |
 
 `build` reads the file once for the values in effect since startup, so it is called after the plugin loaded the file in `onEnable`. A file that cannot be read then gives no startup values, and every later restart-only change is reported as waiting by the apply that makes it and by no later apply. The `Builder` is not thread-safe: build it on one thread.
 
@@ -291,9 +293,9 @@ A status read after a connect that reached `ON` moves to `NOT_ENABLED` while the
 
 The bridge calls `describe()`, `read()`, `validate(ConfigValues)` and `apply(ApplyContext)` on its worker thread, and each call parses its own document.
 
-- `read()` takes the values and the revision from one read of the file, so edits by hand are detected. From `0.2.2`, it holds the lock of the file for that read. It throws `IOException` when the file cannot be read (a missing file included) and `ConfigLoadException` when the file is not UTF-8, not valid YAML or larger than 16 MiB. A YAML error names the line and column where the parser gives them and does not quote that line. It throws `IllegalStateException` when the mapper cannot read a stored value without losing data.
+- `read()` takes the values and the revision from one read of the file, so edits by hand are detected. From `0.2.2`, it holds the lock of the file for that read. It throws `IOException` when the file cannot be read (a missing file included) and `ConfigLoadException` when the file is not UTF-8, not valid YAML or larger than 16 MiB. From `0.5.6`, the message for a file that is not UTF-8 names the line of the first byte that is not, as `StrictYaml` does: `config.yml is not saved as UTF-8: the first byte that is not UTF-8 is on line 2`. A YAML error names the line and column where the parser gives them and does not quote that line. It throws `IllegalStateException` when the mapper cannot read a stored value without losing data.
 - `validate` returns the text the file cannot store unchanged, then the issues of `rules`.
-- `apply` takes the lock of the file, reads the file, checks the base revision against the current bytes (a mismatch is a conflict), refuses a proposal the mapper rejects, merges the proposal into the document parsed from the current bytes, refuses a value the file cannot store unchanged, and writes through ComfiConf's `SafeFileWriter`, which keeps the 10 newest backups in a `backups` folder beside the file unless `backups(BackupPolicy)` names another policy. It then releases the lock and runs the activation on the main thread through `ApplyContext.callSync`, with no lock held. `IOException` and `ConfigLoadException` from `apply` mean nothing was written.
+- `apply` takes the lock of the file, reads the file, checks the base revision against the current bytes (a mismatch is a conflict), refuses a proposal the mapper rejects, merges the proposal into the document parsed from the current bytes, refuses a value the file cannot store unchanged, from `0.5.6` refuses what the plugin's settings factory rejects or newly warns about when `settings` names one, as [Checking an apply with the plugin's settings factory](#checking-an-apply-with-the-plugins-settings-factory) describes, and writes through ComfiConf's `SafeFileWriter`, which keeps the 10 newest backups in a `backups` folder beside the file unless `backups(BackupPolicy)` names another policy. It then releases the lock and runs the activation on the main thread through `ApplyContext.callSync`, with no lock held. `IOException` and `ConfigLoadException` from `apply` mean nothing was written.
 
 <Callout type="warn" title="Backups hold secrets">
 Each backup is a full copy of the file as it was before the write: every value in it, secrets included, in plain text, also the fields the schema declares `writeOnly()` or `sensitive()`. It stays until newer backups replace it. Keep the backup folder as private as the file, and leave it out of anything the plugin uploads or pastes for support.
@@ -325,10 +327,39 @@ A `callSync` that timed out may leave the activation waiting for the main thread
 An activation failure and a timed-out or interrupted `callSync` are logged as a warning with the stack and never reported to `ErrorReports`, because the message of a failed loader can quote a configuration value.
 
 <Callout type="info" title="Keep the schema and rules as strict as the loader">
-The result is true only when the schema and `rules` accept no more than the loader the activation runs. Each schema constraint is no looser than the matching `ConfigReader` call, or the reader replaces an accepted value with its fallback while the result says `applied`. `rules` refuses every proposal the loader rejects, cross-field checks included, or the file is saved with values the loader refuses and the next start of the plugin fails on the file.
+The result is true only when the schema and `rules` accept no more than the loader the activation runs. Each schema constraint is no looser than the matching `ConfigReader` call, or the reader replaces an accepted value with its fallback while the result says `applied`. `rules` refuses every proposal the loader rejects, cross-field checks included, or the file is saved with values the loader refuses and the next start of the plugin fails on the file. From `0.5.6`, `settings` lets the plugin's own settings factory, the reads its loader makes, check each apply as well, when the owner saves. The check is only as strict as that factory: the rest of the loader, such as an upgrade or a check that needs more than the reader, does not run.
 </Callout>
 
 The loader the activation runs must not write the file: a write there changes the revision after `apply` returned it, so the next apply is a conflict. `ConfigLoader.load()` writes `config.yml` when the file is missing and when the save of an upgrade failed, so a `ConfigHolder` whose loader runs it is write-free in the activation only after the startup load and its upgrade succeeded.
+
+### Checking an apply with the plugin's settings factory
+
+From `0.5.6`, `settings` names the factory the plugin's loader reads its settings with, and `apply` runs it over the document it is about to write, after the mapper's checks and before the write:
+
+```java
+YamlFileProvider.builder(file, mapper, holder::reload)
+    .settings(Settings::read)
+    .build(plugin.getLogger());
+```
+
+The factory is given a `ConfigReader` over that document, and what it returns is not used. A line its reader reports refuses the apply as the table shows. Then nothing is written, and the editor shows the line at its path, shortened to 500 characters as ComfiConf shortens every message:
+
+| The reader reports | The apply |
+|---|---|
+| An error | Refused |
+| A warning, which means the reader replaced a value with its fallback or skipped it, or a check of the plugin's own warned, so the values sent would not be the values in effect | Refused |
+| A warning the reader also gives for the file as it stands, with the same path and line | Goes on, so a warning the file already held does not block every apply. A warning given more often than the file as it stands gives it is refused for each time beyond that. |
+| Nothing | Goes on |
+
+An error the file as it stands already gives still refuses every apply, at the whole file when its path names no field of the schema, until the file is corrected.
+
+A warning inside a list names the index of its item, such as `servers[2].port`, so it counts as new when the apply adds or removes an item before it. A line whose path names no field of the schema, such as a key with a space in it, a key the schema does not declare or a key inside a list stored as a keyed section, is shown at the whole file. A blank line is shown as `The plugin reported a problem with this change without a message.`
+
+A line goes to the editor as the reader wrote it, and a reader line can quote a value. A line at a field the schema marks `sensitive()` or `writeOnly()` is shown as `The plugin's settings refuse this value.` instead, since the editor never receives the value of such a field. A line at another path that quotes such a value, such as one of the plugin's own `error` calls, is sent as written.
+
+A factory that throws over the document to write refuses the apply with each line its reader gave before the throw, then one issue at the whole file, `The plugin could not read the settings with this change, so nothing was saved.`, and what it threw is logged as a warning with its stack. A factory that throws only over the file as it stands is logged the same way, and then every warning of the document to write refuses the apply, one the file already held included. A thrown `InterruptedException` leaves the worker thread interrupted.
+
+The factory runs on the bridge worker thread while the lock of the file is held, over the document to write and then, when that run returns and its reader gave a warning, over the file as it stands. It reads only from the reader it is given and must not touch the main thread or the file. `validate` does not run it, so the editor shows these lines when the owner saves, not while they type. Without `settings`, `apply` runs no factory, as before `0.5.6`.
 
 ### Restart-only fields
 
