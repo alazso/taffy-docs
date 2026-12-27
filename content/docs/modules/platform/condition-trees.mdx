@@ -1,0 +1,81 @@
+---
+title: Condition trees
+description: ConditionTree composes a plugin's own conditions with all, any, not and at least, over the outcomes pass, fail and unavailable.
+---
+
+<Since version="0.5.4" />
+
+`ConditionTree<T>` evaluates a tree of conditions against a value of the plugin's own type, such as the activation
+of a trigger. The plugin supplies the leaves and the tree composes them with `all`, `any`, `not` and `atLeast`:
+
+```java
+import static so.alaz.taffy.platform.ConditionTree.Outcome.FAIL;
+import static so.alaz.taffy.platform.ConditionTree.Outcome.PASS;
+import static so.alaz.taffy.platform.ConditionTree.Outcome.UNAVAILABLE;
+
+ConditionTree<Activation> tree = ConditionTree.all("conditions", List.of(
+    ConditionTree.leaf("conditions[0]", a -> a.world().equals("arena") ? PASS : FAIL),
+    ConditionTree.not("conditions[1]", ConditionTree.leaf("conditions[1].not", a ->
+        a.cause() == null ? UNAVAILABLE : a.cause() == DamageCause.FALL ? PASS : FAIL))));
+
+ConditionTree.Result result = tree.evaluate(activation);
+if (!result.passed()) {
+    debug("Stopped by " + result.path() + ": " + result.outcome());
+}
+```
+
+## Three outcomes
+
+Every node gives `PASS`, `FAIL` or `UNAVAILABLE`. A leaf gives `UNAVAILABLE` when it cannot read what it tests, such
+as a damage cause on a trigger that has none, and a `not` over it stays `UNAVAILABLE`: "not a fall" never passes
+for a trigger that has no damage cause at all. A plugin that treats only `PASS` as a pass refuses in both cases.
+
+| Composite | Gives |
+|---|---|
+| `all(path, children)` | `FAIL` on the first child that fails, otherwise `UNAVAILABLE` when a child is unavailable, otherwise `PASS` |
+| `any(path, children)` | `PASS` on the first child that passes, otherwise `UNAVAILABLE` when a child is unavailable, otherwise `FAIL` |
+| `not(path, child)` | `PASS` for a child that fails, `FAIL` for a child that passes, `UNAVAILABLE` for one that is unavailable |
+| `atLeast(path, n, children)` | `PASS` once `n` children pass, `FAIL` once `n` cannot be reached even if every unavailable and untested child passed, otherwise `UNAVAILABLE` |
+
+Children are tested in list order, and a composite stops as soon as its outcome is decided: the children after the
+deciding one are not tested. `atLeast` also stops once neither a pass nor a fail can be reached. `all` and `any`
+need at least one child, and `n` runs from 1 to the number of children.
+
+## The result
+
+`evaluate(value)` runs the leaves on the calling thread and gives a `Result`: the `outcome`, the `path` of the node
+that decided it, and the `failure` the deciding leaf threw when that is why the outcome is `UNAVAILABLE`. A leaf
+that threw but did not decide the outcome leaves no failure in the result. `passed()` is `true` for `PASS`.
+
+| Decided by | Path |
+|---|---|
+| a leaf | its own path |
+| `all` that fails, `any` that passes | the result of the child that decided it |
+| `all`, `any` or `atLeast` that is unavailable | the result of its first unavailable child |
+| `not` | the result of its child, with a pass and a fail swapped |
+| `all` that passes, `any` that fails, `atLeast` that passes or fails | its own path, since no one child decided it |
+
+Each node is given its path when it is built. A plugin that reads the tree from its config gives each node the
+config path it came from, such as `conditions[1].any[0]`, so a debug line names the entry that stopped an action.
+
+## A leaf that fails
+
+A leaf that throws an `Exception` or a `LinkageError`, such as a `NoClassDefFoundError` from a plugin that is gone,
+gives `UNAVAILABLE`, and the result carries what it threw when that leaf decides it. An `InterruptedException` also
+sets the thread's interrupt status again. A leaf that returns `null` gives `UNAVAILABLE` with a
+`NullPointerException` as the failure. Any other `Error` reaches the caller of `evaluate`.
+
+## Limits
+
+A tree is at most `ConditionTree.MAX_DEPTH` (16) levels deep, a leaf counting as one, and holds at most
+`ConditionTree.MAX_NODES` (1000) nodes, counting a node once for each place it appears. Building a composite past
+either limit throws `IllegalArgumentException` that names its path.
+
+## Threads
+
+A tree is immutable once built and may be evaluated from any thread, by several at once: it keeps no state between
+evaluations. The thread a leaf runs on, and what it reads, are the leaf's own contract, so a tree evaluated off the
+server thread has leaves that are safe there.
+
+`kind()`, `path()`, `children()`, `count()`, `depth()` and `size()` describe a node, for a plugin that prints or
+checks the tree it read.

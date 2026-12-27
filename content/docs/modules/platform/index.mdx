@@ -23,6 +23,7 @@ All classes live in one package, `so.alaz.taffy.platform`.
 | Leaderboards | `Leaderboard`, `LeaderboardSettings`, from `0.4.22` |
 | Random picks | `WeightedPicker`, from `0.4.22` |
 | Worlds | `WorldMatcher`, from `0.4.22` |
+| Conditions | `ConditionTree`, from `0.5.4` |
 | Logging | `ThrowLog`, `Classes` |
 | Diagnostics | `DiagnosticReport`, `Redaction`, from `0.4.10`; `DiagnosticFile`, `RecentLog`, from `0.4.20` |
 | Commands | `CommandHelpers`, from `0.4.10` |
@@ -51,6 +52,7 @@ its request on an executor the plugin passes and owns none.
 | [Leaderboard](/docs/modules/platform/leaderboard) | Ranks ids by a value in memory, fed after commit and reconciled from storage, read without waiting, with the rules for versions, failures and ties. |
 | [Weighted picks](/docs/modules/platform/weighted-picks) | WeightedPicker picks one entry of a list at random in proportion to its weight, with a chance of nothing as an entry of its own. |
 | [World names](/docs/modules/platform/world-names) | WorldMatcher matches a world's name against patterns with * and ?, without regard to case. |
+| [Condition trees](/docs/modules/platform/condition-trees) | ConditionTree composes a plugin's own conditions with all, any, not and at least, over the outcomes pass, fail and unavailable. |
 | [Logging](/docs/modules/platform/logging) | ThrowLog rate-limits warnings about a third party that keeps failing, and Classes checks class presence. |
 | [Diagnostics](/docs/modules/platform/diagnostics) | DiagnosticReport builds the report of a diagnostics command, Redaction hides secrets in it, and DiagnosticFile writes it to a file with recent log lines from RecentLog. |
 | [Commands](/docs/modules/platform/commands) | CommandHelpers: the permission check of a Brigadier node, tab-completion candidates and resolving a typed player name or UUID. |
