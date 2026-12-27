@@ -147,6 +147,34 @@
     "module": "hooks",
     "package": "so.alaz.taffy.hooks"
   },
+  "ConditionTree": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "ConditionTree.Kind": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "ConditionTree.Leaf": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "ConditionTree.Outcome": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "ConditionTree.Result": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "ConditionTreeReader": {
+    "module": "config",
+    "package": "so.alaz.taffy.config"
+  },
+  "ConditionTreeReader.Leaves": {
+    "module": "config",
+    "package": "so.alaz.taffy.config"
+  },
   "ConditionType": {
     "module": "hooks",
     "package": "so.alaz.taffy.hooks"
@@ -783,6 +811,10 @@
     "module": "storage",
     "package": "so.alaz.taffy.storage"
   },
+  "StorageBusyException": {
+    "module": "storage",
+    "package": "so.alaz.taffy.storage"
+  },
   "StorageException": {
     "module": "storage",
     "package": "so.alaz.taffy.storage"
@@ -800,6 +832,10 @@
     "package": "so.alaz.taffy.storage"
   },
   "StorageSettings.SslMode": {
+    "module": "storage",
+    "package": "so.alaz.taffy.storage"
+  },
+  "StoredCooldowns": {
     "module": "storage",
     "package": "so.alaz.taffy.storage"
   },
