@@ -15,6 +15,7 @@ description: Strict YAML loading, typed reading that reports every problem at on
 - `ConfigUpgrade`, the steps that rename, move and remove keys when `config.yml` or a file of a folder is brought to a newer layout version (from `0.4.9`).
 - `AtomicWriter`, which writes a file the plugin edits so that a crash never leaves half of it, and replaces it only while it still holds what the edit started from (from `0.4.9`).
 - `ItemSpec` and `ItemKeys`, an item read from a group of keys under the plugin's own key names and built through `ItemBuilder` (from `0.4.14`), and from `0.4.21` built from its reference through an `ItemSource`.
+- `ConditionTreeReader`, which reads a [condition tree](/docs/modules/config/condition-trees) of all, any, not and at_least from a list and reports each mistake at its path (from `0.5.5`).
 - `StrictYaml`, the one way a file becomes a `YamlConfiguration`: a file that is missing, not UTF-8 or not valid YAML fails instead of reading as empty.
 - `ConfigLoadException`, the one checked exception of the module, whose message is written for the server owner.
 
@@ -29,6 +30,7 @@ All classes are in the package `so.alaz.taffy.config`. No class takes a `Plugin`
 | [Moving a plugin off getConfig()](/docs/modules/config/moving-off-getconfig) | Why a plugin with a ConfigHolder stops reading getConfig(), and the rules for moving every site over. |
 | [ConfigLoader](/docs/modules/config/config-loader) | Loads config.yml from the data folder against the file shipped in the jar and its config-version. |
 | [ConfigReader](/docs/modules/config/config-reader) | Reads values by dotted path with a fallback per call, sorts problems into warnings and errors, and writes one line per problem for the server owner. |
+| [Condition trees from config](/docs/modules/config/condition-trees) | ConditionTreeReader reads a tree of all, any, not and at_least from a list in a config file and reports each mistake at its path. |
 | [YamlFolder](/docs/modules/config/yaml-folder) | Reads the .yml files directly inside a folder, one id per file, and keeps the last good entry of a file that fails on a reload. |
 | [AtomicWriter and StrictYaml](/docs/modules/config/file-helpers) | AtomicWriter writes a text file without leaving half a file, and StrictYaml never replaces a document it cannot use with an empty configuration. |
 | [Testing settings](/docs/modules/config/testing) | Running the read factory of a settings record in a plain JUnit test. |

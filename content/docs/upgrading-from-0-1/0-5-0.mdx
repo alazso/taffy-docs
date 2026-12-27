@@ -251,3 +251,26 @@ trees](/docs/modules/platform/condition-trees) describes it.
 
 Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with FastStats `0.33.1` and bStats
 `3.2.1`.
+
+## 0.5.5
+
+**Modules:** `taffy-config`. **Action needed:** no.
+
+Change the version of the settings plugin:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.5.5"
+}
+```
+
+Every signature of `0.5.4` is still there. The addition is `ConditionTreeReader`, which reads a condition tree of
+`all`, `any`, `not` and `at_least` from a list in a config file and reports each mistake at its path. A plain list of
+conditions reads as `all`, so a plugin that reads a flat list today can move to it without changing its files.
+[Condition trees from config](/docs/modules/config/condition-trees) describes it.
+
+`ConfigReader.sections` now leaves out a key of an entry that ends with a dot, as it leaves out a key written `""`,
+where it threw an `IllegalArgumentException`. Bukkit cannot store either key.
+
+Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with FastStats `0.33.1` and bStats
+`3.2.1`.

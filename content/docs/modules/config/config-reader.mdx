@@ -122,7 +122,7 @@ Each reader takes its paths relative to its entry and shares the warning consume
 rewards[1].amount is "many"; expected a whole number, so 1 is used.
 ```
 
-The reader of an entry gives the readers of a list inside that entry the same way, as in `rewards[1].costs[0].amount`. Its `root()` holds the keys of the entry, and its `unreadKeys()` lists the unread keys of the entry in the same form. A key written `""` inside an entry cannot be read: it is left out of the entry without a warning and is not among its unread keys. The `IllegalArgumentException` of a range overload names the key the same way, as in `the fallback 5 of rewards[0].amount is not within 1 to 2`.
+The reader of an entry gives the readers of a list inside that entry the same way, as in `rewards[1].costs[0].amount`. Its `root()` holds the keys of the entry, and its `unreadKeys()` lists the unread keys of the entry in the same form. A key inside an entry written `""` or ending with a dot cannot be read, because Bukkit cannot store it: it is left out of the entry without a warning and is not among its unread keys. Before `0.5.5` a key ending with a dot made `sections` throw an `IllegalArgumentException`. The `IllegalArgumentException` of a range overload names the key the same way, as in `the fallback 5 of rewards[0].amount is not within 1 to 2`.
 
 | The value at `path` | Result |
 |---|---|

@@ -1,0 +1,128 @@
+---
+title: Condition trees from config
+description: ConditionTreeReader reads a tree of all, any, not and at_least from a list in a config file and reports each mistake at its path.
+---
+
+<Since version="0.5.5" />
+
+`ConditionTreeReader.read(reader, path, leaves)` reads a
+[`ConditionTree`](/docs/modules/platform/condition-trees) from a list in a configuration, such as the conditions of
+a trigger. The owner writes:
+
+```yaml title="triggers.yml"
+conditions:
+  - type: world
+    worlds: [arena]
+  - any:
+      - type: permission
+        permission: arena.vip
+      - not:
+          type: damage_cause
+          causes: [fall]
+  - at_least: 2
+    of:
+      - type: sneaking
+      - type: holding
+        item: diamond_sword
+      - type: time
+        from: night
+```
+
+The list reads as `all`, so a plain list of conditions means every one of them, as it did before the plugin read
+trees. Each entry is a group of keys that holds either `type`, with the keys of a condition the plugin reads, or
+exactly one of:
+
+| Key | Value | Reads as |
+|---|---|---|
+| `all` | a list of entries | every entry passes |
+| `any` | a list of entries | one entry passes |
+| `not` | one entry, a group of keys | the entry fails |
+| `at_least` | a whole number, with `of`, a list of entries | at least that many entries of `of` pass |
+
+## The leaves
+
+The plugin passes `leaves`, which builds the condition of each entry that holds `type` from the
+[`ConfigReader`](/docs/modules/config/config-reader) of that entry. It reads and checks the entry's keys there, or
+reports its own error and gives `null`:
+
+```java
+ConditionTree<Activation> conditions = ConditionTreeReader.read(reader, "conditions", entry -> {
+    String type = entry.requiredText("type", "write world, permission or damage_cause");
+    if (type == null) {
+        return null;
+    }
+    return switch (type) {
+        case "world" -> worldCondition(entry);
+        case "permission" -> permissionCondition(entry);
+        case "damage_cause" -> damageCauseCondition(entry);
+        default -> {
+            entry.error("type", "is \"" + type + "\"; expected world, permission or damage_cause", null);
+            yield null;
+        }
+    };
+});
+```
+
+The reader of an entry writes its paths as `conditions[1].any[0].permission`, so the plugin's own lines name the
+place in the file. A `null` from `leaves` with no new error gives the error `<entry> could not be read as a
+condition.`. What `leaves` throws reaches the caller.
+
+## Paths
+
+Each node keeps the path the reader writes for it, and the
+[result of an evaluation](/docs/modules/platform/condition-trees#the-result) names it:
+
+| Node | Path |
+|---|---|
+| the list | `conditions` |
+| an entry of the list | `conditions[1]` |
+| an entry of an `any` | `conditions[1].any[0]` |
+| the entry under a `not` | `conditions[1].any[1].not` |
+| an entry of `of` | `conditions[2].of[0]` |
+
+## Mistakes
+
+Every mistake is an error of the reader at the path it names, and reading goes on to report the others, so an owner
+sees all of them at once. The plugin refuses a configuration with errors as it does for any other key.
+
+| Mistake | Line |
+|---|---|
+| The value is not a list | `conditions is 5; expected a list of conditions.` |
+| An entry is not a group of keys | `conditions[0] is "pass", which is not a group of keys.` |
+| A key that is empty or holds a dot, in an entry or in a group of keys inside a condition's entry. Bukkit refuses an empty key and reads a dot as a path, so `.worlds` would stand for `worlds` | `conditions[0] holds the key ".worlds"; a key of a condition cannot be empty or hold a dot.` |
+| An entry has neither `type` nor a composite key | `conditions[0] holds neither type nor one of all, any, not and at_least.` |
+| An entry has two of them | `conditions[2] holds all and any; an entry holds only one of type, all, any, not and at_least.` |
+| A `not:` indented one level too little above its `type` | `conditions[0] holds not and type; an entry holds only one of type, all, any, not and at_least.` |
+| A key beside a composite | `conditions[0].color cannot stand beside any.` |
+| `all`, `any` or `of` is not a list | `conditions[0].all is 5; expected a list of conditions.` |
+| `all`, `any` or `of` is empty | `conditions[1].any is an empty list; expected at least one condition.` |
+| `not` is not a group of keys | `conditions[0].not is 5; expected one condition as a group of keys.` |
+| A composite key left without a value | `conditions[1].any is empty; expected a list of conditions.` |
+| `at_least` without `of` | `conditions[0] holds at_least without of.` |
+| `at_least` out of range | `conditions[1].at_least is 3; expected a whole number from 1 to 2, the number of conditions in of.` |
+| Deeper than 16 levels, the list counting as the first | `conditions[0].not.not... is nested 17 levels deep; at most 16 are allowed.` |
+| More than 1000 nodes | `conditions holds more than 1000 conditions; at most 1000 are allowed.` |
+
+An entry past the depth limit is not read, and once the node limit is passed the rest of the tree is not read.
+
+## What `read` gives
+
+| The value at `path` | Result |
+|---|---|
+| Absent, a blank text or an empty list | `null`, nothing reported |
+| A list that reads without an error | the tree |
+| Anything with an error, one `leaves` reported included | `null`, with the errors in `reader.errors()` |
+
+An error that `leaves` reports also gives `null`, whatever it returns. A plugin that refuses a configuration with
+errors treats `null` as no conditions.
+
+The keys inside the entries are not keys of the reader passed to `read`, so its `unreadKeys()` never lists them. To
+report a key it does not know, such as `wrolds` for `worlds`, `leaves` checks `entry.unreadKeys()` once it has read
+the entry. Those keys are written in full, as in `conditions[0].wrolds`, so each becomes a line of its own:
+
+```java
+entry.unreadKeys().forEach(key -> entry.error(key + " is not a key of this condition."));
+```
+
+Reading runs on the calling thread with the reader given, which is not thread-safe. The tree may be evaluated from
+any thread.

@@ -57,6 +57,7 @@ that threw but did not decide the outcome leaves no failure in the result. `pass
 
 Each node is given its path when it is built. A plugin that reads the tree from its config gives each node the
 config path it came from, such as `conditions[1].any[0]`, so a debug line names the entry that stopped an action.
+From `0.5.5`, [`ConditionTreeReader`](/docs/modules/config/condition-trees) of `taffy-config` reads a tree that way.
 
 ## A leaf that fails
 
