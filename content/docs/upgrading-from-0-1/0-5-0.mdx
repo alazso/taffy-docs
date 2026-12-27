@@ -1,6 +1,6 @@
 ---
-title: Upgrading to 0.5.0
-description: What changes for a plugin in Taffy 0.5.0, in menus, prompts, the economy lookup, the region condition and the build checks, and what it adds.
+title: Upgrading to 0.5.0 and later
+description: What changes for a plugin in Taffy 0.5.0, in menus, prompts, the economy lookup, the region condition and the build checks, what it adds, and the releases after it.
 ---
 
 ## 0.5.0
@@ -157,6 +157,32 @@ The warning does not fail the build, and a `LICENSE` file in the root project di
   use `MockitoExtension`.
 
 A plugin that uses none of these gets nothing new.
+
+Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with FastStats `0.33.1` and bStats
+`3.2.1`.
+
+## 0.5.1
+
+**Modules:** `taffy-storage`. **Action needed:** no.
+
+Change the version of the settings plugin:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.5.1"
+}
+```
+
+Every signature of `0.5.0` is still there, and storage behaves as it did unless the plugin uses one of the
+additions:
+
+- `Storage.async(key, work)` and `Storage.asyncRetrying(key, work)` run a write under a key, so two writes under
+  equal keys commit in the order they were submitted on MySQL, MariaDB and PostgreSQL as well as on SQLite. A
+  plugin that saves a whole row from memory passes the row's key, such as the player's `UUID`. [Writes under a
+  key](/docs/modules/storage/threads#writes-under-a-key) gives the rules.
+- `StorageSettings.maxQueuedWrites(limit)` sets the most writes that may wait to start, and a write past it fails
+  with the new `StorageBusyException` without running. The default, 0, sets no limit. [A limit on queued
+  writes](/docs/modules/storage/settings#a-limit-on-queued-writes) describes it.
 
 Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with FastStats `0.33.1` and bStats
 `3.2.1`.

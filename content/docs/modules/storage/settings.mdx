@@ -19,6 +19,7 @@ public static StorageSettings server(Dialect dialect, Server server)
 | The database threads | `asyncThreads()` | `asyncThreads(int)` | 2 | 1 or more, and not above `Pool.maxSize()` when storage starts. |
 | The SQLite backups | `backupKeep()` | `backupKeep(int)` | 5 | How many SQLite backups taken before a migration to keep, 0 or more. 0 takes none. |
 | The version table | `versionTable()` | `versionTable(String)` | `null`, the default name | 1 to 54 lowercase letters, digits and underscores starting with a letter or underscore. [The version table](/docs/modules/storage/migrations#the-version-table) gives the default name, and from `0.5.0` `versionTableFor(Plugin)` the name for a plugin. |
+| The limit on queued writes | `maxQueuedWrites()` | `maxQueuedWrites(int)` | 0, no limit | From `0.5.1`. 0 or more. [A limit on queued writes](#a-limit-on-queued-writes) describes it. |
 
 `StorageSettings.Pool.of(int maxSize)` gives a pool of up to `maxSize` connections that keeps 1 idle connection open and lets a caller wait 10 seconds for a connection. `maxSize(int)` (1 or more), `minIdle(int)` (0 to `maxSize`) and `connectionTimeout(Duration)` (250 milliseconds or more) each give a copy.
 
@@ -58,6 +59,38 @@ StorageSettings settings = StorageSettings.server(Dialect.MARIADB, server)
 </Tabs>
 
 A factory or a method that takes a value throws `NullPointerException` for a `null` argument and `IllegalArgumentException` with a message naming the bad value, so a plugin can show that message to the server owner. `StorageSettings`, `Server` and `Pool` compare by value. Before `0.4.0` the three were records built with `new`; [Upgrading](/docs/upgrading-from-0-1/0-4-0#storage-settings-are-built-through-factories) shows each replacement.
+
+## A limit on queued writes
+
+<Since version="0.5.1" />
+
+`maxQueuedWrites(int limit)` sets the most writes that may wait to start, as
+[`Storage.queuedWrites()`](/docs/modules/storage/diagnostics#queued-writes) counts them. While the count is at the
+limit, `async` and `asyncRetrying` return a future already completed exceptionally with a `StorageBusyException`,
+whose `limit()` gives the limit, and the work never runs, so `asyncRetrying` does not run it again either. A write
+submitted once the count has dropped below the limit is taken again. A plugin that moves money or items can so show
+the player a refusal instead of letting writes pile up behind a slow database.
+
+```java
+StorageSettings settings = StorageSettings.sqlite("data.db").maxQueuedWrites(500);
+
+storage.async(tx -> save(tx, data)).exceptionally(failure -> {
+    if (failure instanceof StorageBusyException busy) {
+        player.sendMessage(Component.text("The server is busy, try again in a moment."));
+    }
+    return null;
+});
+```
+
+- A backup copy of `Storage.backup` and a write handed on from a database thread while `close` drains are never
+  refused, and they count toward the limit, so they can take the count above it.
+- A write that a [pending settlement](/docs/modules/platform/shutdown#pendingsettlements) submits before `close` is refused like any other
+  while the count is at the limit, and the drain does not cover it, so a plugin that sets a limit handles that
+  failure or leaves room for its settlements.
+- A keyed write held behind an earlier write under its key counts toward the limit while it is held.
+- `StorageBusyException` is an unchecked exception of its own and not a `RejectedExecutionException`, which still
+  means that storage is closed.
+- The default, 0, sets no limit, so every write queues as it did before `0.5.1`.
 
 ## SSL modes
 

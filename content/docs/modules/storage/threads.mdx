@@ -13,10 +13,53 @@ description: "The threads and pools Storage owns for each dialect, and which met
 Every SQLite connection opens with `journal_mode=WAL`, `synchronous=FULL`, `busy_timeout=5000` and `foreign_keys=true`, so foreign keys are enforced. Read connections also run `PRAGMA query_only = ON`, and from `0.4.0` the writer connection opens with `transaction_mode=IMMEDIATE`. On a server, every connection has [the socket timeout](/docs/modules/storage/settings#the-socket-timeout) of its `Server` during normal work, 30 seconds unless set: a statement that waits longer for the server, a lock wait included, fails and its connection is closed. Migrations run without that timeout.
 
 <Callout type="warn" title="Writes run at the same time on a server">
-On SQLite every write runs one at a time on the writer thread, so work that reads a row and then writes a value computed from it is correct there. On MySQL, MariaDB and PostgreSQL writes run in parallel on up to `asyncThreads` threads, each in a transaction on a connection of its own, in no order relative to each other, and the same work loses an update. Such work writes with a single conditional or relative `UPDATE` (`SET balance = balance + ?`, `WHERE id = ? AND state = ?`), or selects the row with [`Dialect.forUpdate()`](/docs/modules/storage/running-work#dialect-sql).
+On SQLite every write runs one at a time on the writer thread, so work that reads a row and then writes a value computed from it is correct there. On MySQL, MariaDB and PostgreSQL writes run in parallel on up to `asyncThreads` threads, each in a transaction on a connection of its own, in no order relative to each other unless they share a key ([Writes under a key](#writes-under-a-key)), and the same work loses an update. Such work writes with a single conditional or relative `UPDATE` (`SET balance = balance + ?`, `WHERE id = ? AND state = ?`), or selects the row with [`Dialect.forUpdate()`](/docs/modules/storage/running-work#dialect-sql).
 
 On MySQL and MariaDB a transaction reads from the snapshot its first select took (`REPEATABLE READ`). A select without `forUpdate()` that runs again inside one `TxWork` sees the same rows however often it runs, whatever other transactions committed meanwhile. A loop that reads, computes and writes with a condition until its write counts a row therefore runs one `TxWork` per attempt, or reads with `forUpdate()`, which reads the newest committed row.
 </Callout>
+
+## Writes under a key
+
+<Since version="0.5.1" />
+
+`async(key, work)` and `asyncRetrying(key, work)` run a write under a key. Two writes under equal keys commit in the
+order they were submitted, on every database, and writes under other keys, or with no key, are not held back by them.
+A key is any object compared with `equals` and `hashCode`, which must agree and must not change while a write under
+the key is pending, such as a player's `UUID` or a string that names a row. A plugin that
+saves a whole row from memory, as an upsert of a player's data at each save does, so ends with the value it submitted
+last; without a key, two saves in quick succession on MySQL, MariaDB or PostgreSQL can commit in the other order and
+leave the older value.
+
+```java
+public CompletableFuture<Integer> save(PlayerData data) {
+    return storage.async(data.id(), tx -> tx.update(
+        tx.dialect().upsert(tx.table("players"), List.of("id", "coins"), List.of("id"), List.of("coins")),
+        params -> params.uuid(data.id()).integer(data.coins())));
+}
+```
+
+- On MySQL, MariaDB and PostgreSQL with more than one database thread, a keyed write is held while an earlier write
+  under an equal key is queued or running. It is held on no thread and with no connection, and it is queued for a
+  database thread once that write's transaction has ended, its `afterCommit` actions included, and before the future
+  of that write completes, so a stage chained onto that future finds it queued. It counts in
+  [`queuedWrites()`](/docs/modules/storage/diagnostics#queued-writes) while it is held.
+- On SQLite, on a server with `asyncThreads(1)` and on `Storage.over`, writes already run one at a time in the order
+  they were submitted, so a keyed write is queued as any write is.
+- A write that fails does not stop the writes behind it under its key: each runs in a transaction of its own and its
+  future completes with its own outcome. The futures of two writes under one key may complete in another order than
+  their transactions committed.
+- Every attempt of `asyncRetrying(key, work)`, and every pause between two attempts, comes before the next write
+  under that key.
+- Work must not wait for a write submitted after it under its own key: that write is held until the work ends, so
+  the wait never ends. A stage chained onto the work's future may wait for it.
+- While `close` drains, a keyed write that a database thread hands on runs within the drain after the write before
+  it. When the drain runs out, the keyed writes held behind a refused write are refused too, with
+  `RejectedExecutionException`, and those held behind a write still running are refused when it ends, without
+  running.
+
+The key keeps the order of whole writes; it does not make a read-then-write safe against writes without that key.
+Work that reads a row and writes a value computed from it still uses a relative or conditional `UPDATE` or
+`forUpdate()`.
 
 ## Where stages run
 
