@@ -301,4 +301,10 @@ export const upgrades: UpgradeRelease[] = [
     action: true,
     who: 'a plugin that calls Menus.listener(), Prompts.listener() or the EconomyProvider.vault overload that takes a Scheduler.Mode, and the other plugins and builds the table names',
   },
+  {
+    version: '0.5.1',
+    href: '/docs/upgrading-from-0-1/0-5-0#051',
+    modules: ['taffy-storage'],
+    action: false,
+  },
 ];
