@@ -64,7 +64,7 @@ if (wg != null) {
 - **Thread.** Any thread, as `regionsAt`.
 - **Other providers.** `lookup` is a default method of `RegionProvider`. A `RegionProvider` a plugin or a test implements keeps compiling and, until it overrides the method, answers `UNAVAILABLE` while `available()` is `false` and otherwise `AVAILABLE` with the ids of its `regionsAt`, so it never answers `FAILED`.
 - **More statuses.** A later version may add statuses, so a `switch` over `RegionLookup.Status` keeps a `default` branch.
-- **The region condition.** The built-in `region` condition of [conditions](/docs/modules/hooks/conditions) does not change: a failed lookup still denies with `condition.region`.
+- **The region condition.** From `0.5.0`, the built-in `region` condition of [conditions](/docs/modules/hooks/conditions) reads the regions through `lookup` and denies a `FAILED` lookup with `condition.region-unavailable`, as it denies while no region provider is available. Before `0.5.0` a failed lookup denied with `condition.region`.
 
 ## Whether a player may build
 

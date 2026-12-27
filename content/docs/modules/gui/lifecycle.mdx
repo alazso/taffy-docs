@@ -5,7 +5,7 @@ description: "Building Menus and Prompts at enable, unregistering a menu, what a
 
 ## Enable and disable
 
-The plugin builds one `Menus` at enable from a `Menus.Parts`, builds its `Prompts` over it when it asks for text, and registers each `Menu`. From `0.3.0`, `new Menus(parts)` registers the menu listener and `new Prompts(menus, ...)` the prompt listener, each as a listener of the plugin in `Menus.Parts`, so a menu cannot open with nothing to cancel its clicks and the plugin registers no listener itself. Before `0.3.0` the plugin passed `menus.listener()` and `prompts.listener()` to `registerEvents`, and a plugin that forgot the call opened menus whose icons players could take.
+The plugin builds one `Menus` at enable from a `Menus.Parts`, builds its `Prompts` over it when it asks for text, and registers each `Menu`. From `0.3.0`, `new Menus(parts)` registers the menu listener and `new Prompts(menus, ...)` the prompt listener, each as a listener of the plugin in `Menus.Parts`, so a menu cannot open with nothing to cancel its clicks and the plugin registers no listener itself. Before `0.3.0` the plugin registered both listeners itself with `registerEvents`, and a plugin that forgot the call opened menus whose icons players could take. From `0.5.0`, `Menus` and `Prompts` have no `listener()` method.
 
 Build the menus while the plugin is enabled, such as in `onEnable`. The server refuses a listener of a plugin that is not enabled with an `IllegalPluginAccessException`, which leaves `new Menus(parts)`, so no menus exist then.
 

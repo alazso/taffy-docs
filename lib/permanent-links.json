@@ -1,4 +1,6 @@
 [
   "/docs/gradle-plugins#runtime-libraries",
-  "/docs/gradle-plugins#generated-loader"
+  "/docs/gradle-plugins#generated-loader",
+  "/docs/gradle-plugins#descriptor-checks",
+  "/docs/gradle-plugins#download-channel"
 ]

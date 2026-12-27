@@ -165,11 +165,11 @@ tasks.test {
 
 ### Mockito agent
 
-Each test task passes every `mockito-core-*.jar` on its own classpath to the test JVM as `-javaagent`, so Mockito's inline mock maker is loaded at JVM start and does not attach itself to the running JVM. The classpath is read when the task runs, so a test task or source set the build adds later gets the agent from its own classpath. A test task without Mockito on its classpath gets no agent argument. The agent sits beside the JaCoCo agent that `so.alaz.taffy.coverage` adds. `taffy-test` declares `mockito-core` as an `implementation` dependency, so it is on the test runtime classpath of a plugin that declares `testImplementation(alaz.taffy.test)`, and that test task gets the agent. Test code that calls Mockito itself declares `testImplementation(alaz.mockito.core)`, because a runtime dependency of `taffy-test` is not on the test compile classpath.
+Each test task passes every `mockito-core-*.jar` on its own classpath to the test JVM as `-javaagent`, so Mockito's inline mock maker is loaded at JVM start and does not attach itself to the running JVM. The classpath is read when the task runs, so a test task or source set the build adds later gets the agent from its own classpath. A test task without Mockito on its classpath gets no agent argument. The agent sits beside the JaCoCo agent that `so.alaz.taffy.coverage` adds. `taffy-test` declares `mockito-core` as an `implementation` dependency, so it is on the test runtime classpath of a plugin that declares `testImplementation(alaz.taffy.test)`, and that test task gets the agent. Test code that calls Mockito itself declares `testImplementation(alaz.mockito.core)`, because a runtime dependency of `taffy-test` is not on the test compile classpath. From `0.5.0`, a test that runs with `@ExtendWith(MockitoExtension.class)` also declares `testImplementation(alaz.mockito.junit.jupiter)`, which is at the version of `alaz.mockito.core`.
 
 ### LICENSE
 
-Every `Jar` task (the plain jar, the sources and javadoc jars, and the shadow jar) copies the file `LICENSE` from the root project directory into `META-INF`. When the root project has no `LICENSE`, the jars build without one.
+Every `Jar` task (the plain jar, the sources and javadoc jars, and the shadow jar) copies the file `LICENSE` from the root project directory into `META-INF`. When the root project has no `LICENSE`, the jars build without one. From `0.5.0`, `verifyPluginDescriptor` of `so.alaz.taffy.paper-plugin` then logs a warning ([Descriptor checks](#descriptor-checks)).
 
 From `0.4.1`, the shadow jar of `so.alaz.taffy.paper-plugin` keeps that copy when the plugin shades a Taffy module or any other jar that carries a license. `META-INF/LICENSE` in the plugin jar is the root project's own file, and the jar has no `META-INF/LICENSE` when the root project has none. The license files of each shaded jar, which are the files directly in `META-INF` whose name starts with `LICENSE` in any case, ship under `META-INF/licenses/<jar file name without .jar>/`:
 
@@ -322,12 +322,25 @@ From `0.4.1`, every backslash in the file stays as it is: `description: "First\n
 
 <Since version="0.4.33" />
 
-From `0.4.33`, `check`, and with it `build`, runs `verifyPluginDescriptor`. It reads `src/main/resources/paper-plugin.yml` as YAML and logs a warning for each problem Paper would meet when it loads the plugin. It never fails the build. It warns when:
+From `0.4.33`, `check`, and with it `build`, runs `verifyPluginDescriptor`. It reads `src/main/resources/paper-plugin.yml` as YAML and logs a warning for each problem Paper would meet when it loads the plugin. It warns when:
 
 - the file is not valid YAML, or its top level is not a mapping of keys;
 - the file has no `main` key;
-- `main`, `loader` or `bootstrapper` names a class that is in neither the plugin's compiled classes nor a jar on its runtime classpath;
-- the build declares an integration API of the [`alaz` catalog](#integration-apis) on `compileOnly`, and the file does not list that integration's plugin under `dependencies.server`.
+- `main` or `bootstrapper` names a class that is in neither the plugin's compiled classes nor a jar on its runtime classpath;
+- the build declares an integration API of the [`alaz` catalog](#integration-apis) on `compileOnly`, and the file does not list that integration's plugin under `dependencies.server`;
+- from `0.5.0`, the root project has no `LICENSE` file, so the plugin jar carries no `META-INF/LICENSE` of its own ([LICENSE](#license)). This warning is given also when the plugin has no `paper-plugin.yml`.
+
+From `0.5.0`, it fails the build when `loader` names a class that is in neither the plugin's compiled classes nor a jar on its runtime classpath, such as a mistyped loader name, after it has logged its warnings. In `0.4.33` and `0.4.34` it warned about such a `loader` as it does about `main` and `bootstrapper`, and it never failed the build. The failure names the file and the class:
+
+```text
+src/main/resources/paper-plugin.yml names the loader class com.example.myplugin.MyPluginLoadr, which is not among the classes the plugin jar is built from, so Paper cannot load the plugin. Name the PluginLoader class the plugin compiles, or the one paperPlugin.generateLoader generates: https://alaz.so/taffy/docs/gradle-plugins#runtime-libraries
+```
+
+A root project without a license gets:
+
+```text
+The root project has no LICENSE file, so the conventions add no META-INF/LICENSE to the plugin jar; the licenses of the jars it shades stay under META-INF/licenses. Add the plugin's license as /home/me/myplugin/LICENSE. https://alaz.so/taffy/docs/gradle-plugins#descriptor-checks
+```
 
 Paper lets a plugin see the classes of another plugin only when `dependencies.server` lists it, or a plugin it lists depends on it, so an integration left out stays off on the server ([hooks](/docs/modules/hooks)). The warning names the entry to add:
 
@@ -351,7 +364,7 @@ The check reads the file as Paper does:
 - A file with `has-open-classloader: true` sees every plugin's classes, so its integrations are not checked.
 - `ExcellentEconomy` counts for nightcore, `MMOItems` for MythicLib and `WorldGuard` for WorldEdit when the build also declares that plugin's API, since the plugin then reaches the API through it. A dependency on `implementation` is shaded into the jar and is not checked, and neither is an integration the plugin reaches only through a Taffy module, because Taffy declares its integration APIs on its own compile classpath only.
 
-From `0.4.33`, `check` also runs `verifyTaffyVersions`, which warns when the plugin's runtime classpath holds a Taffy module of another version than the Taffy Gradle plugins, and when the build asks for a Taffy module by a range, a `+` version or a `latest.` version ([one version](/docs/versioning#one-version-for-plugins-catalog-and-modules)). It never fails the build either:
+From `0.4.33`, `check` also runs `verifyTaffyVersions`, which warns when the plugin's runtime classpath holds a Taffy module of another version than the Taffy Gradle plugins, and when the build asks for a Taffy module by a range, a `+` version or a `latest.` version ([one version](/docs/versioning#one-version-for-plugins-catalog-and-modules)). It never fails the build:
 
 ```text
 The plugin jar is built from Taffy modules of more than one version, or of another version than the Taffy Gradle plugins, which are 0.4.33: so.alaz.taffy:taffy-hooks:0.4.33, so.alaz.taffy:taffy-platform:0.4.0. Take every Taffy module at 0.4.33 through the alaz catalog: https://alaz.so/taffy/docs/versioning#one-version-for-plugins-catalog-and-modules
@@ -400,6 +413,7 @@ The `paperPlugin` extension (`so.alaz.taffy.gradle.PaperPluginExtension`) lists 
 | `runtimeLibraries` | `ListProperty<String>` | Coordinates as `group:name:version` |
 | `runtimeLibrary(library)` | takes `Provider<MinimalExternalModuleDependency>` | Adds a version catalog entry as `group:name:version`, with the version the catalog requires |
 | `generateLoader` | `Property<Boolean>`, `false` unless set | From `0.4.5`. Also generates the `PluginLoader` that reads the coordinates: see [Generated loader](#generated-loader) |
+| `channel` | `Property<String>`, no default | From `0.5.0`. The place the build is published to, written into the jar: see [Download channel](#download-channel) |
 
 ```kotlin title="build.gradle.kts"
 dependencies {
@@ -498,7 +512,13 @@ From `0.4.1`, the build fails when a runtime library is listed and that key is m
 paperPlugin.runtimeLibraries lists 4 libraries and src/main/resources/paper-plugin.yml has no top-level loader key, so Paper downloads none and the plugin fails at its first use of one. Add loader: with the name of the PluginLoader class that reads RuntimeLibraries.COORDINATES: https://alaz.so/taffy/docs/gradle-plugins#runtime-libraries
 ```
 
-Before `0.4.1`, such a build passed, with tests green on the `testRuntimeOnly` copies of the libraries, and the plugin failed on the server with a `NoClassDefFoundError` such as `com/zaxxer/hikari/HikariConfig`. The check reads only the key: it does not look at the class the key names. It does nothing while the list is empty, and nothing when the main resources hold no `paper-plugin.yml`.
+Before `0.4.1`, such a build passed, with tests green on the `testRuntimeOnly` copies of the libraries, and the plugin failed on the server with a `NoClassDefFoundError` such as `com/zaxxer/hikari/HikariConfig`. `verifyPluginLoader` reads only the key, and does nothing while the list is empty. From `0.5.0`, `verifyPluginDescriptor` fails `check` when the class the key names is not in the jar, as [Descriptor checks](#descriptor-checks) states.
+
+From `0.5.0`, `verifyPluginLoader` also fails when the list is not empty and no main resources directory holds a `paper-plugin.yml`, since nothing then names a loader that downloads the libraries. Before `0.5.0` such a build passed, and the plugin failed at its first use of a library:
+
+```text
+paperPlugin.runtimeLibraries lists 4 libraries and the main resources hold no paper-plugin.yml, so no loader downloads them and the plugin fails at its first use of one. Add a paper-plugin.yml with a loader key, or remove the list: https://alaz.so/taffy/docs/gradle-plugins#runtime-libraries
+```
 
 HikariCP and the drivers in the catalog are published on Maven Central, and `MavenLibraryResolver.MAVEN_CENTRAL_DEFAULT_MIRROR` is the Maven Central address Paper's API provides for a loader. The loader class is plugin code under the coverage gate like any other class; the `coverage` example above excludes it. Paper's documentation on [plugin loaders](https://docs.papermc.io/paper/dev/getting-started/paper-plugins/) covers the loader itself.
 
@@ -555,7 +575,7 @@ What the setting changes, and what it leaves alone:
 - **One repository.** The loader gives the resolver Paper's Maven Central mirror and nothing else. A library published elsewhere needs a loader the plugin writes in the group package, which can call `new RuntimeLibrariesLoader().classloader(classpathBuilder)` and then add a resolver of its own.
 - **paper-api on the compile classpath.** The class compiles with the plugin's other sources, so the build needs `compileOnly(alaz.paper.api)`. `compileAgainstPaperFloor` compiles it too: `MavenLibraryResolver.MAVEN_CENTRAL_DEFAULT_MIRROR` is in the oldest supported paper-api.
 - **Outside the coverage gate.** While the setting is on, `**/RuntimeLibrariesLoader.class` is in `coverage.conventionExclusions`.
-- **The `loader` key is still checked, and only the key.** With the key missing, `verifyPluginLoader` fails with the line to add: `Add loader: com.example.myplugin.RuntimeLibrariesLoader, the PluginLoader class paperPlugin.generateLoader generates`. A key that names another class passes, and Paper then runs that class, not the generated one.
+- **The `loader` key is still checked, and only the key.** With the key missing, `verifyPluginLoader` fails with the line to add: `Add loader: com.example.myplugin.RuntimeLibrariesLoader, the PluginLoader class paperPlugin.generateLoader generates`. A key that names another class passes `verifyPluginLoader`, and Paper then runs that class, not the generated one; from `0.5.0`, `verifyPluginDescriptor` fails `check` when that class is not in the jar.
 - **No libraries, no loader.** With an empty `runtimeLibraries`, neither class is generated. A `loader` key that still names `<group>.RuntimeLibrariesLoader` then fails `verifyPluginLoader`, with a message that says to remove the key or list a library, so the build does not produce a jar Paper cannot load. The check reads a plain or quoted value on the line of the key or on the line after it.
 
 A build that leaves `generateLoader` off generates the same source and builds the same jar as on `0.4.4`.
@@ -563,6 +583,47 @@ A build that leaves `generateLoader` off generates the same source and builds th
 <Callout type="error" title="Never list the metrics SDKs">
 bStats and FastStats come as runtime dependencies of `taffy-metrics` and are shaded and relocated. Listing `alaz.bstats.bukkit` or `alaz.faststats.bukkit` as a runtime library makes Paper load an unrelocated copy.
 </Callout>
+
+### Download channel
+
+<Since version="0.5.0" />
+
+From `0.5.0`, `paperPlugin.channel` names the place a build of the plugin is published to. When it is set, `processResources` writes it to `META-INF/taffy/channel` in the plugin jar, as one line, and [`MetricsBuilder.downloadSource()`](/docs/modules/metrics#download-source) reports it in the `download_source` chart, so the charts show how many running servers each place brought. A build that does not set it writes nothing, and its jar reports `other`.
+
+```kotlin title="build.gradle.kts"
+paperPlugin {
+    channel.set("modrinth")
+}
+```
+
+The value is 1 to 32 letters, digits, hyphens and underscores. These values name the usual places:
+
+| Value | Place |
+|---|---|
+| `modrinth` | Modrinth |
+| `hangar` | Hangar |
+| `spigotmc` | SpigotMC |
+| `polymart` | Polymart |
+| `builtbybit` | BuiltByBit |
+| `github` | GitHub Releases |
+
+The chart reports the value in lowercase, so `Modrinth` and `modrinth` count as one place.
+
+The task `generatePluginChannel` writes the file under `build/generated/resources/pluginChannel`, and `processResources` takes it from there. A value of any other form fails the task, which then writes nothing:
+
+```text
+paperPlugin.channel is "spigot mc"; use 1 to 32 letters, digits, hyphens and underscores, such as modrinth or hangar: https://alaz.so/taffy/docs/gradle-plugins#download-channel
+```
+
+The value is in the jar, so a jar uploaded to two places reports the one value it was built with. A build for each place tells them apart, with the value read from a Gradle property:
+
+```kotlin title="build.gradle.kts"
+paperPlugin {
+    channel.set(providers.gradleProperty("channel"))
+}
+```
+
+`./gradlew build -Pchannel=hangar` then builds the jar for Hangar, and a build without the property writes no file.
 
 ### Kotlin plugins
 
@@ -775,12 +836,13 @@ dependencies {
 | `alaz.junit.platform.launcher` | `org.junit.platform:junit-platform-launcher` | none |
 | `alaz.assertj.core` | `org.assertj:assertj-core` | `assertj` |
 | `alaz.mockito.core` | `org.mockito:mockito-core` | `mockito` |
+| `alaz.mockito.junit.jupiter` | `org.mockito:mockito-junit-jupiter` | `mockito` |
 | `alaz.testcontainers.junit` | `org.testcontainers:junit-jupiter` | `testcontainers` |
 | `alaz.testcontainers.mysql` | `org.testcontainers:mysql` | `testcontainers` |
 | `alaz.testcontainers.mariadb` | `org.testcontainers:mariadb` | `testcontainers` |
 | `alaz.testcontainers.postgresql` | `org.testcontainers:postgresql` | `testcontainers` |
 
-`alaz.junit.platform.launcher` carries no version: it takes the one the JUnit BOM sets, which `alaz.junit.jupiter` brings, so the two are declared together.
+`alaz.junit.platform.launcher` carries no version: it takes the one the JUnit BOM sets, which `alaz.junit.jupiter` brings, so the two are declared together. `alaz.mockito.junit.jupiter` is in the catalog from `0.5.0` and holds `MockitoExtension`.
 
 <Cards>
   <Card title="Getting started" href="/docs/getting-started">

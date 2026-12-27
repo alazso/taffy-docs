@@ -97,6 +97,18 @@ A name set this way does not follow the table prefix. A plugin that lets the own
 - **The table of `0.1.0` to `0.3.2`.** When the version table does not exist and `<prefix>schema_version` does, in storage's layout and with at least one migration recorded under the checksum of one of this plugin's scripts, it is this plugin's earlier version table. The start copies its rows into the new table before the first pending migration runs and logs `Copied the migrations <earlier> records into <new>, which records them from now on. <earlier> stays as it was and is no longer read.` The earlier table stays as it was and is not read again, so a server that still runs a build on `0.3.2` against the same database keeps starting. On a server a start that finds no version table holds the migration lock of the earlier table too until it ends. A `<prefix>schema_version` that records this plugin's migrations by version and name, but none under the checksum of the current script, is taken as this plugin's table whose scripts changed: the start stops before anything is copied or run, with `the table <earlier> records migration <id> with another checksum (stored ..., now ...) and no migration with a checksum of this plugin's scripts; if this plugin recorded it, the migration changed after it ran on this database: ...`. Another plugin under the same prefix whose migrations carry the same versions and names gives the same rows, so the message names that case too; such a plugin starts once the plugin that owns the table has started on `0.4.0` and copied it, since a version table under the prefix that holds every row of the earlier table marks it as claimed. A `<prefix>schema_version` that matches neither by checksum nor by version and name is read as another plugin's table and is left alone: the start logs one warning that names it, and every migration of this plugin runs under the new table. An applied script is therefore never edited. A migration applied under `0.4.0` is recorded only in the new table: a build on `0.3.2` that holds the same migration would run it again, so every server that shares the database is updated before the plugin ships a new migration.
 - When the database holds neither table but holds a version table with this plugin's checksums under another prefix, storage logs a warning naming that prefix. From `0.4.0` a version table of another plugin raises no such warning.
 
+### The name for a plugin
+
+<Since version="0.5.0" />
+
+From `0.5.0`, `StorageSettings.versionTableFor(Plugin plugin)` gives the full name of the version table of the storage `Storage.start` starts for the plugin with those settings: the name set with `versionTable`, or else the default name for the plugin's `getName()` that [The version table](#the-version-table) gives, `schema_version` on SQLite and `<prefix><plugin>_schema_version` on a server. A plugin, a test or a query of its own reads the name through it instead of building it:
+
+```java
+String table = settings.versionTableFor(this);
+```
+
+A `null` plugin, or a plugin whose name is `null`, throws `NullPointerException`, and a blank name throws `IllegalArgumentException`.
+
 ## Per-dialect behaviour
 
 | Dialect | Transaction | Notes |

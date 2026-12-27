@@ -183,6 +183,7 @@ An enable that gives up after the switch is read, such as when storage fails to 
 | `bStats(int serviceId)` | Reports to bStats under the plugin's service id. A value of 0 or below leaves bStats off. |
 | `fastStats(@Nullable String token)` | Reports to FastStats under the plugin's project token, with error tracking on. A `null` or blank token leaves FastStats off. |
 | `addChart(MetricChart chart)` | Adds a chart for every provider that starts. A second chart with the same id throws `IllegalArgumentException`; a null chart throws `NullPointerException`. |
+| `downloadSource()` | From `0.5.0`. Adds the `download_source` chart with the place the plugin's jar was downloaded from: see [Download source](#download-source). |
 | `usageChart(boolean enabled)` | From `0.2.1`. `false` leaves [the Taffy usage chart](#the-taffy-usage-chart) off while the plugin's own metrics start as before. It is on when this is not called. |
 | `start()` | Starts every provider whose credential is set, when the switch is on, and returns the handle. Never returns `null`. |
 
@@ -281,6 +282,23 @@ MetricChart.drilldown("integration_versions", () -> {
 | FastStats | A string map metric of category to value under the chart id, as in `{"Vault":"1.7.3"}`. |
 
 On both providers an entry whose category or value is `null` or empty is left out, and the other entries keep the map's iteration order. A version `taffy-hooks` could not read is the text `unknown` and is reported under its category like any other value. When no entry is left, bStats leaves the chart out of its report and FastStats sends the empty object `{}`. The chart takes the same [id checks](#ids) and [supplier contract](#the-supplier-contract) as the other charts: a supplier that throws leaves the chart out of that report, and on FastStats it is also reported to the plugin's global error tracker when error tracking is on. A category leaves the server as it is, like every value, as [What a chart may report](#what-a-chart-may-report) states.
+
+### Download source
+
+<Since version="0.5.0" />
+
+From `0.5.0`, `MetricsBuilder.downloadSource()` adds a string chart with the id `download_source` for every provider that starts, a `SimplePie` on bStats and a string metric on FastStats. It reports the place the plugin's jar was downloaded from, so the charts show how many running servers each marketplace brought.
+
+```java
+MetricsBuilder builder = new MetricsBuilder(this, errors, metricsOn)
+    .bStats(BSTATS_SERVICE_ID)
+    .fastStats(FASTSTATS_TOKEN)
+    .downloadSource();
+```
+
+The place comes from the build. `paperPlugin.channel` of `so.alaz.taffy.paper-plugin` writes it to `META-INF/taffy/channel` in the plugin jar ([Download channel](/docs/gradle-plugins#download-channel)), and `downloadSource()` reads the first line of that file from the jar once, when it is called. The chart reports the line without the spaces around it, in lowercase and cut at 32 characters. A jar without the file, or whose first line is blank or cannot be read, reports `other`. With one jar per place, each built with its own `channel`, the chart counts the servers that run the jar of each place.
+
+`downloadSource()` throws `IllegalArgumentException` when a chart with the id `download_source` was already added, with the message `duplicate chart id 'download_source'`, and `IllegalStateException` after `start()`, as every builder call does.
 
 ### Ids
 
