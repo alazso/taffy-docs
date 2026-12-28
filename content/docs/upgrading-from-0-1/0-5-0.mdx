@@ -310,3 +310,20 @@ The `ConfigLoadException` of `YamlFileProvider.read()` and `apply` for a file th
 
 Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with FastStats `0.33.1` and bStats
 `3.2.1`.
+
+## 0.5.7
+
+**Modules:** `taffy-config`. **Action needed:** no.
+
+Change the version of the settings plugin:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.5.7"
+}
+```
+
+Every signature of `0.5.6` is still there. `ConfigReader.describe` writes a list or map only up to the 100 characters it shows, so one that reaches itself again through another list or map, and a deep or wide chain of YAML aliases, are written as `a list of <n> entries` or `a group of <n> keys`, where `describe`, and every warning and error of `ConfigReader`, `ItemSpecReader` and `ConditionTreeReader` that names such a value, threw a `StackOverflowError` or ran out of memory. `ConfigReader.sections` and `ConditionTreeReader.read` leave out a key whose value is a map the key sits inside, which only code can build, and `ConditionTreeReader.read` reads a condition that holds a deep chain of list aliases, where it threw a `StackOverflowError`. [ConfigReader](/docs/modules/config/config-reader) and [Condition trees from config](/docs/modules/config/condition-trees) give the rules. `StrictYaml` refuses a file whose anchor is used inside its own value, so a value that reaches itself again came only from a configuration loaded another way, such as `YamlConfiguration.loadFromString`, or from code.
+
+Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with FastStats `0.33.1` and bStats
+`3.2.1`.
