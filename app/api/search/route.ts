@@ -61,7 +61,14 @@ function records(entry: Content, page: string): Content[] {
   return content ? [{ ...entry, content }] : [];
 }
 
+/** The record of a page holds its title, so a match there counts this many times the score of a match in text. */
+const titleWeight = 2;
+
 export const { GET } = createFromSource(source, {
+  search: {
+    sortBy: ([, a, first], [, b, second]) =>
+      b * (second.type === 'page' ? titleWeight : 1) - a * (first.type === 'page' ? titleWeight : 1),
+  },
   buildIndex(page) {
     const { headings, contents } = page.data.structuredData;
     return {
