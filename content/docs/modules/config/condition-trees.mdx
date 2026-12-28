@@ -124,5 +124,7 @@ the entry. Those keys are written in full, as in `conditions[0].wrolds`, so each
 entry.unreadKeys().forEach(key -> entry.error(key + " is not a key of this condition."));
 ```
 
+From `0.5.7`, a key of an entry whose value is a map the key sits inside, which only code can build, is left out of the reader of the entry without an error and is not among its unread keys. Before `0.5.7` such a key made `read` throw a `StackOverflowError`, and so did a condition that holds a deep chain of list aliases.
+
 Reading runs on the calling thread with the reader given, which is not thread-safe. The tree may be evaluated from
 any thread.

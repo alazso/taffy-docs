@@ -338,4 +338,10 @@ export const upgrades: UpgradeRelease[] = [
     action: true,
     who: 'a plugin whose own test checks the whole message of YamlFileProvider for a file that is not UTF-8',
   },
+  {
+    version: '0.5.7',
+    href: '/docs/upgrading-from-0-1/0-5-0#057',
+    modules: ['taffy-config'],
+    action: false,
+  },
 ];
