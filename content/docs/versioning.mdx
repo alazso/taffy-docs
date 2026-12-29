@@ -38,7 +38,7 @@ dependencies {
 
 Moving to another Taffy release is a change of that one version string. Declaring a module with its own coordinates and a different version mixes Taffy releases in one plugin; use the catalog aliases instead. From `0.4.33`, `check` of `so.alaz.taffy.paper-plugin` warns about such a mix, and about a Taffy module asked for by a range, a `+` version or a `latest.` version ([descriptor checks](/docs/gradle-plugins#descriptor-checks)). A build without the Taffy Gradle plugins declares every module at one version from its own catalog, as [Add Taffy to an existing plugin](/docs/consuming-by-coordinates) shows.
 
-`so.alaz.taffy.paper-plugin` relocates `so.alaz.taffy` to `<group>.libs.taffy`, where `<group>` is the plugin project's group, so each plugin carries its own copy of Taffy under its own package.
+`so.alaz.taffy.paper-plugin` relocates `so.alaz.taffy` to `<group>.libs.taffy`, where `<group>` is the plugin project's group, or [`paperPlugin.basePackage`](/docs/gradle-plugins#base-package) when the build sets it, so each plugin carries its own copy of Taffy under its own package.
 
 ## Version numbers
 
