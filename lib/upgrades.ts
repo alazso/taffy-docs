@@ -344,4 +344,10 @@ export const upgrades: UpgradeRelease[] = [
     modules: ['taffy-config'],
     action: false,
   },
+  {
+    version: '0.5.8',
+    href: '/docs/upgrading-from-0-1/0-5-0#058',
+    modules: ['taffy-config', 'taffy-hooks'],
+    action: false,
+  },
 ];
