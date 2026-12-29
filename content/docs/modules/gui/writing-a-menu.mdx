@@ -13,7 +13,8 @@ A `Menu<S>` is the code side of one menu, where `S` is the state it shows (a pag
 | `Component title(Frame<S> frame)` | Once, when the menu opens. By default the layout's title, or the lang key `gui.<id>.title`. A redraw keeps the title, so a new title takes a new open. |
 | `void render(Frame<S> frame)` | On every draw. Places the actions, list rows and states. |
 | `void opened(MenuSession<S> session, Player viewer)` | After the inventory opened. The place to start loads. Does nothing by default. |
-| `void closed(MenuSession<S> session, boolean left)` | Once the session ended. `left` is `true` when the viewer closed it, quit, died, or another plugin's inventory replaced it, and `false` when these menus opened another menu in its place, a prompt took over through `Prompts.ask`, or the menus are stopping. The session never opens again after this call, whatever `left` is. Does nothing by default. |
+| `boolean keepOpen(MenuSession<S> session, Player viewer)` | From `0.6.0`: when the viewer closes the menu themselves. `true` opens the same session again on the next tick. `false` by default. See [Keeping a menu open](/docs/modules/gui/opening#keeping-a-menu-open). |
+| `void closed(MenuSession<S> session, boolean left)` | Once the session ended. `left` is `true` when the viewer closed it, quit, died, or another plugin's inventory replaced it, when the plugin closed it (`closeLater`, `closeOnDamage`, `unregister`), when a prompt that opens no menu took over, or when a session `keepOpen` kept could not open again, and `false` when these menus opened another menu in its place, a prompt took over through `Prompts.ask` with a `PromptRequest`, or the menus are stopping. The session never opens again after this call, whatever `left` is. Does nothing by default. |
 
 ```java title="WarpsMenu.java"
 import net.kyori.adventure.text.Component;

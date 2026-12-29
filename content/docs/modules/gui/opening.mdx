@@ -13,7 +13,7 @@ A menu opens, draws and handles clicks on the viewer's entity thread, the region
 | `rerender(session)` | Draws the session again in place, nothing once it closed. Viewer's entity thread. |
 | `rerenderLater(session)` | Draws again on the next tick unless the session closed by then. |
 | `animate(session, period, step)` | From `0.4.15`, runs `step` and draws again every `period` until the session closes. Viewer's entity thread. See [Animating a menu](#animating-a-menu). |
-| `closeLater(viewer)` | Closes the viewer's menu on the next tick when one is open then. |
+| `closeLater(viewer)` | Closes the viewer's menu on the next tick when one is open then, or from `0.6.0` ends a session `keepOpen` kept that has not opened again yet. |
 
 Each `open` and `openLater` throws `IllegalArgumentException` when no menu is registered under the id. From `0.3.0`, `open(viewer, route)` and `openLater(viewer, route)` also throw it, naming the menu, the expected type and the type given, when `route.state()` is no instance of the menu's `stateType()`, before anything opens or is scheduled. A menu that keeps the default `stateType()` accepts every state, and a state of the wrong type then fails inside `render` with a `ClassCastException`. A `ClickHandler` runs inside the click event, so it opens, closes and redraws only through the `*Later` methods and asks for text through `Prompts.askLater`. A command opens with `menus.openLater(player, WarpsMenu.KIND.id(), null)`.
 
@@ -31,6 +31,25 @@ Opening a menu while the viewer has another open is a hand-off: the previous ses
 
 A session never resumes once its `closed` ran. The menu a hand-off opens, and the origin a prompt opens when its ask ends, is a new session built from a `Route`, so `closed` is the last call a session gets. A menu that holds something outside its state, such as escrowed items, releases it in `closed` or moves it out there, whatever `left` is. When a prompt takes over, `left = false` does not promise that the menu comes back: the viewer can quit, die, or have another plugin's inventory open when the ask ends. From `0.3.0`, the [`abandoned` step of the `PromptRequest`](/docs/modules/gui/prompts#when-an-ask-opens-no-menu) runs in those cases.
 
+## Keeping a menu open
+
+<Since version="0.6.0" />
+
+A menu that must not be closed with the escape key, such as a confirmation that holds an item in escrow until the player picks yes or no, overrides `keepOpen`:
+
+```java
+@Override
+public boolean keepOpen(MenuSession<Offer> session, Player viewer) {
+    return session.state().pending();
+}
+```
+
+Paper cannot cancel a close, so a menu that returns `true` opens again on the next tick: the same session, with its state, its inventory and its loads, and with no second `opened` or `closed` call. The player sees the menu close and come back.
+
+`keepOpen` is asked only when the viewer closes the menu themselves. It is never asked when another menu or a prompt opens in its place, when the plugin closes it (`closeLater`, [`closeOnDamage`](/docs/modules/gui/click-safety), `unregister`), or when the viewer quits, dies or changes world, and every such close ends the session as before. A quit before that tick ends the session at the quit, with `closed(session, true)`, and `shutdown()` ends it during the call, with `closed(session, false)`. When the menu cannot open again on that tick, because the viewer died, another inventory is open, the menu was unregistered or the server refused the open, the session ends then, with `closed(session, true)`. A menu or a prompt that opens for the viewer before that tick ends the session as it ends a menu the viewer has open: a hand-off for another menu of these menus or a `PromptRequest` of their prompts, the viewer leaving for any other ask of the plugin's prompts. A `keepOpen` that throws is logged, reported under `gui.close` and lets the menu close.
+
+A menu that always returns `true` traps its viewer, so it shows a way out, such as a cancel button whose handler sets the state and calls `menus.closeLater(viewer)`.
+
 ## MenuSession
 
 A `MenuSession<S>` is one open menu for one viewer and is its inventory's `InventoryHolder`. Every field is read and written on the viewer's entity thread.
@@ -45,7 +64,7 @@ A `MenuSession<S>` is one open menu for one viewer and is its inventory's `Inven
 | `closed()` | Whether the session ended. |
 | `getInventory()` | The inventory. Throws `IllegalStateException` before it was created. |
 
-`Menus.session(uuid)` gives the viewer's open session as an `Optional`.
+`Menus.session(uuid)` gives the viewer's session as an `Optional`: the menu the viewer has open, or from `0.6.0` one that `keepOpen` kept, which shows no inventory until it opens again on the next tick.
 
 ## Loading data
 

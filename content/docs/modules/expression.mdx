@@ -75,19 +75,19 @@ Each declared name is ASCII letters, digits and underscores, starting with a let
 
 ## Evaluate with the inputs of each use
 
-`evaluate` takes one value for each declared variable, at the index of its name, and gives a finite number:
+`evaluate` takes the generator `random` draws from and one value for each declared variable, at the index of its name, and gives a finite number:
 
 ```java
 double[] inputs = {level, event.getEntity().getFallDistance()};
 try {
-    double damage = formula.evaluate(inputs);
+    double damage = formula.evaluate(ThreadLocalRandom.current(), inputs);
     event.setDamage(Math.max(0, damage));
 } catch (FormulaException e) {
     // The plugin decides: skip the effect, use a fallback, or report it once.
 }
 ```
 
-An evaluation reads the array and keeps no reference to it. Given one value for each declared variable, it allocates nothing, whether it gives a number or throws a `FormulaException`: the exceptions it throws are made when the formula is compiled, one for each place that can fail, and hold no stack trace. A caller that keeps one array per thread evaluates with no allocation at all. Passing the values as separate arguments, `formula.evaluate(level, distance)`, allocates the array at the call.
+An evaluation reads the array and keeps no reference to it. Given one value for each declared variable, it allocates nothing beyond what a [generator](#random-numbers) it is given allocates, whether it gives a number or throws a `FormulaException`: the exceptions it throws are made when the formula is compiled, one for each place that can fail, and hold no stack trace. A caller that keeps one array per thread evaluates with no allocation at all. Passing the values as separate arguments, `formula.evaluate(random, level, distance)`, allocates the array at the call. `evaluate(double...)`, with no generator, evaluates a formula that does not call `random` and throws `IllegalStateException` for one that does, as [Random numbers](#random-numbers) states.
 
 One `Formula` is evaluated from any number of threads at once, so a plugin on Folia keeps one per config entry and shares it between regions.
 
@@ -102,6 +102,20 @@ if(is_projectile == 1, projectile_distance * 0.2, 1)
 The condition of `if` is always evaluated, so `if(projectile_distance > 0, projectile_distance * 0.2, 1)` fails for that hit: it reads the missing value to decide.
 
 `formula.uses("projectile_distance")` tells the plugin whether the source names a variable at all, so it can skip working out a value that costs something.
+
+### Random numbers
+
+<Since version="0.6.0" />
+
+A formula that calls `random` draws its numbers from a generator the plugin owns, passed to `evaluate(RandomGenerator, double...)`:
+
+```java
+double chance = formula.evaluate(ThreadLocalRandom.current(), inputs);
+```
+
+`ThreadLocalRandom.current()` on the thread that evaluates suits most uses. A seeded `SplittableRandom` gives the same numbers in the same order on every run, for a test or a replay. A generator shared between threads must allow that, as `ThreadLocalRandom` does on its own thread and `SplittableRandom` does not.
+
+`formula.varies()` is `true` when the source calls `random`, so the same inputs can give another number. Plain `evaluate(double...)` throws `IllegalStateException` for such a formula, which tells the plugin that a use it treated as fixed now needs a generator. A formula that does not vary gives the same number through either method and never reads the generator, so a plugin can work one out once for each set of inputs and keep it.
 
 ## What a formula can hold
 
@@ -130,6 +144,13 @@ A number is written as ASCII digits with an optional dot and more digits, such a
 | `floor(x)` | the greatest whole number at most `x` |
 | `ceil(x)` | the least whole number at least `x` |
 | `round(x)` | the nearest whole number, with halves away from zero: `round(2.5)` is 3 and `round(-2.5)` is -3 |
+| `pow(base, exponent)` | `base` raised to `exponent`: `pow(2, 10)` is 1024 and `pow(9, 0.5)` is 3 |
+| `sqrt(x)` | the square root of `x`, which may not be negative |
+| `lerp(from, to, fraction)` | `from` at 0, `to` at 1 and the straight line between, going past them for a fraction outside 0 to 1: `lerp(10, 20, 0.25)` is 12.5 |
+| `remap(value, fromLow, fromHigh, toLow, toHigh)` | `value` moved from the range `fromLow` to `fromHigh` onto the range `toLow` to `toHigh`, without clamping: `remap(5, 0, 10, 100, 200)` is 150 |
+| `smoothstep(edge0, edge1, value)` | 0 up to `edge0`, 1 from `edge1`, and an S-shaped curve between: `smoothstep(0, 10, 5)` is 0.5. Edges in the other order give the mirrored curve: `smoothstep(10, 0, 0)` is 1 |
+| `random()` | a number from 0 up to, but not including, 1 |
+| `random(lowest, highest)` | a number from `lowest` up to, but not including, `highest`, or `lowest` when the two are equal |
 | `if(condition, then, else)` | `then` when the condition holds, `else` when it does not; only that branch is evaluated |
 
 A formula gives a number. One that gives a condition, such as `level > 2`, fails to compile; `if(level > 2, 1, 0)` turns it into a number. A condition where a number is needed, or a number where a condition is needed, fails the compile at the place it stands.
@@ -138,6 +159,12 @@ A value scaled by level, starting at 2, adding 0.5 for each level above 1 and ke
 
 ```text
 clamp(2 + 0.5 * (level - 1), 2, 6)
+```
+
+Taffy 0.6.0 added `pow`, `sqrt`, `lerp`, `remap`, `smoothstep` and `random`. A chance that grows from 5% at level 1 to 40% at level 10, eased in and out, and a roll against it:
+
+```text
+if(random() < lerp(0.05, 0.4, smoothstep(1, 10, level)), 1, 0)
 ```
 
 ## Failures
@@ -154,7 +181,10 @@ A failure is a `FormulaProblem` whose `reason()` says what went wrong. The posit
 | `UNKNOWN_VARIABLE`, `UNKNOWN_FUNCTION`, `ARGUMENT_COUNT` | A name the plugin did not declare, a function that does not exist, or a call with the wrong number of arguments. |
 | `EXPECTED_NUMBER`, `EXPECTED_CONDITION`, `CHAINED_COMPARISON` | A condition where a number is needed, a number where a condition is needed, or a comparison compared again. |
 | `MISSING_INPUT`, `INPUT_NOT_FINITE` | At evaluation: a value passed as `Formula.MISSING`, or an infinite value, that the evaluation read. |
-| `DIVISION_BY_ZERO`, `NOT_FINITE`, `CLAMP_BOUNDS` | At evaluation: a `/` or `%` by zero, a result too large for a `double`, or a `clamp` whose lowest bound is above its highest. |
+| `DIVISION_BY_ZERO`, `NOT_FINITE`, `CLAMP_BOUNDS` | At evaluation: a `/` or `%` by zero or `pow` of zero to a negative power, a result too large for a `double`, or a `clamp` whose lowest bound is above its highest. |
+| `UNDEFINED_RESULT` | At evaluation: `sqrt` of a negative number, or `pow` of a negative number to a power that is not whole, such as `pow(-8, 0.5)`. |
+| `EMPTY_RANGE` | At evaluation: a `remap` from a range whose two bounds are equal, or a `smoothstep` whose two edges are equal. |
+| `RANDOM_BOUNDS` | At evaluation: a `random(lowest, highest)` whose lowest bound is above its highest. |
 
 A compile reports one problem, the first it meets as it reads the source. An evaluation never gives `NaN`, an infinity or `-0.0`: a result is always a finite number.
 
