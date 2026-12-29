@@ -34,7 +34,7 @@ Map<String, Kit> loadKits() throws ConfigLoadException {
 
 `load(Parser<T> parser)` reads every file in the order `String.compareTo` sorts their names. When two names give the same id, as `kit.yml` and `kit.YML` can on a case-sensitive file system, the entry read later replaces the earlier one. A folder that does not exist or is not a directory gives an empty `Loaded`. When the folder cannot be listed, `load` throws `ConfigLoadException` and no file has been read. From `0.4.0` the message is `cannot read the folder <folder name>: <exception class> <reason>`, with the name of the folder and not its path, and the I/O failure as the cause; before `0.4.0` it held the path.
 
-`loadOne(String id, Parser<T> parser)` reads only `<id>.yml`, with the suffix in lower case, and returns a `Loaded` holding the entry or the error line. It returns `null` when `id` is empty or starts with a dot (before `0.4.0` only for `.` and `..`), when it is not a plain file name, or when the folder holds no regular file by that name. The entry is keyed by `id` as given: on a file system that ignores letter case, such as those of Windows and macOS, `id` can match a file whose name has another letter case.
+`loadOne(String id, Parser<T> parser)` reads only `<id>.yml`, with the suffix in lower case, and returns a `Loaded` holding the entry or the error line. It returns `null` when `id` is empty or starts with a dot (before `0.4.0` only for `.` and `..`), when it is not a plain file name, or when the folder holds no regular file by that name. The entry is keyed by `id` as given: on a file system that ignores letter case, such as those of Windows and macOS, `id` can match a file whose name has another letter case. From `0.6.3`, an upgrade through such an `id` keeps the name the file has on the disk, where before it renamed the file to the spelling of `id`.
 
 A file that fails adds one line to `errors()` and the other files still load:
 
@@ -155,11 +155,11 @@ YamlFolder crates = new YamlFolder(getDataPath().resolve("crates"), getLogger(),
 
 | The file | What a load does |
 |---|---|
-| Current version | Reads it as it is. It is never written. |
-| Older version | Runs the steps registered under its version up to, not including, the current one on the parsed file, sets the version key and hands the result to the parser. Writes the previous file, byte for byte, to `<file name>.v<N>.bak` beside it (N is the old version; an earlier copy of that name is replaced) and saves the upgraded file. Logs `Upgraded <name> from version 1 to 2; the previous file is kept as <file name>.v1.bak.` |
+| Current version | Reads it as it is. It is never written, also when it lacks a key of its [shipped copy](#keys-from-the-shipped-copy). |
+| Older version | Runs the steps registered under its version up to, not including, the current one on the parsed file, from `0.6.3` adds the keys of its [shipped copy](#keys-from-the-shipped-copy) it lacks, sets the version key and hands the result to the parser. Writes the previous file, byte for byte, to `<file name>.v<N>.bak` beside it (N is the old version; an earlier copy of that name is replaced), or from `0.6.3` to a [backups folder](#a-backups-folder), and saves the upgraded file. Logs `Upgraded <name> from version 1 to 2; the previous file is kept as <file name>.v1.bak.`, with `and added <keys>` after the versions when keys of the shipped copy were added. [Keys from the shipped copy](#keys-from-the-shipped-copy) gives the line of an entry with no shipped copy, and [A backups folder](#a-backups-folder) the line of a copy kept there. |
 | Newer version | Does not hand it to the parser, upgrade or write it. Adds the line `<name>: <versionKey> is 3, newer than the version 2 this build knows, so the file is not read`, and the other files still load. |
 
-The save rewrites the file [as an upgrade of `config.yml` does](/docs/modules/config/config-loader#what-an-upgrade-rewrites), and both the copy and the save go through a temporary file that replaces its target in one step. When the save fails, the file stays as it was, byte for byte, the parser still gets the upgraded file and the next load tries again; the logger receives a warning that starts with `Could not save the upgraded <name>: ` and states the reason. A file is not saved when its text would not be read back as it is, when it changed on the disk since it was read, when it holds bytes that are not UTF-8 and was read through [`lenient`](#files-saved-in-a-legacy-code-page), or when the version key is a dotted path beneath a key of the file that holds a value, which stays as the owner wrote it.
+The save rewrites the file [as an upgrade of `config.yml` does](/docs/modules/config/config-loader#what-an-upgrade-rewrites), and both the copy and the save go through a temporary file that replaces its target in one step. When the save fails, the file stays as it was, byte for byte, the parser still gets the upgraded file and the next load tries again; the logger receives a warning that starts with `Could not save the upgraded <name>: ` and states the reason. A file is not saved when its text would not be read back as it is, when it changed on the disk since it was read, when it holds bytes that are not UTF-8 and was read through [`lenient`](#files-saved-in-a-legacy-code-page), when the version key is a dotted path beneath a key of the file that holds a value, which stays as the owner wrote it, and from `0.6.3` when its shipped copy cannot be used or its copy cannot be written to the backups folder.
 
 A step that throws leaves its file unchanged, and the parser does not see the file. The file adds the line `<name>: the step that upgrades it from version 1 failed: <exception class> <message>`, and the logger receives a warning with the exception, so its stack trace is in the log.
 
@@ -169,7 +169,85 @@ With `recursive` set, the files in subfolders are read too:
 
 - The name of a file, in the lines and for the parser, is its path from the folder with `/` between the parts, such as `rare/gold.yml`. Its id is that name without the suffix: `rare/gold`.
 - The files are read in the order of those names.
-- A folder whose name starts with a dot is skipped with everything in it, and a folder reached through a symbolic link is not entered.
+- A folder whose name starts with a dot is skipped with everything in it, and a folder reached through a symbolic link is not entered. From `0.6.3`, neither is a Windows junction that leads to another folder. A folder a file sync service such as OneDrive keeps on Windows is still entered.
 - `loadOne("rare/gold", parser)` reads that one file. It returns `null` when a part of the id is empty, starts with a dot or is not a plain name.
 
 With `false`, only the files directly inside the folder are read, as the other constructors read them.
+
+### Keys from the shipped copy
+
+<Since version="0.6.3" />
+
+`shipped(Function<String, InputStream> shipped)` gives a reader of files with a version the copy of each entry the
+plugin ships in its jar. While a file is upgraded, after the steps run and before the version key is set, every key
+of the shipped copy the file lacks is added with its comments, as
+[`ConfigLoader`](/docs/modules/config/config-loader) adds the keys of the shipped `config.yml`:
+
+```java
+YamlFolder crates = new YamlFolder(getDataPath().resolve("crates"), getLogger(), "crate-version", 2, upgrades, false)
+    .shipped(id -> getResource("crates/" + id + ".yml"));
+```
+
+- The function gets the id `load` gives the file, such as `gold` or, for a reader of subfolders, `rare/gold`, and
+  gives `null` for an entry the plugin does not ship, such as one the owner created. Such an upgrade is saved with no
+  key added, and logs `Upgraded gold.yml from version 1 to 2; it has no shipped copy, so no key was added; ...`. A
+  jar that names its entries in lower case can pass `id.toLowerCase(Locale.ROOT)`.
+- It is called on the loading thread, only for a file that is upgraded and whose steps ran, and two loads that
+  overlap call it at once, so it opens a new stream on every call. The reader reads the stream as UTF-8 and closes
+  it.
+- A key is added after the keys the file has in that section, not beneath a path where the file holds a plain
+  value, and a key whose value is empty or null counts as missing, as YAML drops it.
+- `shipped(shipped, ownerKeyed)` names sections whose entries the owner names, as the
+  [owner-keyed sections](/docs/modules/config/config-loader#owner-keyed-sections) of `ConfigLoader`: when such a
+  section holds at least one key in the file, a shipped entry of it the file does not have is not added, and the keys
+  missing inside an entry the owner kept still are.
+- A file of the current version is not changed, so a plugin raises the current version, with no step when no key
+  moves, whenever its shipped copies gain a key. Files already at the current version when the plugin starts naming
+  shipped copies get their keys at the next raise. A shipped entry with no file in the folder is not written.
+
+The shipped copy holds the version key with the current version, as a shipped `config.yml` holds `config-version`,
+so a copy of an older layout never writes old keys. A copy that cannot be used leaves the upgrade unsaved, as a
+failed save does: the file stays as it was, the parser gets the upgraded file with no key added, and the next load
+tries again. The warning gives the reason:
+
+| The shipped copy | Reason |
+|---|---|
+| The function or the stream throws | `the shipped copy of gold.yml cannot be read: IllegalStateException zip file closed`; the warning carries the exception |
+| Larger than 16 MiB | `the shipped copy of gold.yml is larger than 16 MiB` |
+| Not UTF-8 | `the shipped copy of gold.yml is not saved as UTF-8: the first byte that is not UTF-8 is on line 3` |
+| Not valid YAML | `the shipped copy of gold.yml is not valid YAML: <reason>` |
+| Another version | `the shipped copy of gold.yml has crate-version 1, not the current version 2` |
+| No version | `the shipped copy of gold.yml has no crate-version` |
+
+`shipped` on a reader without versions, which never writes, throws `IllegalStateException`. A later call replaces
+the shipped copies an earlier one named, and the copy keeps what `lenient` and `backups` set, in either order.
+
+### A backups folder
+
+<Since version="0.6.3" />
+
+`backups(Path backups, int keep)` keeps the previous file of an upgrade in `backups` in place of the
+`<file name>.v<N>.bak` copy beside the file:
+
+```java
+YamlFolder crates = new YamlFolder(getDataPath().resolve("crates"), getLogger(), "crate-version", 2, upgrades, false)
+    .backups(getDataPath().resolve("backups/crates"), 5);
+```
+
+- The save goes through [`AtomicWriter.replace`](/docs/modules/config/file-helpers#atomicwriter), which names the copy
+  `<file name>.<path id>.<time>.bak`, keeps the newest `keep` copies of each file, 1 to 1000, and deletes the older
+  ones. `keep` counts every copy of the file in that folder, those a plugin's own `AtomicWriter.replace` calls wrote
+  there included, so a plugin that also edits these files passes the same folder and the same count, or another
+  folder.
+- A file in a subfolder of a reader of subfolders has its copies in the same subfolder of `backups`, such as
+  `backups/crates/rare` for `rare/gold.yml`.
+- The log line names the copy and its folder from the parent of the folder the reader reads:
+  `Upgraded gold.yml from version 1 to 2; the previous file is kept as gold.yml.<path id>.<time>.bak in backups/crates.`
+  A folder that lies elsewhere is named by its full path.
+- The folder is created when the first copy is written, and no file of it is read as an entry, also when it lies
+  inside the folder the reader reads: `load` skips it and `loadOne` returns `null` for an id inside it.
+- When the copy cannot be written, or the folder or one of its parents cannot be created or listed, the upgrade is
+  not saved, the copy taken in that call is removed, and the reason of the warning is
+  `cannot copy it to backups/crates: <exception class> <reason>`.
+- A keep below 1 or above 1000 throws `IllegalArgumentException`, and `backups` on a reader without versions throws
+  `IllegalStateException`. A later call replaces the folder and the count.

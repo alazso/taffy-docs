@@ -124,3 +124,33 @@ Every signature of `0.6.1` is still there, and nothing that worked on `0.6.1` be
 
 Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with FastStats `0.33.1` and bStats
 `3.2.1`.
+
+## 0.6.3
+
+**Modules:** `taffy-config`. **Action needed:** no.
+
+`0.6.3` is the first published release since `0.5.6`, and the first of `0.6`. A plugin on `0.5.6` follows each section from [`0.5.7`](/docs/upgrading-from-0-1/0-5-0#057) on, the actions of [`0.6.0`](#060) and [`0.6.1`](#061) included.
+
+Change the version of the settings plugin:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.6.3"
+}
+```
+
+Every signature of `0.6.2` is still there.
+
+### What 0.6.3 adds
+
+- `YamlFolder.shipped(shipped)` and `shipped(shipped, ownerKeyed)` give a reader of files with a version the shipped copy of each entry, and an upgrade adds the keys of that copy the file lacks, with their comments. See [Keys from the shipped copy](/docs/modules/config/yaml-folder#keys-from-the-shipped-copy).
+- `YamlFolder.backups(backups, keep)` keeps the previous file of an upgrade in a backups folder, with the newest `keep` copies of each file, in place of the `.v<N>.bak` copy beside it. See [A backups folder](/docs/modules/config/yaml-folder#a-backups-folder).
+
+### What 0.6.3 fixes
+
+- `YamlFolder.loadOne` with an id in another letter case than the file's name, on a file system that ignores letter case, renamed the file to that spelling when it upgraded it. The file keeps its name.
+- A `YamlFolder` that reads subfolders no longer enters a Windows junction that leads to another folder, as it does not enter a symbolic link, so the files of a folder an owner linked in that way are no longer entries.
+- `AtomicWriter.replace` threw an unchecked `DirectoryIteratorException` when the backups folder failed while it was listed. It throws the `IOException`, and a failure while it lists the copies to delete after the write no longer fails the call.
+
+Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with FastStats `0.33.1` and bStats
+`3.2.1`.
