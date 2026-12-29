@@ -96,7 +96,7 @@ Prompts prompts = new Prompts(menus, PromptMode.DIALOG, bedrock, scheduler::dela
 ```
 
 <Callout type="warn" title="Experimental">
-Paper marks its Dialog API as experimental and may change it, so `PromptMode.DIALOG` carries `@ApiStatus.Experimental` too. It is the only experimental part of the prompts: `TextRequest`, the constructor over `Menus.Parts` and `Prompts.shutdown()` are not. Taffy's tests run the mode against a stand-in for the dialog, so check it on your own server version before you ship it.
+Paper marks its Dialog API as experimental and may change it, so `PromptMode.DIALOG` carries `@ApiStatus.Experimental` too. It and, from `0.6.1`, [`ConfirmRequest`](#confirmation-prompts) with the `ask` and `askLater` that take it are the experimental parts of the prompts: `TextRequest`, the constructor over `Menus.Parts` and `Prompts.shutdown()` are not. Taffy's tests run the mode against a stand-in for the dialog, so check it on your own server version before you ship it.
 </Callout>
 
 - The dialog's title is the request's question, and the field starts with its `initial` text, cut to `Prompts.MAX_LENGTH` (256) characters, which is also the most the field takes.
@@ -109,7 +109,7 @@ Paper marks its Dialog API as experimental and may change it, so `PromptMode.DIA
 - The two buttons carry the client's own text for `gui.done` and `gui.cancel`, in the player's language, so the mode adds no lang key and `Prompts.KEYS` is unchanged. A dialog reads `gui.prompt.refused` and, when the ask ends, `gui.prompt.cancelled`, `gui.prompt.timed-out` and `gui.error`.
 - Bedrock players answer in chat, as under `ANVIL`.
 - On a server whose Paper has no Dialog API, building the prompts logs one warning and every ask is asked in chat. When the API is there but cannot be linked, as after Paper changed it, the first ask logs one warning, and that ask and every later ask of those prompts are asked in chat.
-- No `io.papermc.paper.dialog` type is part of a Taffy signature. Forms with more than one field and confirmations are not part of this mode.
+- No `io.papermc.paper.dialog` type is part of a Taffy signature. Forms with more than one field are not part of this mode. From `0.6.1` a [`ConfirmRequest`](#confirmation-prompts) shows a confirmation dialog.
 
 ## Text outside a menu
 
@@ -159,9 +159,38 @@ Shutdown.closeQuietly("end the prompts", () -> prompts.shutdown(), getLogger(), 
 
 - The prompts read the parts' plugin, text source, `locales`, `server`, `preview` (the key the paper of the prompt anvil carries), `tasks`, `entity`, `logger` and `errors`. The layouts, settings, sounds and home menu are not read.
 - Building them registers the prompt listener as a listener of the plugin, with no `registerEvents` call: it reads the chat answers, guards the prompt anvil and ends the ask of a player who quits as `LEFT`. The server refuses a listener of a plugin that is not enabled with an `IllegalPluginAccessException`.
-- Such prompts ask with a `TextRequest` only. `ask(player, promptRequest)` and `askLater(player, promptRequest)` throw `IllegalStateException` at the call, since they have no menu to open.
+- Such prompts ask with a `TextRequest`, or from `0.6.1` a `ConfirmRequest`. `ask(player, promptRequest)` and `askLater(player, promptRequest)` throw `IllegalStateException` at the call, since they have no menu to open.
 - They share a player's ask with the other `Prompts` of the plugin, built over menus or not, as the list above states from `0.4.2`. No menu ends their asks.
 - `Prompts.shutdown()` is public from `0.4.3`. The plugin calls it at disable for prompts built this way: it ends every ask as `CANCELLED` for the players the calling thread owns, takes their anvils and dialogs away, and nothing is asked afterwards. `Menus.shutdown()` still calls it for prompts built over menus.
+
+## Confirmation prompts
+
+From `0.6.1`, a `ConfirmRequest` asks a player to confirm or cancel, such as before a sale or a reset, and opens no menu. `ask(player, request)` and `askLater(player, request)` take it as they take a `TextRequest`, with the same threads, deadline and Bedrock rule.
+
+```java
+prompts.ask(player, new ConfirmRequest(
+    Component.text("Sell the crate for 250 coins?"),
+    () -> shop.sell(player, crate),
+    end -> { }));
+```
+
+| Part of `ConfirmRequest` | Type | Meaning |
+|---|---|---|
+| `question` | `Component` | The text shown. |
+| `confirmed` | `Runnable` | Runs once when the player confirms. |
+| `ended` | `Consumer<PromptEnd>` | Gets how the ask ended when the player did not confirm, once. |
+
+<Callout type="warn" title="Experimental">
+`ConfirmRequest` carries `@ApiStatus.Experimental`, as `PromptMode.DIALOG` does, since its dialog is a Paper dialog.
+</Callout>
+
+- Under `PromptMode.DIALOG` a Java player sees a confirmation dialog: the question as its title, no field, and two buttons with the client's own text for `gui.yes` and `gui.no`. The yes button confirms. The no button and the escape key cancel, and the player is told `gui.prompt.cancelled`.
+- Under `PromptMode.CHAT` and `PromptMode.ANVIL`, for a Bedrock player and on a server whose Dialog API is missing or cannot be linked, the ask is in chat: `gui.prompt.question`, then `gui.prompt.confirm-hint` followed, for a Java player, by the clickable `gui.prompt.confirm-button` and `gui.prompt.cancel-button` links. Each link works for one click while the ask waits.
+- In chat, the confirm word from `gui.prompt.confirm-word` confirms, `Prompts.DEFAULT_CONFIRM_WORD` (`confirm`) when the key is absent or blank, and `confirm` also confirms in every locale. The cancel word cancels the ask. Any other line is withheld from chat, reaches no one and is answered with `gui.prompt.refused`, whose `<reason>` is the hint, and the ask keeps waiting until its first deadline. A line is stripped and cut, and the words are matched ignoring case, as for a `TextRequest`.
+- `ended` gets the `PromptEnd` a `TextRequest` gets for the same end: `CANCELLED`, `TIMED_OUT`, `LEFT` or `REPLACED`. Neither step runs for an ask that never started, and the prompts open nothing after either.
+- A `confirmed` step that throws a `RuntimeException` is logged and reported under `gui.prompt`.
+- The ask closes the inventory the player has open, and a Taffy menu closes with `left = true`, as for a `TextRequest`. Prompts built over a `Menus.Parts` ask it too.
+- `Prompts.CONFIRM_KEYS` lists the three keys a confirmation reads besides `Prompts.KEYS`, so a plugin that asks one checks its English file against both.
 
 ## Prompt lang keys
 
@@ -174,6 +203,17 @@ Shutdown.closeQuietly("end the prompts", () -> prompts.shutdown(), getLogger(), 
 | `gui.prompt.cancelled` | `Prompts.CANCELLED` | |
 | `gui.prompt.timed-out` | `Prompts.TIMED_OUT` | |
 | `gui.prompt.refused` | `Prompts.REFUSED` | `<reason>`, `<answer>` |
+| `gui.prompt.confirm-hint` | `Prompts.CONFIRM_HINT`, from `0.6.1` | `<word>`, the confirm word, and `<cancel>`, the cancel word |
+| `gui.prompt.confirm-button` | `Prompts.CONFIRM_BUTTON`, from `0.6.1` | |
+| `gui.prompt.confirm-word` | `Prompts.CONFIRM_WORD`, from `0.6.1` | |
 | `gui.error` | `Menus.ERROR` | |
 
-No prefix is put in front of a prompt message: one carries the plugin's prefix only where its text writes `<prefix>`.
+No prefix is put in front of a prompt message: one carries the plugin's prefix only where its text writes `<prefix>`. From `0.6.1` every prompt message renders for the player asked through the [viewer forms](/docs/modules/gui/text#text-for-the-viewer) of the text source, so with `TextSource.of(messages, text)` it fills that player's PlaceholderAPI placeholders.
+
+```yaml title="src/main/resources/lang/en.yml"
+gui:
+  prompt:
+    confirm-hint: "<gray>Type <white><word></white> to go ahead, or <white><cancel></white> to stop."
+    confirm-button: "<green>[Confirm]"
+    confirm-word: "confirm"
+```

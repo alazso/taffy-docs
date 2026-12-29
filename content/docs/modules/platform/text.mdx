@@ -25,6 +25,7 @@ is absent, its pass is skipped.
 | `resolveGlobal(String input)` | from `0.4.7`, PlaceholderAPI only, for no player |
 | `plainGlobal(String input)` | from `0.4.7`, the global render flattened to plain text |
 | `withPlaceholderFormatting()` | from `0.2.0`, a `Text` that also parses formatting tags in placeholder output |
+| `withPlaceholdersInEvents()` | from `0.6.1`, a `Text` that also fills placeholders in click and insertion values, as [Placeholders in click values](#placeholders-in-click-values) describes |
 
 The viewer and player parameters accept `null`, which skips PlaceholderAPI.
 
@@ -69,9 +70,10 @@ such a value could add a click or hover event to a message.
 - A placeholder inside a tag argument MiniMessage does not parse, such as the value of
   `<click:run_command:'/msg %player_name%'>` or an insertion, is not filled in and stays as written, `%` signs
   included: that click runs `/msg %player_name%`. So does one after an escaping backslash. One inside hover text is
-  filled in.
+  filled in. From `0.6.1`, `withPlaceholdersInEvents()` fills one in an insertion or a text click value.
 - A placeholder written as an unquoted tag argument, as in `<color:%team_color%>` or `<gradient:%a%:%b%>`, or
-  inside the URL of `<click:open_url:...>`, leaves a tag MiniMessage cannot read, which is then shown as text.
+  inside the URL of `<click:open_url:...>`, leaves a tag MiniMessage cannot read, which is then shown as text,
+  unless `withPlaceholdersInEvents()` fills that URL.
 - For a click or a colour that needs a placeholder's value, build that part in code and supply it as a value, as in
   `text.render("<msg>Reply</msg>", player, Placeholder.styling("msg", ClickEvent.runCommand("/msg " + name)))`.
   `resolve` gives the value where it comes from PlaceholderAPI.
@@ -94,6 +96,39 @@ player.sendMessage(text.render("%luckperms_prefix% %player_name% joined", player
 // and as a gradient here.
 meta.displayName(ownerText.render("%luckperms_prefix% <white>voucher", player));
 ```
+
+## Placeholders in click values
+
+From `0.6.1`, `text.withPlaceholdersInEvents()` returns a `Text` that also fills a PlaceholderAPI placeholder
+written in the value of an `<insert>` tag, or of a `<click>` tag whose action is `run_command`, `suggest_command`,
+`open_url`, `copy_to_clipboard` or `open_file`, quoted or not, with the plain text of what the placeholder returns:
+
+```java
+Text text = new Text(getLogger());
+Text clickText = text.withPlaceholdersInEvents();
+
+// The click runs /tpa Alex for a viewer named Alex.
+player.sendMessage(clickText.render("<click:run_command:'/tpa %player_name%'>Teleport", player));
+// The link opens https://example.com/u/Alex.
+player.sendMessage(clickText.render("<click:open_url:https://example.com/u/%player_name%>Profile", player));
+```
+
+- The value gets the plain text: no colour, no format code and no tag, so a placeholder that returns
+  `'><red>` cannot close the click or add a tag.
+- That text goes into the command, the suggested text, the URL, the copied text, the file path or the inserted text
+  as it is, apart from what the next point encodes in a URL. A placeholder whose
+  value a player sets, such as a nickname, can add arguments to a command or change the address a link opens. Use
+  this `Text` for click placeholders whose values the server controls, such as the viewer's own name or a number,
+  and build any other click in code as [Placeholder output](#placeholder-output) shows.
+- In what a placeholder returns into the URL of an `open_url` click, a space, a control character, any of `` "<>\^`{|}[] `` and a `%` that starts no
+  escape are percent-encoded, so `Ann Smith` goes in as `Ann%20Smith`. A link whose address is still not one the
+  server accepts is left out, with a warning in the log, and its text is shown.
+- A placeholder anywhere else, the value of `<click:change_page>` included, is filled as the `Text` it was called on
+  fills it. One in the text of a `<hover:show_text>` tag is filled already, as formatted text. A click inside the
+  argument of a `<lang>` tag is filled too.
+- The characters U+E000 and U+E001 are reserved for the render, as tag names that start with `taffy_papi_` are.
+- The instance it is called on is not changed, and the two share their integrations and log. It keeps the setting
+  of `withPlaceholderFormatting()` and `withBracedNamesIgnoringCase()`, and those keep this one.
 
 ## Values in a template
 

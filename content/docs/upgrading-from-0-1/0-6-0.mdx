@@ -1,6 +1,6 @@
 ---
 title: Upgrading to 0.6.0 and later
-description: What changes for a plugin in Taffy 0.6.0, in formulas and menus, and what it adds.
+description: What changes for a plugin in Taffy 0.6.0 and later, in formulas, menus, prompts and text, and what each release adds.
 ---
 
 ## 0.6.0
@@ -52,6 +52,50 @@ The filler of a `MenuLayout` or of the `MenuSettings` may now be air, which leav
 - `MenuSettings.closeOnDamage(true)` closes a menu when its viewer takes damage. See [Click safety](/docs/modules/gui/click-safety).
 - `Menu.keepOpen` lets a menu refuse a close by its viewer, and the same session opens again on the next tick. See [Keeping a menu open](/docs/modules/gui/opening#keeping-a-menu-open).
 - `MenuTesting.deliver` takes an `EntityPickupItemEvent`, a `PlayerDropItemEvent`, a `PlayerSwapHandItemsEvent` and an `EntityDamageEvent`. See [Testing menus](/docs/modules/gui/testing).
+
+Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with FastStats `0.33.1` and bStats
+`3.2.1`.
+
+## 0.6.1
+
+**Modules:** `taffy-platform`, `taffy-gui`. **Action needed:** yes, for a plugin test that mocks `TextSource`, `MenuText` or `Frame` with Mockito, or stubs a `TextSource`, `MenuText` or `Messages` method with untyped argument matchers.
+
+Change the version of the settings plugin:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.6.1"
+}
+```
+
+Every signature of `0.6.0` is still there. `0.6.1` changes these:
+
+| Change | Affects | Action |
+|---|---|---|
+| [Menus and prompts render for the viewer](#menus-and-prompts-render-for-the-viewer) | a plugin test whose `TextSource`, `MenuText` or `Frame` is a Mockito mock | stub the viewer forms and `Frame.viewer()` as well, or write the source as a function |
+| [New overloads can take an untyped stub](#new-overloads-can-take-an-untyped-stub) | a plugin test that stubs `TextSource.render`, `TextSource.lines`, a `MenuText` method, `Messages.render` or `Messages.lines` with untyped matchers such as `any()` | give the matchers the types of the overload the code calls; a stub with more untyped matchers no longer compiles |
+
+### Menus and prompts render for the viewer
+
+Menus now read their titles, item names and lore, layout text, the loading item, the empty state and their error message through the forms of `TextSource` that take the viewer, and prompts read their messages through them for the player they ask. `render` and `lines` default to the forms without a viewer, and `layoutText` reads the text as MiniMessage with section-sign codes converted, as menus did on `0.6.0`, so a source written as a function or as a class of the plugin's own, and one built with `TextSource.of(messages)`, show the same text as on `0.6.0`. A Mockito mock of `TextSource` stubs no default method, so its `render` and `layoutText` viewer forms return `null` and its `lines` viewer form returns an empty list, which drops lore with no error: stub `render(viewer, locale, key, placeholders...)`, `lines(viewer, locale, key, placeholders...)` and `layoutText(viewer, locale, text, placeholders...)` as well, or build the source as a lambda as [Testing menus](/docs/modules/gui/testing) does. [Text for the viewer](/docs/modules/gui/text#text-for-the-viewer) lists the forms. The same holds for a mocked `MenuText`, whose viewer forms the menus call now. The default `Menu.title(frame)` passes `frame.viewer()` to `MenuText`, which throws `NullPointerException` for a `null` viewer, so a test that calls it with a mocked `Frame` stubs `viewer()` as well.
+
+### New overloads can take an untyped stub
+
+The viewer forms of `TextSource` and `MenuText`, and `Messages.render(text, viewer, locale, key, values...)` and `Messages.lines(text, viewer, locale, key, values...)`, take one or two more parameters than the forms they sit beside (the viewer, the locale, or the `Text` and the viewer), and like them end in an array of values. Java picks a method whose parameters match the arguments one to one before it tries varargs, and `any()` fits any parameter, the array included. So a stub with as many untyped matchers as the new overload has parameters, the array counted, now binds to the new overload and no longer answers the call the plugin makes:
+
+- `when(source.render(any(), any(), any(), any()))` and `when(menuText.label(any(), any(), any(), any()))` bound to the forms without a viewer on `0.6.0` and now bind to the viewer forms, so they no longer answer a call of a form without a viewer.
+- `when(messages.render(any(Text.class), any(), any(), any(), any()))` bound to `render(text, viewer, key, values...)` and now binds to the new form with a locale.
+- `when(messages.lines(any(), any(), any(), any(), any()))` bound to `lines(locale, key, values...)` and now binds to the new form.
+
+A stub with more untyped matchers than that, such as `when(source.render(any(), any(), any(), any(), any()))`, matches both overloads only through varargs and no longer compiles: javac reports the reference as ambiguous. Give the matchers the types of the overload the code calls, as in `any(Locale.class)`, `anyString()` or `eq(key)`, or stub the new overload when the code calls it.
+
+### What 0.6.1 adds
+
+- A placeholder in a click or insertion value inside the argument of a `<lang>` tag is handled as one elsewhere is (it stays as written, or a `Text` from `withPlaceholdersInEvents()` fills it with plain text), and one in the fallback of a `<lang_or>` tag stays as written, where `0.6.0` left Taffy's internal `<taffy_papi_N>` tag there.
+- `Text.withPlaceholdersInEvents()` fills a PlaceholderAPI placeholder in the value of an `<insert>` tag or of a `<click>` tag whose action takes text with the plain text it returns. See [Placeholders in click values](/docs/modules/platform/text#placeholders-in-click-values).
+- `TextSource.of(messages, text)` fills each viewer's PlaceholderAPI and MiniPlaceholders placeholders in menus and prompts, and `MenuText` has forms that take the viewer. See [Text for the viewer](/docs/modules/gui/text#text-for-the-viewer).
+- `Messages.render(text, viewer, locale, key, values...)` and `Messages.lines(text, viewer, locale, key, values...)` render for a viewer in the locale given. See [Methods](/docs/modules/platform/messages#methods).
+- `ConfirmRequest` (experimental) asks a player to confirm or cancel, in a confirmation dialog or in chat, with the new lang keys `gui.prompt.confirm-hint`, `gui.prompt.confirm-button` and `gui.prompt.confirm-word` listed in `Prompts.CONFIRM_KEYS`. See [Confirmation prompts](/docs/modules/gui/prompts#confirmation-prompts).
 
 Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with FastStats `0.33.1` and bStats
 `3.2.1`.
