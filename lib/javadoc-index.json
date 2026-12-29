@@ -215,6 +215,10 @@
     "module": "config",
     "package": "so.alaz.taffy.config"
   },
+  "ConfirmRequest": {
+    "module": "gui",
+    "package": "so.alaz.taffy.gui"
+  },
   "CooldownManager": {
     "module": "platform",
     "package": "so.alaz.taffy.platform"
@@ -344,6 +348,10 @@
     "package": "so.alaz.taffy.platform"
   },
   "ErrorReports": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "ExpiringCache": {
     "module": "platform",
     "package": "so.alaz.taffy.platform"
   },
