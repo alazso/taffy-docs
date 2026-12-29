@@ -370,4 +370,10 @@ export const upgrades: UpgradeRelease[] = [
     action: true,
     who: 'a plugin test that mocks TextSource, MenuText or Frame with Mockito, or stubs a TextSource, MenuText or Messages method with untyped argument matchers',
   },
+  {
+    version: '0.6.2',
+    href: '/docs/upgrading-from-0-1/0-6-0#062',
+    modules: ['taffy-platform', 'alaz catalog'],
+    action: false,
+  },
 ];

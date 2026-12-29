@@ -1,0 +1,72 @@
+---
+title: ExpiringCache
+description: Keeps at most a set number of values by key in memory, each for a set time after it is stored, with a loader that runs on the calling thread.
+---
+
+<Since version="0.6.2" />
+
+`ExpiringCache<K, V>` keeps values by key in memory, each for a set time after it is stored, and at most a set
+number of keys. It needs only the JDK, owns no thread and may be used from any thread.
+
+```java title="TitlePlugin.java"
+private final ExpiringCache<UUID, Title> titles = new ExpiringCache<>(Duration.ofMinutes(1), 500);
+
+// on an async thread, since the loader reads the database
+Title title = titles.get(player.getUniqueId(), id -> storage.readTitle(id));
+```
+
+| Argument | What it is |
+|---|---|
+| `Duration timeToLive` | How long a value is kept after it is stored. Zero or negative throws `IllegalArgumentException`, `null` throws `NullPointerException`. A time past the nanosecond range, such as `ChronoUnit.FOREVER.getDuration()`, is about 292 years, so the cache only evicts at the maximum. |
+| `int maximumKeys` | The most keys kept at once. Below 1 throws `IllegalArgumentException`, so a plugin that offers `0` to turn its cache off checks for it before it builds one. |
+
+| Method | What it does |
+|---|---|
+| `get(key, loader)` | Returns the value the key holds, or runs the loader, stores what it returns and returns it. |
+| `getIfPresent(key)` | Returns the value the key holds without loading, or `null`. |
+| `put(key, value)` | Stores a value and starts its time again. |
+| `forget(key)` | Drops one key, such as the key of a player who quits. A load that is running stores nothing, also when the key holds no value. |
+| `clear()` | Drops every key. The cache can be used again after it. |
+| `size()` | The number of keys kept, those whose value expired and was not dropped yet included. |
+
+A `null` key, loader or value throws `NullPointerException`.
+
+## Loads
+
+- The loader runs on the thread that calls `get`, without the cache's lock, so it may block and may call the cache
+  for another key. A loader that blocks, such as a database read, belongs on an async thread: on a server or region
+  thread it holds up the tick.
+- No call waits for a load on another thread: two threads that miss one key at once each run the loader. A load
+  that ends while the key holds a value that has not expired, stored meanwhile by another load or by `put`, returns
+  that value instead of its own.
+- A loader may not return `null`: that throws `NullPointerException` and stores nothing. A plugin that wants an
+  absent value remembered uses `Optional` as the value type.
+- A loader that throws stores nothing, and what it threw leaves `get` as it was thrown. A failed load is not
+  remembered, so the next call loads again.
+- A load that is running when `forget` or `clear` is called, of any key, stores nothing, so no value read before
+  the call is kept after it. It returns the value its key holds when it ends, as any load does, and otherwise its
+  own value to its own caller.
+
+## Expiry and the maximum
+
+- A value expires its time-to-live after it is stored, by a load or by `put`. Reading it does not extend it, and a
+  value read at exactly its end time has expired. Time is read from `System.nanoTime()`, so a change of the system
+  clock moves no value.
+- An expired value stays in memory until a call on its key drops it or the maximum evicts it. Nothing runs in the
+  background.
+- Storing a new key at the maximum first drops the key used longest ago, whether its value has expired or not. A
+  key is used when `get` or `getIfPresent` reads its value, or when `put` or a load stores one.
+
+## Threads
+
+Every method may be called from any thread, on Folia from several region threads at once. A stored value is handed
+to every caller that reads it, on whatever thread that caller runs, so the value type is immutable or thread-safe,
+or each caller copies what it changes, such as an `ItemStack`. There is nothing to close: a plugin that is disabling
+calls `clear()` or drops its reference.
+
+## What it does not do
+
+- It does not refresh a value behind the scenes while serving the old one: for a placeholder, `PlaceholderCache` in
+  [taffy-hooks](/docs/modules/hooks/placeholders#placeholdercache) does.
+- It does not load a value per player at join: [PlayerCache](/docs/modules/platform/player-cache) does.
+- It keeps no separate time for a failure or for one entry, keeps no statistics, and calls no listener on eviction.

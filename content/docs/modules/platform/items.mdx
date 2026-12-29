@@ -536,3 +536,21 @@ so treat `false` as a reason to warn, not to refuse. It reads the registry of th
 ```java
 Sounds.play(player, "minecraft:entity.player.levelup 0.8 1.2");
 ```
+
+From `0.6.2`, a spec takes a fourth token, the rise: `"key [volume] [pitch] [rise]"`.
+`Sounds.play(Player, String spec, double progress)` plays it with the pitch raised by the rise times `progress`, for
+a tick sound that climbs over the steps of an animation. A progress of `0` plays the spec's pitch and `1` plays the
+pitch plus the whole rise, and a negative rise lowers it. The pitch played is clamped to `0.5` to `2.0`, the range a
+client plays. A progress below `0` or `NaN` is `0`, and one above `1` is `1`. A rise that is absent or not a finite
+number is `0`. The tokens are read in order, so a rise needs a volume and a pitch written before it.
+
+`play(Player, String)` reads no rise and plays the pitch as written, so a spec with a rise also works where only that
+form reads it, such as a message's `sound`. `isValid` and `isKnown` read only the key.
+
+```yaml title="config.yml"
+tick-sound: "minecraft:block.note_block.hat 1 0.8 0.8"
+```
+
+```java
+Sounds.play(player, config.tickSound(), step / (double) (steps - 1));
+```

@@ -1,6 +1,6 @@
 ---
 title: Scheduler
-description: "Runs tasks on Paper's region-threaded schedulers with the same behaviour on Paper and Folia: global, region, entity and async work, the Dispatcher and thread checks, task failures and tasks while the plugin disables."
+description: "Runs tasks on Paper's region-threaded schedulers with the same behaviour on Paper and Folia: global, region, entity and async work, chunk loads and teleports, the Dispatcher and thread checks, task failures and tasks while the plugin disables."
 ---
 
 `Scheduler` runs tasks on Paper's region-threaded schedulers. It behaves the same on Paper and on Folia and never
@@ -167,8 +167,50 @@ milliseconds. Paper throws `IllegalArgumentException` for a negative delay or a 
 through this instance. A run already in progress finishes,
 and other one-shot tasks are left to Paper. From `0.2.0`, it also completes every future `dispatch` returned whose
 task has not started, as described under [Dispatcher, ThreadTag and EntityThread](#dispatcher-threadtag-and-entitythread).
-The instance stays usable after the call: a repeating task started later, or a dispatch made later, is handled by
-the next `close()`.
+From `0.6.2`, it also completes the future of every `withChunk` whose function has not started, with
+`RejectedExecutionException`, and of every `teleportAsync` whose teleport has not started, with
+`EntityUnavailableException`. A teleport Paper has begun is left to Paper's answer, unless Paper has answered on a
+thread that does not own the entity and the answer is waiting for the entity's thread: the future then completes with
+`EntityUnavailableException`. The instance stays usable
+after the call: a repeating task started later, or a dispatch made later, is handled by the next `close()`.
+
+### Chunk work
+
+<Since version="0.6.2" />
+
+`withChunk(Location, Function<Chunk, T>)` loads the chunk holding the block of a `Location`, generating it when it
+does not exist yet, then runs the function with that `Chunk` on the region thread that owns it: the main thread on
+Paper, the region's thread on Folia. It returns a `CompletableFuture<T>` completed on that thread with what the
+function returns, or with what it threw.
+
+```java
+scheduler.withChunk(crate.location(), chunk -> {
+    crate.location().getBlock().setType(Material.CHEST);
+    return chunk.getEntities().length;
+}).exceptionally(failure -> {
+    getLogger().info("The crate was not placed: " + failure);
+    return 0;
+});
+```
+
+- The chunk is loaded when the function starts: a chunk that unloaded between the load and the function's turn is
+  loaded again first. Nothing keeps it loaded afterwards, and no plugin chunk ticket is added, so a plugin that
+  needs the chunk to stay loaded adds its own ticket in the function.
+- The chunk is taken from the `Location` at the call, and a `null` function, a `Location` with no world and an
+  unloaded world throw as they do for `region`, before anything is scheduled.
+- The function is queued, also when the chunk is loaded and the caller is on its thread, so it never runs before
+  `withChunk` returns.
+- The future completes with `RejectedExecutionException`, and the function never runs, when the plugin is
+  disabling at the call, when the load completes or at the function's turn, and when `close()` runs before the
+  function starts. A failed load completes it with that failure. A world that unloads while the chunk loads may
+  never answer, and the future then completes only when `close()` runs.
+- What the function throws is not reported to `ErrorReports`: the future carries it.
+
+<Callout type="warn" title="Stages and threads">
+  A stage added to the future without an executor, such as `thenAccept`, runs on the region thread only when it is
+  added before the future completes, and otherwise on the thread that adds it. Work that needs the chunk's thread
+  goes inside the function. Do not wait for the future on a server thread.
+</Callout>
 
 ## Entity work
 
@@ -213,6 +255,44 @@ ScheduledTask countdown = scheduler.repeatingEntity(player,
 
 `countdown.cancel()` ends the countdown when either side changes the trade, and `countdown` is `null` when the
 player is already gone, in which case `abortTrade` has run before the call returned.
+
+### Teleports
+
+<Since version="0.6.2" />
+
+`teleportAsync(Entity, Location)` and `teleportAsync(Entity, Location, TeleportCause, TeleportFlag...)` start
+Paper's `Entity.teleportAsync` on the thread that owns the entity, and complete a `CompletableFuture<Boolean>` on a
+thread that owns the entity once Paper has answered: `true` when the entity moved, `false` when Paper refused the
+teleport or a listener cancelled it. On Folia that thread is the one of the region the entity is in when Paper
+answers, which after a move to another region is that region's. The two-argument form passes
+`TeleportCause.PLUGIN`, the cause Paper's own `teleportAsync(Location)` passes, and no flags.
+
+```java
+scheduler.teleportAsync(player, warp.location())
+    .whenComplete((moved, failure) -> {
+        if (failure != null || !moved) {
+            getLogger().info(player.getName() + " was not teleported");
+        }
+    });
+```
+
+- The target and the flags are copied at the call, and the teleport is queued, so it never starts before
+  `teleportAsync` returns.
+- The scheduler only moves the work between threads. Paper handles vehicles and passengers as its own
+  `teleportAsync` does, and a teleport it refuses, such as a player with passengers going to another world,
+  completes with `false`.
+- Every refusal is an `EntityUnavailableException` for the entity's id, as `dispatch` gives for an entity: the
+  entity is removed or retires before its thread takes the teleport, the plugin is disabling, or `close()` runs
+  before the teleport starts. When Paper answers on a thread that does not own the entity, the answer waits for the
+  entity's thread, and the entity retiring, the plugin disabling or `close()` running before then refuses it the
+  same way, though Paper's teleport has run and the entity may already be at the target. On Folia an entity that retires while Paper teleports it completes the future with `false` or with
+  `EntityUnavailableException`.
+- A teleport Paper never answers, such as one into a world that unloads while Paper loads its chunks, leaves the
+  future incomplete, also after `close()` runs.
+- What Paper's teleport throws or fails with completes the future with that failure, and nothing is reported to
+  `ErrorReports`.
+- A stage added without an executor follows the rule of the [chunk work callout](#chunk-work): a stage that touches
+  the entity checks `Server.isOwnedByCurrentRegion(Entity)` or hands its work to `entity`.
 
 ## Dispatcher, ThreadTag and EntityThread
 
@@ -285,8 +365,8 @@ to FastStats with `handled` set to `false`. Before, it was made through `report`
 | `scheduler.region` | From `0.4.4`: `region`, `delayedRegion` and `repeatingRegion`, and from `0.5.3` `repeatingRegionWithHandle` |
 
 Each throw is reported once, so a repeating task that throws on several runs is reported for each run. A task or
-`retired` callback run on the calling thread is not reported, and what it throws reaches the caller. `dispatch`
-reports nothing: its future carries what the task threw.
+`retired` callback run on the calling thread is not reported, and what it throws reaches the caller. `dispatch`,
+and from `0.6.2` `withChunk` and `teleportAsync`, report nothing: their futures carry what failed.
 
 ## While the plugin disables
 
@@ -297,6 +377,8 @@ The scheduler never waits for work and never runs leftover work on its own. Once
   and `repeatingEntityWithHandle` first run `retired` on the calling thread,
 - `entity(Entity, Runnable, Runnable)` runs `retired` on the calling thread,
 - `dispatch` completes exceptionally,
+- from `0.6.2`, `withChunk` completes exceptionally with `RejectedExecutionException` and `teleportAsync` with
+  `EntityUnavailableException`,
 - `asyncExecutor()` rejects,
 - `asyncOrRun` runs the task on the calling thread.
 
@@ -306,5 +388,7 @@ thread.
 
 A task Paper accepted but has not run when the plugin disables may never run: an entity task then runs neither its
 task nor its `retired` callback, and a delayed task is cancelled. From `0.2.0`, `close()` completes the future of
-a `dispatch` whose task has not started. Work that must settle is tracked in `PendingSettlements` before it is
+a `dispatch` whose task has not started, and from `0.6.2` the futures of `withChunk` calls whose
+function has not started and of `teleportAsync` calls whose teleport has not started or whose answer waits for the
+entity's thread. Work that must settle is tracked in `PendingSettlements` before it is
 scheduled.
