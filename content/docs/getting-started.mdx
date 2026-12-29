@@ -96,7 +96,7 @@ group=com.example.myplugin
 version=1.0.0
 ```
 
-The group is more than a Maven coordinate here. `so.alaz.taffy.paper-plugin` relocates Taffy and the metrics SDKs under `<group>.libs`, and writes the generated `RuntimeLibraries` class, when `paperPlugin.runtimeLibraries` is not empty, into the package named by the group. Use the plugin's own base package. From `0.4.1`, the build fails on a blank group with a message that names `group` in `gradle.properties`.
+The group is more than a Maven coordinate here. `so.alaz.taffy.paper-plugin` relocates Taffy and the metrics SDKs under `<group>.libs`, and writes the generated `RuntimeLibraries` class, when `paperPlugin.runtimeLibraries` is not empty, into the package named by the group. Use the plugin's own base package as the group, or from `0.5.9` set [`paperPlugin.basePackage`](/docs/gradle-plugins#base-package) when the code sits in another package. From `0.4.1`, a build that sets no base package fails on a blank group with a message that names `group` in `gradle.properties`.
 
 </Step>
 <Step>
@@ -133,7 +133,7 @@ Each Taffy module has a catalog alias named after it: `alaz.taffy.platform`, `al
 |---|---|
 | Java | The Java 25 toolchain, UTF-8, `-Xlint:all,-processing,-serial` plus `-Xlint:-classfile`, and JUnit Platform for tests. |
 | Shaded jar | One shadow jar with no classifier. The plain `jar` task is disabled, and `assemble` builds the shadow jar. |
-| Relocation | `org.bstats`, `dev.faststats` and `so.alaz.taffy` move to `<group>.libs.bstats`, `<group>.libs.faststats` and `<group>.libs.taffy`. |
+| Relocation | `org.bstats`, `dev.faststats` and `so.alaz.taffy` move to `<group>.libs.bstats`, `<group>.libs.faststats` and `<group>.libs.taffy` (with `<basePackage>` in place of `<group>` when [`paperPlugin.basePackage`](/docs/gradle-plugins#base-package) is set). |
 | Descriptor | `${version}` in `paper-plugin.yml` is replaced with the project version. |
 | Runtime libraries | `paperPlugin.runtimeLibraries` generates `RuntimeLibraries.COORDINATES`. |
 | License | The root project's `LICENSE` file goes into `META-INF` of the jar, and the license files of each shaded jar under `META-INF/licenses/`. Without a root `LICENSE` the jar has no `META-INF/LICENSE`. [Gradle plugins](/docs/gradle-plugins#license) has the details. |

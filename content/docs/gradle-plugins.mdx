@@ -264,7 +264,7 @@ Before `0.4.17`, a build on Gradle 9.1.0 that applied it without `so.alaz.taffy.
 
 From `0.4.1`, the files under `META-INF/services` are the exception: the build calls Shadow's `mergeServiceFiles()` and sets `DuplicatesStrategy.INCLUDE` on `META-INF/services/**`, so the jar holds one file per service with the provider lines of the plugin and of every shaded jar, each relocated like its class. A plugin that shades two JDBC drivers keeps both in `META-INF/services/java.sql.Driver`. One file is left out: `META-INF/services/org.codehaus.groovy.runtime.ExtensionModule`, which Shadow's service merge does not take, keeps its first copy like any other path. Before `0.4.1`, the first file of a name won and the providers of the other jars were lost to `ServiceLoader`.
 
-Three packages are relocated under `<group>.libs`, where `<group>` is the project group:
+Three packages are relocated under `<group>.libs`, where `<group>` is the project group, or from `0.5.9` the [base package](#base-package) when the build sets one:
 
 | Package | Relocated to |
 |---|---|
@@ -274,15 +274,15 @@ Three packages are relocated under `<group>.libs`, where `<group>` is the projec
 
 From `0.4.1`, each relocation carries an include pattern (`org.bstats.**`, `dev.faststats.**`, `so.alaz.taffy.**`), so it covers the package and its subpackages and nothing else. Before `0.4.1`, Shadow matched the raw path prefix: a package such as `so.alaz.taffyshop`, `org.bstatsx` or `dev.faststatsx` was relocated as well, and a plugin whose group was `so.alaz.taffyshop` shipped a main class Paper could not find under the name in `paper-plugin.yml`.
 
-From `0.4.1`, `shadowJar` and `generateRuntimeLibraries` fail when the project group is blank or has an empty segment, such as `com..myplugin`:
+From `0.4.1`, while no [base package](#base-package) is set, `shadowJar` and `generateRuntimeLibraries` fail when the project group is blank or has an empty segment, such as `com..myplugin`:
 
 ```text
 so.alaz.taffy.paper-plugin relocates Taffy under <group>.libs, and the project group "" is blank or has an empty segment. Set group in gradle.properties, for example group=com.example.myplugin.
 ```
 
-Before `0.4.1`, a project without a group built a jar whose Taffy classes sat under `/libs/taffy/`, which no server loads. The group is read when one of the two tasks is configured or run, so a `group = "..."` line in `build.gradle.kts` after the `plugins` block counts. A group that is not a Java package name, such as `com.example.my-plugin`, builds as long as the plugin lists no [runtime library](#runtime-libraries).
+Before `0.4.1`, a project without a group built a jar whose Taffy classes sat under `/libs/taffy/`, which no server loads. The group is read when one of the two tasks is configured or run, so a `group = "..."` line in `build.gradle.kts` after the `plugins` block counts. A group that is not a Java package name, such as `com.example.my-plugin`, builds as long as the plugin lists no [runtime library](#runtime-libraries) or sets a base package.
 
-From `0.4.2`, `shadowJar` also fails when the project group is `so.alaz.taffy` or a package inside it, such as `so.alaz.taffy.shop`:
+From `0.4.2`, while no base package is set, `shadowJar` also fails when the project group is `so.alaz.taffy` or a package inside it, such as `so.alaz.taffy.shop`:
 
 ```text
 so.alaz.taffy.paper-plugin relocates Taffy under <group>.libs, and the project group "so.alaz.taffy.shop" is so.alaz.taffy or inside it, so the relocated copy would still be inside so.alaz.taffy and Taffy refuses it when the plugin enables. Set group in gradle.properties to a package outside so.alaz.taffy, for example group=com.example.myplugin.
@@ -295,6 +295,32 @@ From `0.4.17`, `generateRuntimeLibraries` makes this check too and fails with th
 With `group=com.example.myplugin`, Taffy's `so.alaz.taffy.platform.Scheduler` ships as `com.example.myplugin.libs.taffy.platform.Scheduler`. Each plugin carries its own copy of Taffy, so plugins built on different Taffy versions share no Taffy classes on one server. bStats refuses to start from classes that were not relocated, so a build that shades `taffy-metrics` without this plugin relocates the same three packages itself and keeps `META-INF/faststats.properties` in its shadow jar ([metrics](/docs/modules/metrics) has the details, and [Add Taffy to an existing plugin](/docs/consuming-by-coordinates#the-shadow-jar) the whole shadow jar setup).
 
 From `0.4.1`, Taffy refuses to run unrelocated inside a plugin: a jar built another way that leaves Taffy in `so.alaz.taffy` fails on the server with an `IllegalStateException` that names the plugin and the missing `relocate("so.alaz.taffy", ...)` line. A jar this plugin builds passes the check. [Relocation](/docs/consuming-by-coordinates#relocation) has the message and the rule.
+
+### Base package
+
+From `0.5.9`, `paperPlugin.basePackage` names the Java package of the plugin's code, for a plugin whose code is not in its Maven group, or whose group is not a Java package name. Taffy, bStats and FastStats are then relocated under `<basePackage>.libs`, and `RuntimeLibraries` and `RuntimeLibrariesLoader` are generated in it. The project group is left to the published coordinates:
+
+```kotlin title="build.gradle.kts"
+group = "io.github.my-name"
+
+paperPlugin {
+    basePackage.set("com.example.shop")
+}
+```
+
+Taffy's `Scheduler` then ships as `com.example.shop.libs.taffy.platform.Scheduler`. Unset, the property has no value and the project group is used in its place, so a build that leaves it alone builds the same jar as on `0.5.8`. Its value is final once it is read, which configuring `shadowJar` does: a line later in `build.gradle.kts` counts, and a value set after a script configures `shadowJar` eagerly, as `tasks.withType<ShadowJar> { }` does, fails the build with Gradle's `is final and cannot be changed any further`. While a base package is set, the project group is not checked.
+
+A base package that is set must be a Java package name, whether or not the plugin lists runtime libraries, and must be outside `so.alaz.taffy`. `shadowJar` and `generateRuntimeLibraries` fail on any other value, writing nothing:
+
+```text
+so.alaz.taffy.paper-plugin relocates Taffy under <basePackage>.libs and generates RuntimeLibraries in it, and paperPlugin.basePackage "com.example.my-shop" is not a Java package name. Set it to one, for example paperPlugin { basePackage.set("com.example.myplugin") }.
+```
+
+```text
+so.alaz.taffy.paper-plugin relocates Taffy under <basePackage>.libs, and paperPlugin.basePackage "so.alaz.taffy.shop" is so.alaz.taffy or inside it, so the relocated copy would still be inside so.alaz.taffy and Taffy refuses it when the plugin enables. Set it to a package outside so.alaz.taffy, for example paperPlugin { basePackage.set("com.example.myplugin") }.
+```
+
+Before `0.5.9`, a plugin whose group was not a Java package name could not list runtime libraries, and one whose code sat in another package relocated Taffy into its group's package.
 
 `com.comficonf` is never relocated: the ComfiConf API comes from the installed bridge, and a plugin declares it `compileOnly(alaz.comficonf.api)` ([ComfiConf](/docs/modules/comficonf)). Any other library a plugin adds with `implementation` is shaded unrelocated unless the build adds its own `relocate` call:
 
@@ -414,6 +440,7 @@ The `paperPlugin` extension (`so.alaz.taffy.gradle.PaperPluginExtension`) lists 
 | `runtimeLibrary(library)` | takes `Provider<MinimalExternalModuleDependency>` | Adds a version catalog entry as `group:name:version`, with the version the catalog requires |
 | `generateLoader` | `Property<Boolean>`, `false` unless set | From `0.4.5`. Also generates the `PluginLoader` that reads the coordinates: see [Generated loader](#generated-loader) |
 | `channel` | `Property<String>`, no default | From `0.5.0`. The place the build is published to, written into the jar: see [Download channel](#download-channel) |
+| `basePackage` | `Property<String>`, no default | From `0.5.9`. The package Taffy is relocated under and the classes are generated in; while unset, the project group is used: see [Base package](#base-package) |
 
 ```kotlin title="build.gradle.kts"
 dependencies {
@@ -435,7 +462,7 @@ paperPlugin {
 
 The runtime libraries are not on any Gradle classpath. Tests that start storage declare HikariCP and each driver they use on `testRuntimeOnly`, as above.
 
-When the list is not empty, the `generateRuntimeLibraries` task writes `RuntimeLibraries.java` to `build/generated/sources/runtimeLibraries/java/main`, a source directory of the `main` source set, in the package named by the project group. With `group=com.example.myplugin` and the block above it generates:
+When the list is not empty, the `generateRuntimeLibraries` task writes `RuntimeLibraries.java` to `build/generated/sources/runtimeLibraries/java/main`, a source directory of the `main` source set, in the package named by the project group, or by the [base package](#base-package) when the build sets one. With `group=com.example.myplugin` and the block above it generates:
 
 ```java title="build/generated/sources/runtimeLibraries/java/main/com/example/myplugin/RuntimeLibraries.java"
 package com.example.myplugin;
@@ -457,13 +484,15 @@ final class RuntimeLibraries {
 }
 ```
 
-The class and its field are package-private, so the code that reads them lives in that same package. The project group becomes the `package` declaration as it is, so it must be a valid Java package name. With an empty list, no class is generated. `**/RuntimeLibraries.class` is in `coverage.conventionExclusions`, outside the gate.
+The class and its field are package-private, so the code that reads them lives in that same package. The project group, or the [base package](#base-package) when one is set, becomes the `package` declaration as it is, so it must be a valid Java package name. With an empty list, no class is generated. `**/RuntimeLibraries.class` is in `coverage.conventionExclusions`, outside the gate.
 
 From `0.4.1`, `generateRuntimeLibraries` checks what it writes and fails, writing nothing, in two cases. A group that is not a Java package name fails before javac reads the generated file:
 
 ```text
-paperPlugin.runtimeLibraries generates RuntimeLibraries in the package named by the project group, and "com.example.my-plugin" is not a Java package name. Set group in gradle.properties to one, for example group=com.example.myplugin.
+paperPlugin.runtimeLibraries generates RuntimeLibraries in the package named by the project group, and "com.example.my-plugin" is not a Java package name. Set group in gradle.properties to one, for example group=com.example.myplugin, or set paperPlugin.basePackage.
 ```
+
+Before `0.5.9`, the message ended at `group=com.example.myplugin.`, since the package could not be set apart from the group.
 
 An entry that is not `group:name:version` fails with the entry named. Each segment holds at least one character and no whitespace, quote or backslash:
 
@@ -475,7 +504,7 @@ The paperPlugin.runtimeLibraries entry "org.junit.platform:junit-platform-launch
 
 The Aether forms with an extension or a classifier, `group:name:extension:version` and `group:name:extension:classifier:version`, pass the check and are written as they are.
 
-The build does not register a loader. The plugin writes a Paper `PluginLoader` in the group package that hands the coordinates to Paper's `MavenLibraryResolver`, or from `0.4.5` has the build [generate it](#generated-loader):
+The build does not register a loader. The plugin writes a Paper `PluginLoader` in the package of `RuntimeLibraries` that hands the coordinates to Paper's `MavenLibraryResolver`, or from `0.4.5` has the build [generate it](#generated-loader):
 
 ```java title="src/main/java/com/example/myplugin/MyPluginLoader.java"
 package com.example.myplugin;
@@ -571,12 +600,12 @@ loader: com.example.myplugin.RuntimeLibrariesLoader
 
 What the setting changes, and what it leaves alone:
 
-- **The class is always `<group>.RuntimeLibrariesLoader`.** It is package-private, like `RuntimeLibraries`: Paper makes the constructor of the class under `loader` accessible before it calls it. Its name and package cannot be set.
-- **One repository.** The loader gives the resolver Paper's Maven Central mirror and nothing else. A library published elsewhere needs a loader the plugin writes in the group package, which can call `new RuntimeLibrariesLoader().classloader(classpathBuilder)` and then add a resolver of its own.
+- **The class is always `<group>.RuntimeLibrariesLoader`**, or from `0.5.9` `<basePackage>.RuntimeLibrariesLoader` when the build sets a [base package](#base-package). It is package-private, like `RuntimeLibraries`: Paper makes the constructor of the class under `loader` accessible before it calls it. Its name cannot be set, and its package only through the base package.
+- **One repository.** The loader gives the resolver Paper's Maven Central mirror and nothing else. A library published elsewhere needs a loader the plugin writes in the package of `RuntimeLibraries`, which can call `new RuntimeLibrariesLoader().classloader(classpathBuilder)` and then add a resolver of its own.
 - **paper-api on the compile classpath.** The class compiles with the plugin's other sources, so the build needs `compileOnly(alaz.paper.api)`. `compileAgainstPaperFloor` compiles it too: `MavenLibraryResolver.MAVEN_CENTRAL_DEFAULT_MIRROR` is in the oldest supported paper-api.
 - **Outside the coverage gate.** While the setting is on, `**/RuntimeLibrariesLoader.class` is in `coverage.conventionExclusions`.
 - **The `loader` key is still checked, and only the key.** With the key missing, `verifyPluginLoader` fails with the line to add: `Add loader: com.example.myplugin.RuntimeLibrariesLoader, the PluginLoader class paperPlugin.generateLoader generates`. A key that names another class passes `verifyPluginLoader`, and Paper then runs that class, not the generated one; from `0.5.0`, `verifyPluginDescriptor` fails `check` when that class is not in the jar.
-- **No libraries, no loader.** With an empty `runtimeLibraries`, neither class is generated. A `loader` key that still names `<group>.RuntimeLibrariesLoader` then fails `verifyPluginLoader`, with a message that says to remove the key or list a library, so the build does not produce a jar Paper cannot load. The check reads a plain or quoted value on the line of the key or on the line after it.
+- **No libraries, no loader.** With an empty `runtimeLibraries`, neither class is generated. A `loader` key that still names the generated class, `<group>.RuntimeLibrariesLoader` or `<basePackage>.RuntimeLibrariesLoader`, then fails `verifyPluginLoader`, with a message that says to remove the key or list a library, so the build does not produce a jar Paper cannot load. The check reads a plain or quoted value on the line of the key or on the line after it.
 
 A build that leaves `generateLoader` off generates the same source and builds the same jar as on `0.4.4`.
 
@@ -657,10 +686,10 @@ What the conventions do for Kotlin sources, and what stays with the build:
 
 - **Java 25 class files.** The Kotlin plugin takes its JVM target from the Java toolchain that `so.alaz.taffy.java` sets, so `src/main/kotlin` compiles to Java 25 class files with no `kotlin` block. A build adds one for its own compiler options, such as `-Xjsr305=strict`.
 - **The standard library is shaded.** The Kotlin plugin adds `kotlin-stdlib` to `implementation`, so the shadow jar carries it. Taffy relocates only its own three packages: the two `relocate` calls above move `kotlin` and `kotlinx` under the plugin's group, each with an include pattern so that `kotlin` does not also match `kotlinx`. Taffy's tests build no plugin that uses `kotlin-reflect`. What the two libraries bring outside those packages stays at the root of the jar under its own name: the `org.jetbrains.annotations` and `org.intellij.lang.annotations` classes of the `org.jetbrains:annotations` dependency of `kotlin-stdlib`, and from `kotlinx-coroutines-core` the `_COROUTINE` classes and `DebugProbesKt.bin` of its debugger, `META-INF/kotlinx_coroutines_core.version` and its ProGuard rule files under `META-INF`. The `_COROUTINE` package is a fixed name the coroutine debugger looks up and is not relocated.
-- **Taffy is relocated in Kotlin classes too.** A Kotlin class that names `so.alaz.taffy.gui.Answer` ships naming `<group>.libs.taffy.gui.Answer`, in its bytecode and in its Kotlin metadata.
+- **Taffy is relocated in Kotlin classes too.** A Kotlin class that names `so.alaz.taffy.gui.Answer` ships naming `<group>.libs.taffy.gui.Answer`, or `<basePackage>.libs.taffy.gui.Answer` when a base package is set, in its bytecode and in its Kotlin metadata.
 - **Module files are kept.** Shadow writes the `META-INF/*.kotlin_module` file of each Kotlin module it relocates as `META-INF/<module>.shadow.kotlin_module`, one per module, the plugin's own included. No two share a name, so `DuplicatesStrategy.EXCLUDE` drops none. Shadow still prints a warning for each module file on every `shadowJar` run, because the convention sets that strategy: `'META-INF/kotlin-stdlib.kotlin_module' is matched by ... KotlinModuleMetadataTransformer ... but its DuplicatesStrategy is EXCLUDE`, with the advice to set `INCLUDE` or `WARN`. The warning is harmless here and the jar is complete.
 - **Tests and coverage.** Kotlin tests under `src/test/kotlin` run on the JUnit Platform with the [test locale and time zone](#test-locale-and-time-zone). The coverage gate measures the Kotlin class files, where a top-level function of `Shop.kt` is in `ShopKt.class`, and JaCoCo counts the instructions the compiler generates for coroutines and inline functions. A build sets `coverage.minimum` from what it measures.
-- **`RuntimeLibraries` is Java.** The generated class compiles beside the Kotlin sources, and Kotlin code in the group package reads `RuntimeLibraries.COORDINATES` directly.
+- **`RuntimeLibraries` is Java.** The generated class compiles beside the Kotlin sources, and Kotlin code in its package reads `RuntimeLibraries.COORDINATES` directly.
 - **Java-only settings.** The javac and javadoc flags apply to Java sources only, and `compileAgainstPaperFloor` compiles the Java sources only, so it does not check a Kotlin call against the oldest supported Paper. Its classpath holds no Kotlin output, so in a plugin whose Java sources name a Kotlin class of the same project the task fails with `cannot find symbol`, and such a plugin cannot run it. A plugin written in Kotlin only, and one whose Java sources name no Kotlin class, run it as before.
 
 Taffy's sealed types and enums are exhaustive in a `when`. Over `Answer`, `Icon` and `EconomyResult.Status`, a `when` used as an expression compiles with no `else` branch:

@@ -53,7 +53,7 @@ The filter makes Gradle ask `repo.alaz.so` for releases of the `so.alaz.taffy` g
 
 ### Relocation
 
-Each plugin carries its own relocated copy of both SDKs and of Taffy. `so.alaz.taffy.paper-plugin` handles this: its `shadowJar` relocates `org.bstats`, `dev.faststats` and `so.alaz.taffy` to `<group>.libs.bstats`, `<group>.libs.faststats` and `<group>.libs.taffy`, and its duplicates strategy keeps one `META-INF/faststats.properties`.
+Each plugin carries its own relocated copy of both SDKs and of Taffy. `so.alaz.taffy.paper-plugin` handles this: its `shadowJar` relocates `org.bstats`, `dev.faststats` and `so.alaz.taffy` to `<group>.libs.bstats`, `<group>.libs.faststats` and `<group>.libs.taffy` (with `<basePackage>` in place of `<group>` when [`paperPlugin.basePackage`](/docs/gradle-plugins#base-package) is set), and its duplicates strategy keeps one `META-INF/faststats.properties`.
 
 A build on another shadow setup relocates the same three packages and keeps that file in the jar:
 

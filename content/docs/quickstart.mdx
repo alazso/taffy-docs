@@ -63,7 +63,7 @@ group=com.example.myplugin
 version=1.0.0
 ```
 
-The Taffy Gradle plugins are Java 25 class files, so Gradle itself runs on Java 25. The group is the plugin's base package: Taffy is relocated under `<group>.libs.taffy` in the jar.
+The Taffy Gradle plugins are Java 25 class files, so Gradle itself runs on Java 25. The group is the plugin's base package: Taffy is relocated under `<group>.libs.taffy` in the jar, unless the build sets [`paperPlugin.basePackage`](/docs/gradle-plugins#base-package).
 
 </Step>
 <Step>

@@ -344,3 +344,20 @@ Every signature of `0.5.7` is still there. `ConfigReader.sections` skips an entr
 
 Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with FastStats `0.33.1` and bStats
 `3.2.1`.
+
+## 0.5.9
+
+**Modules:** Gradle plugins. **Action needed:** no.
+
+Change the version of the settings plugin:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.5.9"
+}
+```
+
+Every signature of `0.5.8` is still there. `paperPlugin.basePackage` names the Java package of a plugin's code when it is not the project group: Taffy, bStats and FastStats are relocated under `<basePackage>.libs`, and `RuntimeLibraries` and `RuntimeLibrariesLoader` are generated in it, so a plugin whose group is not a Java package name can list runtime libraries. A base package that is set must be a Java package name outside `so.alaz.taffy`, or `shadowJar` and `generateRuntimeLibraries` fail, and the project group is then not checked. Its value is final once configuring `shadowJar` reads it. A build that does not set it builds the same jar as on `0.5.8`. The message for a group that is not a Java package name now ends with `or set paperPlugin.basePackage.` [Base package](/docs/gradle-plugins#base-package) gives the messages.
+
+Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with FastStats `0.33.1` and bStats
+`3.2.1`.

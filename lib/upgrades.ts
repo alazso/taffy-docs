@@ -350,4 +350,10 @@ export const upgrades: UpgradeRelease[] = [
     modules: ['taffy-config', 'taffy-hooks'],
     action: false,
   },
+  {
+    version: '0.5.9',
+    href: '/docs/upgrading-from-0-1/0-5-0#059',
+    modules: ['Gradle plugins'],
+    action: false,
+  },
 ];

@@ -64,7 +64,7 @@ paperPlugin {
 }
 ```
 
-`runtimeLibrary` adds the catalog entry's Maven coordinates to `paperPlugin.runtimeLibraries`, and a non-empty list generates `RuntimeLibraries.COORDINATES` in the plugin's group package for the plugin's `PluginLoader` to read. [Gradle plugins](/docs/gradle-plugins) covers the generated class.
+`runtimeLibrary` adds the catalog entry's Maven coordinates to `paperPlugin.runtimeLibraries`, and a non-empty list generates `RuntimeLibraries.COORDINATES` in the plugin's group package, or in [`paperPlugin.basePackage`](/docs/gradle-plugins#base-package) when it is set, for the plugin's `PluginLoader` to read. [Gradle plugins](/docs/gradle-plugins) covers the generated class.
 
 | Library | Catalog alias | Maven coordinates | Driver class |
 |---|---|---|---|
