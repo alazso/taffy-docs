@@ -105,6 +105,22 @@ A frame writes only the slots whose icon changed. A stack the plugin wrote into 
 
 The [redraw rule of click safety](/docs/modules/gui/click-safety) applies to every frame. A list row that keeps its `Frame.Entry.key` takes clicks on the tick of every frame, whatever its icon shows, and so does a layout action. A row with no key whose icon changes in a frame, and a slot that gets a row with another key, drops clicks for the click debounce window after that frame, so a row that is animated and clickable needs a key.
 
+A step runs on the viewer's entity thread, so it can play a sound to the viewer. From `0.6.2`, [`Sounds.play` with a progress](/docs/modules/platform/items#colors-and-sounds) raises the pitch of a tick sound as the animation goes on, by the rise the owner writes in the spec:
+
+```java title="SpinMenu.java"
+@Override
+public void opened(MenuSession<Integer> session, Player viewer) {
+    int frames = 40;
+    String tick = config.tickSound(); // "minecraft:block.note_block.hat 1 0.8 0.8"
+    menus.animate(session, Duration.ofMillis(100), spinning -> {
+        int frame = spinning.state();
+        Sounds.play(spinning.viewer(), tick, frame / (double) (frames - 1));
+        spinning.state(frame + 1);
+        return frame + 1 < frames;
+    });
+}
+```
+
 ## Sounds and view memory
 
 `menus.play(player, cue)` plays the sound `Menus.Parts.sounds()` maps the `Cue` to, from where the player stands, on the player's entity thread. A cue the map leaves out plays nothing, so an empty map turns sounds off. `Cue.key()` gives `click`, `success` or `fail`, for a plugin that reads its sounds from a file.

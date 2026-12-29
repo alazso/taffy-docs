@@ -1,6 +1,6 @@
 ---
 title: taffy-platform
-description: The base module every other Taffy module builds on, with Folia-safe scheduling, shutdown helpers, MiniMessage text and language files, item builders and item sources, a guard that keeps a plugin's items out of vanilla recipes, durations, a leaderboard fed after commit, rate-limited logging, a diagnostics report and its file with recent log lines, weighted random picks, world-name patterns and a Discord webhook.
+description: The base module every other Taffy module builds on, with Folia-safe scheduling, shutdown helpers, MiniMessage text and language files, item builders and item sources, a guard that keeps a plugin's items out of vanilla recipes, durations, a bounded expiring cache, a leaderboard fed after commit, rate-limited logging, a diagnostics report and its file with recent log lines, weighted random picks, world-name patterns and a Discord webhook.
 ---
 
 <ModuleHeader module="platform" />
@@ -17,7 +17,7 @@ All classes live in one package, `so.alaz.taffy.platform`.
 | Shutdown | `TaskGate`, `PendingSettlements`, `Shutdown`, `ErrorReports`; `ShutdownStack`, from `0.4.26` |
 | Text | `Text`, `Messages`, `LegacyText` |
 | Items | `ItemBuilder`, `SkullBuilder`, `Items`, `InventoryFit`, `PdcKey`, `Colors`, `Sounds`; `ItemSource`, `RecipeGuard`, from `0.4.21` |
-| Time | `Durations`, `Expiry`, `CooldownManager`; `ExpiringCounter`, from `0.4.26`; `DurationFormat`, from `0.4.29` |
+| Time | `Durations`, `Expiry`, `CooldownManager`; `ExpiringCounter`, from `0.4.26`; `DurationFormat`, from `0.4.29`; `ExpiringCache`, from `0.6.2` |
 | Amounts | `AmountFormat`, `Amounts`, from `0.4.6`; `MinorUnits`, from `0.4.19` |
 | Players | `PlayerCache`, from `0.4.5` |
 | Leaderboards | `Leaderboard`, `LeaderboardSettings`, from `0.4.22` |
@@ -40,7 +40,7 @@ its request on an executor the plugin passes and owns none.
 
 | Page | Covers |
 |---|---|
-| [Scheduler](/docs/modules/platform/scheduler) | Runs tasks on Paper's region-threaded schedulers with the same behaviour on Paper and Folia: global, region, entity and async work, the Dispatcher and thread checks, task failures and tasks while the plugin disables. |
+| [Scheduler](/docs/modules/platform/scheduler) | Runs tasks on Paper's region-threaded schedulers with the same behaviour on Paper and Folia: global, region, entity and async work, chunk loads and teleports, the Dispatcher and thread checks, task failures and tasks while the plugin disables. |
 | [ErrorReports](/docs/modules/platform/error-reports) | The one place a plugin reports a handled error or a failed scheduler task, and how the other Taffy classes use it. |
 | [Shutdown](/docs/modules/platform/shutdown) | Shutdown.closeQuietly, TaskGate, PendingSettlements and ShutdownStack for the disable side of a plugin, and the order to run them in. |
 | [Text](/docs/modules/platform/text) | Renders MiniMessage strings with PlaceholderAPI and MiniPlaceholders into Adventure components, escapes values in templates, and converts legacy codes with LegacyText. |
@@ -49,6 +49,7 @@ its request on an executor the plugin passes and owns none.
 | [Time](/docs/modules/platform/time) | Durations parsing and formatting, DurationFormat for players, Expiry timestamps, CooldownManager and ExpiringCounter. |
 | [Amounts](/docs/modules/platform/amounts) | AmountFormat writes an amount of money for a player, in full or in a compact form such as 1.2k, Amounts reads one a player typed, and MinorUnits converts to and from whole minor units, all on BigDecimal. |
 | [PlayerCache](/docs/modules/platform/player-cache) | Keeps one loaded value per online player, from join to quit, with rules for a value that is not loaded yet, a failed load and testing. |
+| [ExpiringCache](/docs/modules/platform/expiring-cache) | Keeps at most a set number of values by key in memory, each for a set time after it is stored, with a loader that runs on the calling thread. |
 | [Leaderboard](/docs/modules/platform/leaderboard) | Ranks ids by a value in memory, fed after commit and reconciled from storage, read without waiting, with the rules for versions, failures and ties. |
 | [Weighted picks](/docs/modules/platform/weighted-picks) | WeightedPicker picks one entry of a list at random in proportion to its weight, with a chance of nothing as an entry of its own. |
 | [World names](/docs/modules/platform/world-names) | WorldMatcher matches a world's name against patterns with * and ?, without regard to case. |

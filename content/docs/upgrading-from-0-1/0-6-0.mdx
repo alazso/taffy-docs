@@ -1,6 +1,6 @@
 ---
 title: Upgrading to 0.6.0 and later
-description: What changes for a plugin in Taffy 0.6.0 and later, in formulas, menus, prompts and text, and what each release adds.
+description: What changes for a plugin in Taffy 0.6.0 and later, in formulas, menus, prompts, text and scheduling, and what each release adds.
 ---
 
 ## 0.6.0
@@ -96,6 +96,31 @@ A stub with more untyped matchers than that, such as `when(source.render(any(), 
 - `TextSource.of(messages, text)` fills each viewer's PlaceholderAPI and MiniPlaceholders placeholders in menus and prompts, and `MenuText` has forms that take the viewer. See [Text for the viewer](/docs/modules/gui/text#text-for-the-viewer).
 - `Messages.render(text, viewer, locale, key, values...)` and `Messages.lines(text, viewer, locale, key, values...)` render for a viewer in the locale given. See [Methods](/docs/modules/platform/messages#methods).
 - `ConfirmRequest` (experimental) asks a player to confirm or cancel, in a confirmation dialog or in chat, with the new lang keys `gui.prompt.confirm-hint`, `gui.prompt.confirm-button` and `gui.prompt.confirm-word` listed in `Prompts.CONFIRM_KEYS`. See [Confirmation prompts](/docs/modules/gui/prompts#confirmation-prompts).
+
+Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with FastStats `0.33.1` and bStats
+`3.2.1`.
+
+## 0.6.2
+
+**Modules:** `taffy-platform`, `alaz` catalog. **Action needed:** no.
+
+Change the version of the settings plugin:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.6.2"
+}
+```
+
+Every signature of `0.6.1` is still there, and nothing that worked on `0.6.1` behaves differently.
+
+### What 0.6.2 adds
+
+- `Scheduler.withChunk(location, task)` loads a chunk, generating it if needed, and runs the task with it on the region thread that owns it. See [Chunk work](/docs/modules/platform/scheduler#chunk-work).
+- `Scheduler.teleportAsync(entity, target)` and `teleportAsync(entity, target, cause, flags...)` start Paper's teleport on the entity's thread and complete with its answer on a thread that owns the entity. See [Teleports](/docs/modules/platform/scheduler#teleports).
+- `ExpiringCache<K, V>` keeps at most a set number of values by key, each for a set time after it is stored, with a loader that runs on the calling thread. See [ExpiringCache](/docs/modules/platform/expiring-cache).
+- `Sounds.play(player, spec, progress)` raises the pitch of a sound by a fourth spec token, the rise, times a progress from 0 to 1. See [Colors and Sounds](/docs/modules/platform/items#colors-and-sounds).
+- The `alaz` catalog has `alaz.jmh.core` and `alaz.jmh.generator.annprocess` for a plugin's own JMH benchmarks. See [Testing](/docs/gradle-plugins#testing).
 
 Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with FastStats `0.33.1` and bStats
 `3.2.1`.

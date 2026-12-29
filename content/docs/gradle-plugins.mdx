@@ -870,8 +870,10 @@ dependencies {
 | `alaz.testcontainers.mysql` | `org.testcontainers:mysql` | `testcontainers` |
 | `alaz.testcontainers.mariadb` | `org.testcontainers:mariadb` | `testcontainers` |
 | `alaz.testcontainers.postgresql` | `org.testcontainers:postgresql` | `testcontainers` |
+| `alaz.jmh.core` | `org.openjdk.jmh:jmh-core` | `jmh` |
+| `alaz.jmh.generator.annprocess` | `org.openjdk.jmh:jmh-generator-annprocess` | `jmh` |
 
-`alaz.junit.platform.launcher` carries no version: it takes the one the JUnit BOM sets, which `alaz.junit.jupiter` brings, so the two are declared together. `alaz.mockito.junit.jupiter` is in the catalog from `0.5.0` and holds `MockitoExtension`.
+`alaz.junit.platform.launcher` carries no version: it takes the one the JUnit BOM sets, which `alaz.junit.jupiter` brings, so the two are declared together. `alaz.mockito.junit.jupiter` is in the catalog from `0.5.0` and holds `MockitoExtension`. `alaz.jmh.core` and `alaz.jmh.generator.annprocess` are in the catalog from `0.6.2`, for a benchmark source set: the second goes on its annotation processor path.
 
 <Cards>
   <Card title="Getting started" href="/docs/getting-started">
