@@ -327,3 +327,20 @@ Every signature of `0.5.6` is still there. `ConfigReader.describe` writes a list
 
 Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with FastStats `0.33.1` and bStats
 `3.2.1`.
+
+## 0.5.8
+
+**Modules:** `taffy-config`, `taffy-hooks`. **Action needed:** no.
+
+Change the version of the settings plugin:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.5.8"
+}
+```
+
+Every signature of `0.5.7` is still there. `ConfigReader.sections` skips an entry that nests groups of keys more than 100 levels deep, and stops at the entry that takes the keys copied from list entries past 100000, aliases counted each time they repeat and a key with dots once for each part, or the full paths of those keys past 16777216 characters, each with a warning. The limits hold for a reader made by a constructor and every reader under it, and once one is passed, every later list that is not empty, read through those readers, gives an empty list. `ConditionTreeReader.read` reports these as errors. A YAML file reaches these limits only through aliases, a key with many dots, long keys nested many levels deep or lists that large. A key of an entry that is a list or a group of keys, which YAML writes as a complex key, is left out of the entry and is not among its unread keys, where before `0.5.8` it was kept under its text, such as `[a, b]`. Before `0.5.8` an entry from a configuration loaded another way, such as `YamlConfiguration.loadFromString`, or built in code, that nested maps through aliases thousands of levels deep made `sections` throw a `StackOverflowError`, and one that repeated maps through aliases, held long keys deep down or held a complex key built from aliases took time and memory without limit. [ConfigReader](/docs/modules/config/config-reader) and [Condition trees from config](/docs/modules/config/condition-trees) give the messages. The Javadoc of `PermissionProvider` and the [Permissions](/docs/modules/hooks/permissions) page name `addTempGroup` for a group that must end without a write from `onDisable`.
+
+Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with FastStats `0.33.1` and bStats
+`3.2.1`.

@@ -102,6 +102,10 @@ sees all of them at once. The plugin refuses a configuration with errors as it d
 | `at_least` out of range | `conditions[1].at_least is 3; expected a whole number from 1 to 2, the number of conditions in of.` |
 | Deeper than 16 levels, the list counting as the first | `conditions[0].not.not... is nested 17 levels deep; at most 16 are allowed.` |
 | More than 1000 nodes | `conditions holds more than 1000 conditions; at most 1000 are allowed.` |
+| An entry that nests groups of keys more than 100 levels deep (from `0.5.8`) | `conditions[0] nests groups of keys more than 100 levels deep.` |
+| An entry that takes the keys copied from list entries past 100000, as `ConfigReader.sections` counts them with the keys of a `not` counted once, or the first entry of a list once they have (from `0.5.8`); the rest of the tree is not read | `conditions[2] takes the entries read from this configuration past 100000 keys.` |
+| The same for the full paths of the copied keys past 16777216 characters (from `0.5.8`) | `conditions[2] takes the paths of the keys read from this configuration past 16777216 characters.` |
+| A `not` whose value is a group of keys it sits inside, which only code can build (from `0.5.8`) | `conditions[0].not holds a group of keys it sits inside; expected one condition as a group of keys.` |
 
 An entry past the depth limit is not read, and once the node limit is passed the rest of the tree is not read.
 
