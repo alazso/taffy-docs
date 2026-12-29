@@ -356,4 +356,11 @@ export const upgrades: UpgradeRelease[] = [
     modules: ['Gradle plugins'],
     action: false,
   },
+  {
+    version: '0.6.0',
+    href: '/docs/upgrading-from-0-1/0-6-0#060',
+    modules: ['taffy-expression', 'taffy-gui'],
+    action: true,
+    who: 'a plugin that evaluates formulas from its config with evaluate(double...), declares pow, sqrt, lerp, remap, smoothstep or random as a formula variable, or switches over every FormulaProblem.Reason with no default branch, and the other plugins and tests the table names',
+  },
 ];

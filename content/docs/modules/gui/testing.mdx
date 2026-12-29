@@ -10,7 +10,8 @@ description: "MenuTesting builds menus for a plugin's own tests, which run with 
 - Its menu inventories are fakes that record the `Icon` each slot shows. `icon(inventory, slot)` gives it, `title(inventory)` the title, and `inventories()` every inventory created so far.
 - Its time source stands still until `advance(Duration)` moves it, so a test steps over the click debounce window instead of sleeping.
 - The calling thread owns every player until `owned(Predicate<Player>)` says otherwise, which is how a test reaches the `IllegalStateException` of `open` on a thread that does not own the viewer.
-- Its listener is registered with no plugin manager. `deliver(event)` passes an `InventoryClickEvent`, an `InventoryDragEvent`, an `InventoryCloseEvent` or a `PlayerQuitEvent` to the listeners by priority, as a server does.
+- Its listener is registered with no plugin manager. `deliver(event)` passes an `InventoryClickEvent`, an `InventoryDragEvent`, an `InventoryCloseEvent` or a `PlayerQuitEvent` to the listeners by priority, as a server does, and from `0.6.0` an `EntityPickupItemEvent`, a `PlayerDropItemEvent`, a `PlayerSwapHandItemsEvent` or an `EntityDamageEvent`. A handler that ignores cancelled events skips an event cancelled by its turn, so a test checks `closeOnDamage` with a damage event it leaves uncancelled.
+- A menu that [keeps itself open](/docs/modules/gui/opening#keeping-a-menu-open) opens again when the test runs the next tick, if the player is on their own screen then: `getOpenInventory()` gives `null`, or a view whose top inventory's `getHolder(false)` is the player.
 
 `MenuTesting` is in `taffy-gui` itself and uses no Mockito, so it needs no extra dependency. The test supplies the plugin, the players and their views, here as Mockito mocks, and the `tasks` and `entity` of the parts as it would for any other test:
 

@@ -22,7 +22,7 @@ From `0.3.0`, `Menus.Parts` is built through `Menus.Parts.of(plugin, text, tasks
 | Method of `Menus.Parts` | Type | What to pass | Default |
 |---|---|---|---|
 | `layouts` | `Map<String, MenuLayout>` | The layout of each menu, keyed by menu id. Each key equals its layout's `menu()`, or the method throws `IllegalArgumentException`. | no layouts |
-| `settings` | `MenuSettings` | The page size, filler, click debounce and loading item, from the plugin's config. | `MenuSettings.DEFAULTS` |
+| `settings` | `MenuSettings` | The page size, filler, click debounce, loading item and, from `0.6.0`, `closeOnDamage`, from the plugin's config. | `MenuSettings.DEFAULTS` |
 | `locales` | `Function<Player, Locale>` | The locale menu and prompt text renders in. | `Player::locale` |
 | `sounds` | `Supplier<Map<Cue, Sound>>` | The Adventure `Sound` of each `Cue`, read every time one plays. | no sounds |
 | `home` | `String`, nullable | The id of the menu the back button opens when a menu has no back route, or `null`. | `null` |

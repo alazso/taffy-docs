@@ -1,0 +1,57 @@
+---
+title: Upgrading to 0.6.0 and later
+description: What changes for a plugin in Taffy 0.6.0, in formulas and menus, and what it adds.
+---
+
+## 0.6.0
+
+**Modules:** `taffy-expression`, `taffy-gui`. **Action needed:** yes, for a plugin that evaluates formulas from its config with `evaluate(double...)`, declares `pow`, `sqrt`, `lerp`, `remap`, `smoothstep` or `random` as a formula variable, or switches over every `FormulaProblem.Reason` with no `default` branch, and the other plugins and tests the table names.
+
+Change the version of the settings plugin:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.6.0"
+}
+```
+
+Every signature of `0.5.9` is still there. `0.6.0` changes these:
+
+| Change | Affects | Action |
+|---|---|---|
+| [A formula can call random](#a-formula-can-call-random) | a plugin that compiles formulas from its config and evaluates them with `evaluate(double...)` | evaluate them with `evaluate(RandomGenerator, double...)`, or refuse a formula whose `varies()` is `true` when the config loads |
+| [Six new formula functions are reserved names](#six-new-formula-functions-are-reserved-names) | a plugin that declares `pow`, `sqrt`, `lerp`, `remap`, `smoothstep` or `random` as a variable, and a test that checks the reason or the whole message of a compile failure that names one of the six or an unknown function | rename the variable and tell owners whose formulas use the old name; expect the new reason or message in the test |
+| [FormulaProblem.Reason has three new constants](#formulaproblemreason-has-three-new-constants) | a plugin with a `switch` over `FormulaProblem.Reason` that names every constant and has no `default` branch | add `UNDEFINED_RESULT`, `EMPTY_RANGE` and `RANDOM_BOUNDS`, or a `default` branch |
+| [Pickups, drops and hand swaps are cancelled in a menu](#pickups-drops-and-hand-swaps-are-cancelled-in-a-menu) | a plugin or test that expects a player with a Taffy menu open to pick up, drop or hand-swap an item | expect the event cancelled |
+| [The filler refusal names air](#the-filler-refusal-names-air) | a test that checks the whole message of a refused filler | expect `which is neither an item nor air` |
+
+### A formula can call random
+
+An owner can now write `random()` or `random(lowest, highest)` in any formula a plugin compiles from its config. Such a formula [varies](/docs/modules/expression#random-numbers), and `evaluate(double...)` throws `IllegalStateException` for it, naming `evaluate(RandomGenerator, double...)`, where `0.5.9` refused the formula at compile with `Unknown function random`. A plugin evaluates every formula of a use through the generator overload, such as `formula.evaluate(ThreadLocalRandom.current(), inputs)`, which gives the same number as before for a formula that does not vary. A plugin whose use must give the same number for the same inputs refuses a formula whose `varies()` is `true` when the config loads, with its own warning.
+
+### Six new formula functions are reserved names
+
+`taffy-expression` adds `pow`, `sqrt`, `lerp`, `remap`, `smoothstep` and `random`, described in [What a formula can hold](/docs/modules/expression#what-a-formula-can-hold). A function name cannot be a variable, so `Formula.compile(source, "random")` throws `IllegalArgumentException` with `random is a word of the formula grammar, not a variable name`. That is a mistake in the plugin, so it shows when the plugin loads its config, not in an owner's file. A formula that called one of these with the arguments it takes now compiles; a call with the wrong number or kind of arguments fails with `ARGUMENT_COUNT`, `EXPECTED_NUMBER` or `EXPECTED_CONDITION`, where `0.5.9` failed with `UNKNOWN_FUNCTION`. A bare name such as `random + 1`, which failed with `UNKNOWN_VARIABLE`, now fails with `UNEXPECTED_TOKEN` and `random is a function, at line 1, column 1. Write it with its arguments in parentheses, as in random() or random(lowest, highest).` The `UNKNOWN_FUNCTION` message now lists `min, max, clamp, abs, floor, ceil, round, pow, sqrt, lerp, remap, smoothstep, random and if`.
+
+### FormulaProblem.Reason has three new constants
+
+`UNDEFINED_RESULT` (`sqrt` of a negative number, or `pow` of a negative number to a power that is not whole), `EMPTY_RANGE` (a `remap` from a range whose bounds are equal, or a `smoothstep` whose edges are equal) and `RANDOM_BOUNDS` (`random(lowest, highest)` with its lowest bound above its highest) are evaluation failures. A `switch` expression that names every constant of `0.5.9` and has no `default` branch no longer compiles. `pow(0, -1)` fails with `DIVISION_BY_ZERO`.
+
+### Pickups, drops and hand swaps are cancelled in a menu
+
+While a player's open view is a menu of any `Menus`, the menus' listener cancels `EntityPickupItemEvent` for that player, `PlayerDropItemEvent` and `PlayerSwapHandItemsEvent`, at `LOWEST` and again at `HIGHEST`, as it does for clicks. [Click safety](/docs/modules/gui/click-safety) has the rules. A prompt's anvil or dialog is not a menu. Before `0.6.0` an item the player walked over while a menu was open landed in their inventory.
+
+### The filler refusal names air
+
+The filler of a `MenuLayout` or of the `MenuSettings` may now be air, which leaves the slots it fills empty, as [An empty filler](/docs/modules/gui/layouts#an-empty-filler) shows. A filler that is neither an item nor air is refused with `the filler of the shop menu has the material WATER, which is neither an item nor air`, where `0.5.9` said `which is not an item`. Air is still refused for a layout item, the loading item and the list's empty state, with the same message as before.
+
+### What 0.6.0 adds
+
+- Formulas have `pow`, `sqrt`, `lerp`, `remap`, `smoothstep`, `random()` and `random(lowest, highest)`, with `Formula.varies()` and `Formula.evaluate(RandomGenerator, double...)`. See [taffy-expression](/docs/modules/expression).
+- The `filler` of a `MenuLayout` or of the `MenuSettings` may be air (`AIR`, `CAVE_AIR` or `VOID_AIR`), which leaves the slots nothing else fills empty. See [An empty filler](/docs/modules/gui/layouts#an-empty-filler).
+- `MenuSettings.closeOnDamage(true)` closes a menu when its viewer takes damage. See [Click safety](/docs/modules/gui/click-safety).
+- `Menu.keepOpen` lets a menu refuse a close by its viewer, and the same session opens again on the next tick. See [Keeping a menu open](/docs/modules/gui/opening#keeping-a-menu-open).
+- `MenuTesting.deliver` takes an `EntityPickupItemEvent`, a `PlayerDropItemEvent`, a `PlayerSwapHandItemsEvent` and an `EntityDamageEvent`. See [Testing menus](/docs/modules/gui/testing).
+
+Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with FastStats `0.33.1` and bStats
+`3.2.1`.

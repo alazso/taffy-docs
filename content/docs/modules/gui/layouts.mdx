@@ -56,13 +56,13 @@ final class MenuLayouts {
 | `MenuLayout` | `MenuLayout.of(menu, rows)`, with `rows` from 1 to 6: no items, no list, the settings' filler and the lang title | `filler` (nullable: the settings' filler), `pager` (nullable: no list), `items` (a collection, in the order `items()` keeps), `item` (adds one item, or replaces the item of the same id in its place), `title` (nullable: the lang title) | Rows in range, no item id twice, every item slot and list slot inside `rows * 9`. `items()` gives the items keyed by item id, `size()` gives `rows * 9`, `items(action)` the items of one action. |
 | `ItemLayout` | `ItemLayout.of(id, slots, material)`, with `slots` not empty: a shown item with no action, permission, name, lore, item model, item reference or head texture | `action` (nullable: decoration), `permission` (nullable), `enabled`, `name` (nullable), `lore` (nullable), and from `0.4.21` `itemModel` (nullable), `reference` (nullable) and `headTexture` (nullable), see [Item models, item references and head textures](#item-models-item-references-and-head-textures) | At least one slot. From `0.4.21`, a reference that is not blank, a head texture of an accepted form, and not both a reference and a head texture. |
 | `PagerLayout` | `PagerLayout.of(slots)`, the slots in fill order: no empty state | `emptySlot` (nullable), `emptyMaterial` (nullable: `PAPER`) | Slots not empty, each from 0 to 53, none twice, and `emptySlot` one of them. |
-| `MenuSettings` | `MenuSettings.DEFAULTS` | `pageSize`, `filler`, `clickDebounce`, `loadingItem` | See [Click safety](/docs/modules/gui/click-safety). |
+| `MenuSettings` | `MenuSettings.DEFAULTS` | `pageSize`, `filler`, `clickDebounce`, `loadingItem`, `closeOnDamage` | See [Click safety](/docs/modules/gui/click-safety). |
 
 Each method returns a new value and leaves the one it was called on unchanged, so a layout or `MenuSettings.DEFAULTS` is safe to share.
 
 A bad value throws `IllegalArgumentException` (or `NullPointerException` for a missing required part) with a message that names the value it refuses: the menu and item for a `MenuLayout`, the item for an `ItemLayout`, the slot for a `PagerLayout`. A plugin that reads layouts from files catches it and shows the message to the owner.
 
-The layouts do not check that a material is an item, since that needs a running server. From `0.3.0`, `Menus.register` and `Menus.reload` do: they throw `IllegalArgumentException` for a material that is not an item a slot can show, air included, whether it is the material of an `ItemLayout` (shown or not), the `filler` of a `MenuLayout`, the `emptyMaterial` of a `PagerLayout` or, in `register`, the `filler` or `loadingItem` of the `MenuSettings`. The message names the menu and the item, such as `item buy of the shop menu has the material WALL_TORCH, which is not an item`. Before `0.3.0` such a layout registered and every open of the menu failed with a stack trace.
+The layouts do not check that a material is an item, since that needs a running server. From `0.3.0`, `Menus.register` and `Menus.reload` do: they throw `IllegalArgumentException` for a material that is not an item a slot can show, air included, whether it is the material of an `ItemLayout` (shown or not), the `emptyMaterial` of a `PagerLayout` or, in `register`, the `loadingItem` of the `MenuSettings`. The message names the menu and the item, such as `item buy of the shop menu has the material WALL_TORCH, which is not an item`. Before `0.3.0` such a layout registered and every open of the menu failed with a stack trace.
 
 Behaviour of a layout:
 
@@ -72,6 +72,17 @@ Behaviour of a layout:
 - A `name`, `lore` or `title` written in the layout is trusted MiniMessage from the owner and replaces the lang text in every language.
 - `items` keeps its order. Decoration is placed first, then each action when the menu draws it. Where two items share a slot, the one placed later wins.
 - Every slot nothing fills shows the filler.
+
+### An empty filler
+
+From `0.6.0`, the `filler` of a `MenuLayout` or of the `MenuSettings` may be air (`AIR`, `CAVE_AIR` or `VOID_AIR`), which leaves every slot nothing else fills empty, for a menu that shows only its buttons:
+
+```java
+MenuLayout shop = MenuLayout.of("shop", 3).filler(Material.AIR);
+MenuSettings settings = MenuSettings.DEFAULTS.filler(Material.VOID_AIR);
+```
+
+The empty slots are as safe as the rest of the menu: every click and drag in a menu view is cancelled, so no item goes in or comes out. A filler that is neither an item nor air is refused with `the filler of the shop menu has the material WATER, which is neither an item nor air`. Before `0.6.0` air was refused as a filler too.
 
 ## Reading a layout from the plugin's files
 
