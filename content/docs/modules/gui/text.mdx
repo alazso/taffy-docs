@@ -13,12 +13,13 @@ description: "MenuText gives a menu's title and each item's name and lore, from 
 | `label(locale, key, placeholders...)` | A lang key as a name. |
 | `line(locale, key, placeholders...)` | A lang key as one lore line. |
 | `lines(locale, key, placeholders...)` | A lang key as lore, one component per line. |
+| `title(viewer, locale, layout, key, placeholders...)` and the same for `name`, `lore`, `label`, `line` and `lines` | From `0.6.1`, the same text rendered for the viewer through the [viewer forms](#text-for-the-viewer) of the text source, which the menus use. A `null` viewer throws. |
 | `has(locale, key)` | Whether the text source holds the key for the locale. With `Messages` that includes the bundled English text. |
 | `source()` | The `TextSource` behind it. From `0.3.0` it replaces `messages()`, which returned the `Messages`. |
 
 Names are not italic. Lore lines are not italic and are gray unless the text sets a colour. With `Messages` as the text source, a lang key that no file holds renders as the marker `<red>missing:key`.
 
-Text written in the layout or the lang files is trusted MiniMessage from the owner. Values go in through placeholders after the template is parsed, so a player-typed value passed as `Placeholder.unparsed` or `Placeholder.component` shows as typed. A lang template may write a value as `{name}` or `<name>` and may write `<prefix>`; text written in the layout reads only `<name>` and does not read `<prefix>`. A section-sign colour code in either is converted to MiniMessage.
+Text written in the layout or the lang files is trusted MiniMessage from the owner. Values go in through placeholders after the template is parsed, so a player-typed value passed as `Placeholder.unparsed` or `Placeholder.component` shows as typed. A lang template may write a value as `{name}` or `<name>` and may write `<prefix>`; text written in the layout reads only `<name>` (from `0.6.1`, also `{name}` with a source from `TextSource.of(messages, text)`, see [Text for the viewer](#text-for-the-viewer)) and does not read `<prefix>`. A section-sign colour code in either is converted to MiniMessage.
 
 ## Text source
 
@@ -33,12 +34,48 @@ From `0.3.0`, the menus and prompts read the text of a lang key through a `TextS
 TextSource text = (locale, key, placeholders) -> lang.component(locale, key, placeholders);
 ```
 
-`TextSource` has two more methods with defaults, which a source of the plugin's own overrides when it can do better:
+`TextSource` has two more methods with defaults that take no viewer, which a source of the plugin's own overrides when it can do better (from `0.6.1` it also has the [viewer forms](#text-for-the-viewer)):
 
-- `has(locale, key)` tells whether the source holds a key, and defaults to `true`. The menus ask it before they read text that is optional: an item's lore, each lang key base but the last of an item's name, a list's empty state and the word that cancels a prompt. From `0.4.21` they also ask it, at each draw of an action item with an item reference, for the `<base>.name` key of every base, the last one included, unless the layout writes a name, and for every `<base>.lore` key unless the layout writes lore, to tell whether the lang sets the text of that item. With the default, each of these is rendered whatever the function gives for a key it does not hold, so a source that can tell overrides `has` to leave that text out.
+- `has(locale, key)` tells whether the source holds a key, and defaults to `true`. The menus ask it before they read text that is optional: an item's lore, each lang key base but the last of an item's name, a list's empty state, the word that cancels a prompt and, from `0.6.1`, the word that confirms a `ConfirmRequest`. From `0.4.21` they also ask it, at each draw of an action item with an item reference, for the `<base>.name` key of every base, the last one included, unless the layout writes a name, and for every `<base>.lore` key unless the layout writes lore, to tell whether the lang sets the text of that item. With the default, each of these is rendered whatever the function gives for a key it does not hold, so a source that can tell overrides `has` to leave that text out.
 - `lines(locale, key, placeholders...)` gives lore one component per line, and defaults to the one component `render` gives.
 
 The menus and prompts call the source on the viewer's entity thread.
+
+## Text for the viewer
+
+From `0.6.1`, `TextSource` has three methods that take the viewer as well, and the menus and prompts call these:
+
+| Method | Default |
+|---|---|
+| `render(viewer, locale, key, placeholders...)` | `render(locale, key, placeholders...)` |
+| `lines(viewer, locale, key, placeholders...)` | `lines(locale, key, placeholders...)` |
+| `layoutText(viewer, locale, text, placeholders...)` | Text written in a layout, read as MiniMessage with section-sign codes converted and the placeholders filled. |
+
+A source written as a function, or built with `TextSource.of(messages)`, keeps the defaults and shows the same text
+as before. `TextSource.of(messages, text)` gives a source whose `Text` renders every one of them for the viewer, so
+PlaceholderAPI and MiniPlaceholders fill the placeholders of each viewer, in the locale the menus chose for them:
+
+```java
+Text text = new Text(getLogger());
+menus = new Menus(Menus.Parts.of(this, TextSource.of(messages, text), scheduler::entity,
+        EntityThread.on(scheduler, getServer()), errors)
+    .layouts(layouts));
+```
+
+```yaml title="src/main/resources/lang/en.yml"
+gui:
+  warps:
+    title: "<gold>Warps of %player_name%"
+```
+
+- Lang text renders as [`Messages.render(text, viewer, locale, ...)`](/docs/modules/platform/messages#methods) and
+  `Messages.lines(text, viewer, locale, ...)` do, the prefix included.
+- Text written in a layout renders as `text.render(written, viewer, placeholders...)` does, so it also reads a
+  value written as `{name}`. It still does not read `<prefix>`.
+- What a placeholder returns is inserted as text, as [Placeholder output](/docs/modules/platform/text#placeholder-output)
+  describes. Pass `text.withPlaceholderFormatting()` to parse formatting tags in it, or
+  `text.withPlaceholdersInEvents()` to fill [placeholders in click values](/docs/modules/platform/text#placeholders-in-click-values).
+- A source of the plugin's own overrides the viewer forms to render for the viewer in its own way.
 
 ## Lang keys
 

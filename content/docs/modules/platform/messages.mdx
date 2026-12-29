@@ -173,6 +173,8 @@ A key no file has renders as the visible marker `<red>missing:key` and never thr
 |---|---|
 | `render(Locale, String key, TagResolver...)` | Renders without PlaceholderAPI or MiniPlaceholders. |
 | `render(Text, Player viewer, String key, TagResolver...)` | Renders in the viewer's language through `Text`, so PlaceholderAPI and MiniPlaceholders apply. |
+| `render(Text, Player viewer, Locale, String key, TagResolver...)` | From `0.6.1`. Renders as `render(Text, Player, ...)` does, in the language of the locale given rather than the viewer's own, such as the locale a plugin's menus choose. A `null` locale is read as for the console. |
+| `lines(Text, Player viewer, Locale, String key, TagResolver...)` | From `0.6.1`. The same, one component per line, as `lines(Locale, ...)` splits them. A key no file has gives the one marker line. |
 | `renderTemplate(Text, Player viewer, String template, TagResolver...)` | Renders a template that is not a key, with the viewer's prefix. |
 | `send(Text, CommandSender, String key, TagResolver...)` | From `0.4.8`. Renders as `render(Text, Player, ...)` does and sends one chat message. From `0.4.14`, a key written as a delivery section is shown as [Delivery in the lang file](#delivery-in-the-lang-file) describes. |
 | `sendActionBar(Text, Player, String key, TagResolver...)` | From `0.4.8`. Renders the same way and shows an action bar. |
@@ -199,7 +201,8 @@ folder of every load that names no other one, and `Messages.FALLBACK` is `en`.
   call replaces it.
 - With `render(Text, Player, ...)`, PlaceholderAPI runs on the template and the prefix, never on the values. From
   `0.2.0`, what a placeholder returns is inserted as text in both, as [Placeholder output](/docs/modules/platform/text#placeholder-output)
-  describes; pass `text.withPlaceholderFormatting()` to parse formatting tags in it.
+  describes; pass `text.withPlaceholderFormatting()` to parse formatting tags in it, and from `0.6.1`
+  `text.withPlaceholdersInEvents()` to fill [placeholders in click values](/docs/modules/platform/text#placeholders-in-click-values).
 
 Methods without a viewer may be called from any thread; those with one follow the thread rule of `Text`. A render
 during `reload()` sees either all the old files or all the new ones.
