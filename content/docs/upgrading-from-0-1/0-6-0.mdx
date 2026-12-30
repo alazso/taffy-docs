@@ -160,3 +160,26 @@ Every signature of `0.6.2` is still there.
 
 Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with FastStats `0.33.1` and bStats
 `3.2.1`.
+
+## 0.6.4
+
+**Modules:** `taffy-config`. **Action needed:** no.
+
+Change the version of the settings plugin:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.6.4"
+}
+```
+
+Every signature of `0.6.3` is still there.
+
+### What 0.6.4 changes
+
+- The reader of an entry of `ConfigReader.sections` lists among its `unreadKeys()` each key the entry had to leave out: a key ending with a dot, such as `chance.: 20`, a key written `""`, a key that is a list, a group of keys or an array, and a key whose value is a map it sits inside. They come after the unread leaves, as in `triggers[0].chance.`, so a plugin that reports the keys it does not know reports them, where it read the fallback of `chance` with no warning before. A configuration that loaded with no error can now give one in such a plugin, for a key it never used. See [Lists of groups](/docs/modules/config/config-reader#lists-of-groups).
+- The reader of a leaf that `ConditionTreeReader` passes to `leaves`, under a `not` too, lists a key that is a list, a group of keys or an array, and a key whose value is a map it sits inside, the same way. A key written `""` or holding a dot, and a list, group or array key whose text holds a dot, are errors of `read`. See [Condition trees](/docs/modules/config/condition-trees).
+- `ConfigReader.describe` writes an array, such as the bytes YAML builds from a `!!binary` value, as the list of its elements, such as `[104, 105]`, inside a list or map too, where it wrote the text `String.valueOf` gives, such as `[B@6d06d69c`, which changes from one load to the next. Every warning and error that names a value through `describe`, as those of `ConfigReader`, `ItemSpecReader` and `ConditionTreeReader` do, follows it, and so does the text of such a key inside a list entry or a condition entry. `ConditionTreeReader.read` checks a key built in code from an array in that text: in the entry of a leaf, it is an error when the text holds a dot, as `[1.5]` for `new double[] {1.5}` does, and is otherwise listed among the unread keys of the entry, as `[a, b]` for `new String[] {"a", "b"}`. In `0.6.3` its text was the one `String.valueOf` gives, such as `[Ljava.lang.String;@1b6d3586`, so such a key in the entry of a leaf was an error when that text held a dot and was left out otherwise. Beside `all`, `any`, `at_least` or `not` it is an error, as any other key there is. See [ConfigReader](/docs/modules/config/config-reader).
+
+Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with FastStats `0.33.1` and bStats
+`3.2.1`.
