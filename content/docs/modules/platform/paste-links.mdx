@@ -1,0 +1,258 @@
+---
+title: Paste links
+description: PasteService uploads a support text a plugin builds with PasteDocument to mclo.gs and gives back its link, after the operator saw the PreparedPaste and confirmed.
+---
+
+<Since version="0.6.5" />
+
+`PasteService` uploads a plugin's support text to [mclo.gs](https://mclo.gs), or to a self-hosted mclogs 2.1.0 or
+later, and gives back its link, for a server owner to paste into a support request in place of a file. The text is a
+`PasteDocument`, which holds only what the plugin adds to it for sharing. `prepare` turns it into a `PreparedPaste`,
+the exact text and metadata an upload sends, for the operator to see before confirming, and `upload` sends that and
+gives a `PasteResult` with the link.
+
+<Callout type="warn" title="A paste is public">
+  Anyone who has the link can read the paste, and nothing marks its page against search indexing. On mclo.gs it is
+  kept until 90 days after its page was last viewed, or until it is deleted with its token. `Redaction.hide` is no
+  proof that nothing personal is left, and mclo.gs itself hides only IP addresses, user folder names and a few session
+  tokens. So a plugin uploads only when an operator ran a command for it, after a confirmation that names the service,
+  and keeps its command that writes a local [`DiagnosticFile`](/docs/modules/platform/diagnostics#diagnosticfile).
+</Callout>
+
+## Sharing from a command
+
+The plugin builds one service in `onEnable` and closes it in `onDisable`, beside `DiscordWebhook.close` in the
+[disable order](/docs/modules/platform/shutdown#disable-order):
+
+```java title="ShopPlugin.java"
+pastes = PasteService.mclogs(this, errors);
+shutdown.add("close the paste client", pastes::close);
+```
+
+A `share` command prepares the text and names the service and what goes into the paste, and a `share confirm`
+command within a minute uploads that same prepared paste. The example adds the recent log, which suits a plugin whose
+log lines name no player and hold no code; a plugin that logs those leaves `.log` out:
+
+```java
+import so.alaz.taffy.platform.CooldownManager;
+import so.alaz.taffy.platform.PasteDocument;
+import so.alaz.taffy.platform.PasteException;
+import so.alaz.taffy.platform.PasteService;
+import so.alaz.taffy.platform.PreparedPaste;
+
+private record Pending(PreparedPaste prepared, Instant at) {}
+
+private final Map<Object, Pending> pending = new ConcurrentHashMap<>();
+private final CooldownManager shares = new CooldownManager();
+
+void share(CommandSender sender) {
+    PasteDocument document = PasteDocument.builder(this)
+        .report(report())
+        .config(getDataPath().resolve("config.yml"))
+        .log(recentLog)
+        .metadata("plugin_version", "Plugin version", getPluginMeta().getVersion())
+        .build();
+    pastes.prepare(document, scheduler).whenComplete((prepared, failure) -> {
+        if (failure != null) {
+            answer(sender, Component.text("Nothing was prepared: " + reason(failure), NamedTextColor.RED));
+            return;
+        }
+        pending.put(key(sender), new Pending(prepared, Instant.now()));
+        answer(sender, Component.text("This uploads the report, config.yml and the recent log, " + prepared.lines()
+            + " lines, to mclo.gs, where anyone with the link can read them. Run /shop share confirm within a minute"
+            + " to upload."));
+    });
+}
+
+void confirm(CommandSender sender) {
+    Pending held = pending.remove(key(sender));
+    if (held == null || held.at().isBefore(Instant.now().minusSeconds(60))) {
+        answer(sender, Component.text("Run /shop share first.", NamedTextColor.RED));
+        return;
+    }
+    if (!shares.tryStart(key(sender), Duration.ofMinutes(5))) {
+        answer(sender, Component.text("Wait before you share again.", NamedTextColor.RED));
+        return;
+    }
+    pastes.upload(held.prepared()).whenComplete((paste, failure) -> answer(sender, failure == null
+        ? MiniMessage.miniMessage().deserialize("Shared at <aqua><link></aqua>. Anyone with the link can read it.",
+            paste.link("link"))
+        : Component.text(notShared(failure), NamedTextColor.RED)));
+}
+
+private static String notShared(Throwable failure) {
+    if (failure instanceof PasteException paste
+        && (paste.kind() == PasteException.Kind.BUSY || paste.kind() == PasteException.Kind.RATE_LIMITED)) {
+        return "Nothing was shared: " + paste.reason();
+    }
+    return "The upload failed: " + reason(failure) + ". A paste can have been stored, and it cannot be deleted"
+        + " from here.";
+}
+
+private static Object key(CommandSender sender) {
+    return sender instanceof Player player ? player.getUniqueId() : "console";
+}
+
+private static String reason(Throwable failure) {
+    return failure instanceof PasteException paste ? paste.reason() : failure.getClass().getSimpleName();
+}
+```
+
+`notShared` says nothing was shared only for `BUSY` and `RATE_LIMITED`, which store nothing: after any other failure
+of an upload a paste can have been stored whose delete token is lost.
+
+`answer` sends the message on the thread that owns the sender, as in [A diagnostics
+command](/docs/modules/platform/diagnostics#a-diagnostics-command). The future of `prepare` completes on an async
+thread, and that of `upload` on a thread of the common `ForkJoinPool`, where the JDK's HTTP client completes its
+requests, never on a server thread. A call refused at once, with `CLOSED` when the service was closed before the call,
+with `RATE_LIMITED` or `BUSY`, or with `INTERNAL` when the HTTP client cannot be built or throws as the request is
+sent, and an `Error` raised there, completes before it returns, on the thread that made it, while a `close` during the
+call that stops the request before or as it is sent fails it with `CLOSED` on the common `ForkJoinPool`, and a
+preparation the scheduler refuses completes with `CLOSED` on the thread that refused it, such as the one that runs
+`Scheduler.close`. For a player, a [`ConfirmRequest`](/docs/modules/gui/prompts#confirmation-prompts) of `taffy-gui`
+can ask in place of the repeated command. `PreparedPaste.write` saves the prepared text to a file for an owner who
+wants to read it in full before confirming; the plugin shows its `metadata()` beside it, since the file holds the text
+alone.
+
+## What a paste holds
+
+| Member | Behaviour |
+|---|---|
+| `PasteDocument.builder(Plugin plugin)` | Starts a document of the plugin. Its name and version head the text, and its config files lie in its data folder. Nothing is read until `prepare`. |
+| `Builder.report(DiagnosticReport report)` | Sets the report whose lines follow the first line, in place of one set before. Its lines are taken as the report holds them, as in a `DiagnosticFile`: a report keeps secrets out of its lines, with `Line.redacted` for a text the plugin did not write. |
+| `Builder.config(Path file)` | Adds a config file of the data folder, shown after the parts added before it. |
+| `Builder.config(Collection<Path> files)` | Adds config files in the order the collection gives them. A `null` element throws before any is added. |
+| `Builder.text(String title, String text)` | Adds a text the plugin wrote, such as the output of a command, under its title, hidden and cut as a config file is, with a byte order mark at its start left out. A title that is blank or holds a line break (`\n`, `\r`, U+0085, U+2028 or U+2029) throws `IllegalArgumentException`. |
+| `Builder.log(RecentLog log)` | Sets the [log](/docs/modules/platform/diagnostics#recentlog) whose entries end the text, in place of one set before. `Redaction.hide` keeps a player name, a code, an amount and any value under a key that holds no secret word in an entry as written, so set the log only when the plugin's log lines hold nothing that anyone with the link may not read. |
+| `Builder.metadata(String key, String label, String value)` | Adds an entry mclo.gs shows beside the paste. The key is 1 to 64 ASCII letters, digits, `_`, `.` and `-`; an empty label is not sent, and mclo.gs then shows the key. A document holds at most 100 entries (`PasteDocument.MAX_METADATA`). A key of another form, or an entry past the 100th, throws `IllegalArgumentException`. |
+| `Builder.build()` | Builds the document, which is immutable. Each preparation of it reads the files and the log again. |
+
+The text is written as a `DiagnosticFile` writes its file: the line `Diagnostics of <plugin> <version> at <time>`, the
+lines of the report, the config files and the text parts in the order they were added, and the recent log. Each config
+file and text part, up to its first 256 KiB, each log entry and each metadata value passes whole through
+`Redaction.hide`, with its line breaks read as in a config file of a `DiagnosticFile`, so the items of a YAML list,
+the lines of a block scalar and the keys of a section below a secret key are hidden with the key, whichever line
+breaks the text uses, and a value that holds a lone `\r`, U+0085, U+2028 or U+2029 in quotes or before other text is
+hidden whole, as under [What the file holds](/docs/modules/platform/diagnostics#what-the-file-holds). There is no
+switch that turns the hiding off.
+
+A config file must lie inside the plugin's data folder once every link and junction is followed, and outside its
+`diagnostics` folder, as written and as followed, or the preparation fails with `REFUSED_FILE` and a reason that names
+the file alone. A folder that is the same folder as `diagnostics`, through a link or junction to it or under another
+case of its name, counts as `diagnostics` for a file that exists. A file that does not exist there, or whose path
+cannot be followed, is checked only as written, is not opened and is shown with `could not be read` and the exception
+that following its path threw, such as `java.nio.file.NoSuchFileException`, and a folder with `could not be read` and
+its exception too. No member takes a `DiagnosticFile`, and the `diagnostics` folder, where diagnostics files and paste
+files are saved, is refused as a whole: a diagnostics file stays the owner's own copy.
+`text` takes any text the plugin passes, so add to a document only what support needs and what anyone may read, and
+leave out what `Redaction.hide` cannot recognize as personal: transaction records, reward commands, codes and other
+player data, the files that hold them, a log whose entries hold them, and the text of a diagnostics file.
+
+## The prepared paste
+
+`prepare(document, scheduler)` reads, hides and cuts the text on an async thread, through `Scheduler.dispatch` with
+`ThreadTag.ASYNC`, and returns a `CompletableFuture<PreparedPaste>`. The `PreparedPaste` is what an upload sends,
+unchanged:
+
+| Member | Behaviour |
+|---|---|
+| `text()` | The text, each line followed by `\n`. A lone surrogate of a part is `?` here, as in what is sent. |
+| `bytes()`, `lines()` | Its UTF-8 bytes and its lines. |
+| `cut()` | Whether the text was cut to the service's limits. |
+| `metadata()` | The metadata, each value hidden, each label cut to 128 UTF-8 bytes and each value to 1024. |
+| `write(Scheduler scheduler)` | Saves the text alone to `diagnostics/paste-<yyyy-MM-dd-HH-mm-ss>.txt` in the data folder on an async thread, named, written and kept as a `DiagnosticFile` is, with the newest 10 paste files kept apart from the diagnostics files and numbered apart from them within one second. Its future gives the file's absolute path, or fails with what stopped the write, such as an `IOException`, or with an `IllegalStateException` when the scheduler took no task. |
+| `toString()` | `PreparedPaste[<bytes> bytes, <lines> lines]`, with `, cut` when it was cut. It holds no text. |
+
+A text of more lines than the service's `maxLines()` or more UTF-8 bytes than its `maxBytes()` keeps its first lines
+and ends with the line `Cut here: the rest is over the limit of <n> lines` or `... of <n> bytes`, so that it holds at
+most that many with that line. Its lines are those of a `DiagnosticFile`, ended by `\n`, `\r\n` or `\r`: a U+0085,
+U+2028 or U+2029 stays part of its line, since mclo.gs counts and numbers the lines of a paste by `\n`. Since the log
+comes last, its newest entries are the first part a cut leaves out. A paste can be uploaded more than once, each time
+as a new paste, and only by the service that prepared it.
+
+## Uploading and deleting
+
+| Member | Behaviour |
+|---|---|
+| `PasteService.mclogs(Plugin plugin, ErrorReports errors)` | A service that sends to `https://api.mclo.gs` (`PasteService.MCLOGS`) with the defaults below. |
+| `PasteService.builder(Plugin plugin, ErrorReports errors)` | A builder of a service with other settings. |
+| `Builder.endpoint(URI endpoint)` | The API origin of a self-hosted mclogs, which serves its API only on a host whose name starts with `api.`, such as `https://api.logs.example.org`. It is `https`, with no dot at the end of its host, a port of 1 to 65535 if any, and no user, query or fragment and no path but `/`; the service keeps the host in lower case, as mclogs compares it. A loopback host, `localhost`, `127.x.x.x` or `[::1]` as written, need not start with `api.` and is also taken over `http`, for a test service or a proxy that sends the requests on to an `api.` host. |
+| `Builder.timeout(Duration timeout)` | How long an upload or a delete may take, from the call to its complete answer: 1 second to 5 minutes, 30 seconds by default. Connecting waits half the timeout, and at most 10 seconds, from when the host name is resolved; a name lookup that stalls takes its time from the timeout, with nothing sent. A call with no complete answer by then fails with `TIMEOUT`, or with `RATE_LIMITED`, which starts a hold, when the status 429 of its answer had arrived. |
+| `Builder.maxBytes(int maxBytes)` | The most UTF-8 bytes of a paste: 4096 to 10 MiB (`MAX_BYTES`), 1 MiB by default. |
+| `Builder.maxLines(int maxLines)` | The most lines of a paste: 10 to 25000 (`MAX_LINES`), 25000 by default. |
+| `upload(PreparedPaste prepared)` | Sends the paste as one `POST /1/log` of a gzip JSON body and returns a `CompletableFuture<PasteResult>`. |
+| `delete(PasteResult paste)`, `delete(String id, String token)` | Deletes a paste with its delete token, as one `DELETE /1/log/<id>`, and returns a `CompletableFuture<Void>`. An id or token of another form, or a `PasteResult` without a delete token, throws `IllegalArgumentException` before any request. |
+| `close()`, `close(Duration wait)` | Refuses every later call and stops the HTTP client, waiting at most 5 seconds, or `wait`, for the requests in flight to end and their futures to complete. A request that ends within the wait completes as it would without the close. Those still running then fail with `CLOSED` on a thread of the common `ForkJoinPool`, which can be just after `close` returns; an upload aborted after its body was sent can have stored a paste whose delete token is then lost. |
+
+Each request carries a `User-Agent` of the plugin's name and version, such as `Shop/1.4.0`, each cut to 64 characters
+and with any character other than an ASCII letter, digit, `.`, `_`, `+` or `-` written as `_`, and follows no
+redirect. The `source` of an upload is the plugin's name cut to 64 UTF-8 bytes.
+At most 1048576 bytes (1 MiB) of an answer are read; a longer answer fails with `SERVICE_ERROR`, or with
+`RATE_LIMITED` when its status is 429.
+
+One upload runs at a time. From `upload` until its request has ended, with its answer read, its failure, or its
+cancel at the timeout or at `close`, another upload fails at once with `BUSY`, unless the service is closed or holds
+a rate limit, which fail it first with `CLOSED` or `RATE_LIMITED`. The future a call returns is the caller's own:
+completing or cancelling it neither stops the request nor frees the upload for the next one. A delete runs beside an
+upload.
+
+mclo.gs takes 60 requests a minute from one IP address, shared by every server on that address, so a plugin keeps
+its own cooldown per sender, as the `CooldownManager` above does. After an answer with status 429 to an upload or a
+delete, the service fails every upload and delete at once with `RATE_LIMITED` until the `Retry-After` of that answer
+has passed, or a longer hold that already runs. A `Retry-After` is a number of seconds or an RFC 1123 date, such as
+`Sun, 06 Nov 1994 08:49:37 GMT`; none, or one of another form, holds for 60 seconds, every hold lasts at least a
+second, and no hold lasts more than an hour. A hold is timed apart from the system clock, so a change of the clock neither lengthens nor shortens it.
+`prepare` is not held.
+
+## Failures
+
+A failure of the work reaches the future as a `PasteException`, and an `Error`, such as an `OutOfMemoryError`, as it
+is; only a wrong argument throws from the call. Its `kind()` tells whether a paste can still have been stored or
+deleted. Its `reason()` is one line for the operator, built from fixed words, the plugin's name, the host, a file name
+on one line and cut to 100 characters, a paste id, an exception's class name, a status, a number of seconds and the
+error field of the answer. That field loses its control characters, line separators and section signs, each run of
+more than 32 hex digits in it, such as a delete token, becomes `[redacted]`, it passes through `Redaction.hide` and is
+cut to 200 characters. Apart from that field the reason holds no part of an answer, and the text and metadata only
+where the service quotes them there. Insert it in a MiniMessage template with `Placeholder.unparsed`.
+
+| `kind()` | When |
+|---|---|
+| `BUSY` | An upload of the same service had not ended. Nothing was sent. |
+| `RATE_LIMITED` | The service answered an upload or a delete with status 429, now or earlier, and its `Retry-After` has not passed: `retryAfter()` is the time left. No paste was stored or deleted. |
+| `CLOSED` | The service was closed before the call or before its request was sent, `close` aborted the request when its wait ended, or the scheduler took no task. `status()` holds the status of the answer when it had arrived. An upload that `close` aborted after its body was sent can have stored a paste whose delete token is then lost, and a delete it aborted after it was sent can have deleted its paste. |
+| `REFUSED_FILE` | A config file of the document lies outside the data folder or in its `diagnostics` folder. Nothing was prepared. |
+| `TIMEOUT` | No answer was read within the timeout, and none had arrived with status 429, which is `RATE_LIMITED`. The service can have stored a paste whose delete token is then lost, or deleted the paste of a delete. |
+| `NETWORK` | The service could not be reached, also when connecting took longer than its wait, which starts once the host name is resolved, or the connection failed before an answer came. A connection that failed after the body of an upload was sent can have left a stored paste whose delete token is then lost, and one that failed after a delete was sent can have deleted its paste. Its cause is a copy of the client's `IOException` that holds its class name and stack trace and not its message, which can quote the answer. |
+| `SERVICE_ERROR` | The service answered with another status, as in `api.mclo.gs answered with status 400: Required field 'content' is empty.`, its answer could not be read, or it held no paste for an upload or did not confirm a delete. With a 2xx or 5xx `status()`, or with none read, an upload can have stored a paste whose delete token is then lost, and a delete can have deleted its paste. |
+| `NOT_FOUND` | A delete found no paste of the id: it was deleted or has expired. |
+| `INTERNAL` | An exception the service did not expect, reported to the plugin's `ErrorReports`. When it came after the request was sent, an upload can have stored a paste whose delete token is then lost, and a delete can have deleted its paste. |
+
+`status()` holds the status of the answer when one was read, and `retryAfter()` the wait of a rate limit. The
+service logs nothing. It reports to the plugin's `ErrorReports` only an exception it did not expect, under the
+source `paste`, as a copy that holds the exception's class name and stack trace and not its message.
+
+## The link
+
+`PasteResult` holds the paste's `id()`, its page `url()`, its `raw()` text link, `expires()`, when the service deletes
+it unless its page is viewed before, and `deleteToken()`, which the service gives once. `expires()` is `null` when the
+answer gave no expiry, or one that is not a whole number of seconds written without a fraction or an exponent, and
+`deleteToken()` is `null` when it gave no token, or one that is not 64 hex digits, so a plugin checks it before it
+keeps it or offers a delete. `link(String name)` is a
+MiniMessage placeholder that writes the URL as plain text, opens it on a click and puts it in the chat box on a
+shift-click, as in the example above.
+
+Send the link through `Messages` or a component, or in a report line made with `new Line(label, value)` or
+`Line.of(String)`. `Line.redacted` passes it through `Redaction.hide`, which writes its host as `[host hidden]`.
+`toString()` leaves the delete token out. Keep the token only where the plugin alone reads it, such as for a
+`delete` command, and never write it to a log: `Redaction.hide` does not hide it.
+
+## Threads
+
+Every method of `PasteService` may be called from any thread. `prepare`, `upload` and `delete` never wait on the
+network or on a file on the calling thread, so a server thread may call them, except that the first upload or delete
+builds the HTTP client there: the first use of TLS in the JVM reads its default trust store then, and a `prepare`,
+`upload` or `delete` on another thread waits for the build. `close` blocks for the requests in flight to end and their
+futures to complete, as it does in `onDisable`, and the futures of the requests it aborts fail on the common
+`ForkJoinPool`, which can be just after it returns. A `PasteService.Builder` and a `PasteDocument.Builder` are each
+used by one thread, and a built document, a `PreparedPaste` and a `PasteResult` are read from any thread. The service
+owns one HTTP client, built at its first upload or delete, and its threads, which `close` stops.

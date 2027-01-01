@@ -17,6 +17,7 @@
     "condition-trees",
     "logging",
     "diagnostics",
+    "paste-links",
     "commands",
     "importers",
     "update-check",

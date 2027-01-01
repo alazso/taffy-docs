@@ -183,3 +183,28 @@ Every signature of `0.6.3` is still there.
 
 Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with FastStats `0.33.1` and bStats
 `3.2.1`.
+
+## 0.6.5
+
+**Modules:** `taffy-platform`. **Action needed:** no.
+
+Change the version of the settings plugin:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("so.alaz.taffy.settings") version "0.6.5"
+}
+```
+
+Every signature of `0.6.4` is still there.
+
+### What 0.6.5 adds
+
+- `PasteService` uploads a support text to mclo.gs, or to a self-hosted mclogs, and gives back its link, for a server owner to paste into a support request in place of a file. A plugin builds the text as a `PasteDocument` of only what may be shared: a report, config files of its data folder outside its `diagnostics` folder, text parts, the recent log when its lines name no player and hold no code, and metadata. As in a `DiagnosticFile`, the report's lines are taken as the report holds them, and each config file, text part and log entry is hidden whole with `Redaction.hide`, as is each metadata value, and a player name, a code or an amount in a log entry stays as written. `prepare` gives the exact `PreparedPaste` an upload sends, for the operator to see before confirming, and `upload` gives a `PasteResult` with the link. A paste is public, so a plugin uploads only when an operator ran a command for it and confirmed, and keeps its command that writes a local `DiagnosticFile`. A plugin that uses it adds `PasteService.close` beside `DiscordWebhook.close` in its disable order. See [Paste links](/docs/modules/platform/paste-links).
+
+### What 0.6.5 fixes
+
+- A `DiagnosticFile` reads a lone carriage return, U+0085, U+2028 and U+2029 outside a quoted value as a line break of a config file or a log entry, as well as `\n` and `\r\n`, where it ends a line that holds only spaces and tabs or where a YAML line can start after it: before the end of the text, a `#`, a list item or a key, or before indented text below a key with no value or a block scalar header, with only blank and comment lines between. A quoted value opens with `"` or `'` where a YAML value can start, at the start of a line's text, past `:`, `=` or `=>`, past the `-` of a list item, or past `[`, `{` or `,` in a flow collection, and closes before the next `\n` or `\r\n`. The items of a token list, a block scalar and a section below a secret key are hidden there as in a file with `\n` line ends, and a value that holds one of those four characters in quotes or before other text is still hidden whole. A lone carriage return that is not read as a line break is written as U+2028. The cut at 256 KiB falls after the last line break read. The blank and comment lines at the end of what a cut file keeps are left out also when the file starts with a byte order mark.
+
+Taffy is still built against `paper-api` `26.3.build.256-stable` and tested with FastStats `0.33.1` and bStats
+`3.2.1`.

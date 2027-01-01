@@ -1,6 +1,6 @@
 ---
 title: taffy-platform
-description: The base module every other Taffy module builds on, with Folia-safe scheduling, shutdown helpers, MiniMessage text and language files, item builders and item sources, a guard that keeps a plugin's items out of vanilla recipes, durations, a bounded expiring cache, a leaderboard fed after commit, rate-limited logging, a diagnostics report and its file with recent log lines, weighted random picks, world-name patterns and a Discord webhook.
+description: The base module every other Taffy module builds on, with Folia-safe scheduling, shutdown helpers, MiniMessage text and language files, item builders and item sources, a guard that keeps a plugin's items out of vanilla recipes, durations, a bounded expiring cache, a leaderboard fed after commit, rate-limited logging, a diagnostics report and its file with recent log lines, paste links for a support text, weighted random picks, world-name patterns and a Discord webhook.
 ---
 
 <ModuleHeader module="platform" />
@@ -26,6 +26,7 @@ All classes live in one package, `so.alaz.taffy.platform`.
 | Conditions | `ConditionTree`, from `0.5.4` |
 | Logging | `ThrowLog`, `Classes` |
 | Diagnostics | `DiagnosticReport`, `Redaction`, from `0.4.10`; `DiagnosticFile`, `RecentLog`, from `0.4.20` |
+| Paste links | `PasteService`, `PasteDocument`, `PreparedPaste`, `PasteResult`, `PasteException`, from `0.6.5` |
 | Commands | `CommandHelpers`, from `0.4.10` |
 | Importers | `Importer`, `ImportReport`, `Importers`, from `0.4.15` |
 | Update check | `UpdateCheck`, `UpdateSource`, from `0.4.10` |
@@ -33,7 +34,8 @@ All classes live in one package, `so.alaz.taffy.platform`.
 
 The module holds no static plugin, logger, executor or thread and ships no resource files. Each class takes the
 narrowest thing it uses (a `Plugin`, a `Logger`, a `Path`, an `Executor`) through its constructor or method
-arguments. `DiscordWebhook` is the one class here that owns threads: those of its HTTP client. `UpdateCheck` sends
+arguments. `DiscordWebhook` and, from `0.6.5`, `PasteService` are the classes here that own threads: those of their
+HTTP clients. `UpdateCheck` sends
 its request on an executor the plugin passes and owns none.
 
 ## Pages
@@ -56,6 +58,7 @@ its request on an executor the plugin passes and owns none.
 | [Condition trees](/docs/modules/platform/condition-trees) | ConditionTree composes a plugin's own conditions with all, any, not and at least, over the outcomes pass, fail and unavailable. |
 | [Logging](/docs/modules/platform/logging) | ThrowLog rate-limits warnings about a third party that keeps failing, and Classes checks class presence. |
 | [Diagnostics](/docs/modules/platform/diagnostics) | DiagnosticReport builds the report of a diagnostics command, Redaction hides secrets in it, and DiagnosticFile writes it to a file with recent log lines from RecentLog. |
+| [Paste links](/docs/modules/platform/paste-links) | PasteService uploads a support text a plugin builds with PasteDocument to mclo.gs and gives back its link, after the operator saw the PreparedPaste and confirmed. |
 | [Commands](/docs/modules/platform/commands) | CommandHelpers: the permission check of a Brigadier node, tab-completion candidates and resolving a typed player name or UUID. |
 | [Importers](/docs/modules/platform/importers) | Importer, ImportReport and Importers give a plugin's import command its shape: a dry run, a report, a registry and a backup before the real run. |
 | [Update check](/docs/modules/platform/update-check) | UpdateCheck asks once at enable whether a newer release is published and tells the server owner in the log. |
