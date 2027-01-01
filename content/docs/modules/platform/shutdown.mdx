@@ -91,7 +91,7 @@ The shutdown classes assume this order, with each step run through `Shutdown.clo
   <Step>`TaskGate.close`, which refuses new async tasks and waits for the admitted ones.</Step>
   <Step>`PendingSettlements.settleAll`, which settles the work no callback started.</Step>
   <Step>The close of whatever the settlements write to, such as [storage](/docs/modules/storage).</Step>
-  <Step>`DiscordWebhook.close()`, which waits for the posts still in flight, from `0.2.0` for at most 5 seconds.</Step>
+  <Step>`DiscordWebhook.close()`, which waits for the posts still in flight, from `0.2.0` for at most 5 seconds, and from `0.6.5` [`PasteService.close()`](/docs/modules/platform/paste-links), which waits at most 5 seconds for the uploads and deletes still in flight to end and their futures to complete.</Step>
   <Step>`Metrics.shutdown` of [taffy-metrics](/docs/modules/metrics), which stops reporting and makes the final send, so the reports the steps before it raised are sent.</Step>
 </Steps>
 

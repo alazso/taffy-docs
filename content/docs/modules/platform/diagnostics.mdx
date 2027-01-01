@@ -180,6 +180,11 @@ which a [`RecentLog`](#recentlog) keeps in memory. A diagnostics command builds 
   the answer of the [diagnostics command](#a-diagnostics-command) below says so.
 </Callout>
 
+From `0.6.5` a plugin can also offer a link in place of the file: it builds a `PasteDocument` of only what may be
+shared and uploads it with `PasteService`, as under [Paste links](/docs/modules/platform/paste-links). A document
+takes no `DiagnosticFile` and refuses a config file in the `diagnostics` folder, so the file stays the owner's own
+copy.
+
 ### RecentLog
 
 `RecentLog` keeps the recent lines of one plugin's logger in memory. `RecentLog.attach(Plugin plugin)` adds a
@@ -364,20 +369,32 @@ Recent log
     ... 6 more
 ```
 
-Each config text is passed whole through [`Redaction.hide`](#redaction), which reads it by its keys under
-[rule 10](/docs/modules/metrics#anonymizing), so the items of a YAML list, the text of a block scalar and the keys of
-a section below a secret key, such as `tokens:` or `private-key: |`, are hidden with it, together with the `#` comment
-lines between them.
+Each config text is passed whole through [`Redaction.hide`](#redaction), which reads it by its keys under [rule
+10](/docs/modules/metrics#anonymizing), so the items of a YAML list, the text of a block scalar and the keys of a
+section below a secret key, such as `tokens:` or `private-key: |`, are hidden with it, together with the `#` comment
+lines between them. `\n` and `\r\n` are read as line breaks there, and so is a lone `\r`, U+0085, U+2028 or U+2029
+outside a quoted value where it ends a line that holds only spaces and tabs or where a YAML line can start after it:
+before the end of the text, a `#`, a list item or a key, or before indented text below a key with no value or a block
+scalar header, with only blank and comment lines between. A quoted value opens with `"` or `'` where a YAML value can
+start, at the start of a line's text, past `:`, `=` or `=>`, past the `-` of a list item, or past `[`, `{` or `,` in a
+flow collection, and closes before the next `\n` or `\r\n`. A quote that does not close is read as other text, except
+one that runs to the cut of a cut file. So this holds whichever line breaks the file uses, the same holds for each
+entry of the recent log, and a value that holds one of those four characters in quotes or before other text, such as a
+password, is hidden whole. A lone `\r` that is not read as a line break is written as U+2028, which `Redaction.hide`,
+as U+0085 and U+2029, reads as part of a value. Before `0.6.5` only `\n` and `\r\n` were read as line breaks: in a
+file or entry whose lines end with another of them, the items of a list and the block below a secret key were shown.
 
 - The path after `Config` is the file's path inside the plugin's data folder, with `/` between its names, such as
   `lang/en.yml`, and the file's name alone for a file outside it, so the `Config` lines hold no absolute path.
-- A config file of more than 256 KiB (`DiagnosticFile.MAX_CONFIG_BYTES`) is cut after the last `\n` among its first
-  256 KiB, and its text is followed by the line `cut after the first 256 KiB` behind two spaces. The line the cut
-  falls in is left out whole, so no part of it is shown, such as the start of a URI whose password `Redaction.hide`
-  would then not find, and a file with no `\n` in its first 256 KiB shows no text before that line. The blank lines
-  and the lines that hold only a `#` comment at the end of what is kept are left out too, since `Redaction.hide`
-  hides such lines below a secret key only with the block that follows them. The bytes from the cut on are not
-  checked.
+- A config file of more than 256 KiB (`DiagnosticFile.MAX_CONFIG_BYTES`) is cut after the last line break read among
+  its first 256 KiB, and its text is followed by the line `cut after the first 256 KiB` behind two spaces. The line
+  the cut falls in is left out whole, so no part of it is shown, such as the start of a URI whose password
+  `Redaction.hide` would then not find, and a file with no line break in its first 256 KiB shows no text before that
+  line. Since what follows the last `\n`, `\r`, U+0085, U+2028 or U+2029 among those bytes is not read, a lone `\r`,
+  U+0085, U+2028 or U+2029 that only spaces, tabs and line breaks follow there is read as a line break only where it
+  ends a line that holds only spaces and tabs. Before `0.6.5` the cut fell after the last `\n`. The blank lines and
+  the lines that hold only a `#` comment at the end of what is kept are left out too, since `Redaction.hide` hides
+  such lines below a secret key only with the block that follows them. The bytes from the cut on are not checked.
 - A byte order mark at the start of a config file is left out.
 - A config file that cannot be read, or whose bytes before the cut are not UTF-8, has the one line
   `could not be read: <exception class>` behind two spaces in place of its text, such as
@@ -392,8 +409,10 @@ lines between them.
 
 - When an entry of the file's name, or of its temporary name below, exists in the folder, `-2` is added before
   `.txt`, or `-3` and so on, the first number for which neither exists. A write also takes a number above that of
-  each earlier write to the folder in the same second, so no two writes take the same name, also when the retention
-  below has deleted the file of an earlier one.
+  each earlier diagnostics file written to the folder in the same second, so no two writes take the same name, also
+  when the retention below has deleted the file of an earlier one. From `0.6.5` the folder also holds the
+  `paste-` files of [`PreparedPaste.write`](/docs/modules/platform/paste-links#the-prepared-paste), which count their
+  own numbers.
 - The file is written to a new temporary file in the same folder, whose name is the file's name followed by `.tmp`,
   its bytes are forced to the storage device, and it is moved into place in one step where the file system can, and
   in a plain move where it cannot. Where the move is one step, the file is never seen in part under its name, also

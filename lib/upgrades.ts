@@ -388,4 +388,10 @@ export const upgrades: UpgradeRelease[] = [
     modules: ['taffy-config'],
     action: false,
   },
+  {
+    version: '0.6.5',
+    href: '/docs/upgrading-from-0-1/0-6-0#065',
+    modules: ['taffy-platform'],
+    action: false,
+  },
 ];
