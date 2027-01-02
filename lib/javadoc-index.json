@@ -659,6 +659,38 @@
     "module": "storage",
     "package": "so.alaz.taffy.storage"
   },
+  "PasteDocument": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "PasteDocument.Builder": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "PasteDocument.Metadata": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "PasteException": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "PasteException.Kind": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "PasteResult": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "PasteService": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "PasteService.Builder": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
   "PdcKey": {
     "module": "platform",
     "package": "so.alaz.taffy.platform"
@@ -684,6 +716,10 @@
     "package": "so.alaz.taffy.hooks"
   },
   "PlayerCache": {
+    "module": "platform",
+    "package": "so.alaz.taffy.platform"
+  },
+  "PreparedPaste": {
     "module": "platform",
     "package": "so.alaz.taffy.platform"
   },
